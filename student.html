@@ -99,7 +99,32 @@ var HongsuCore = (function () {
     };
   }
 
-  return { CONFIG: CONFIG, parseFlags: parseFlags, SCENARIOS: SCENARIOS };
+  function classifyResult(grade) {
+    var st = grade.input_status;
+    if (st === 'not_attempted' || st === 'unreadable') return 'rewrite';
+    var steps = grade.steps || [];
+    var hasWrong = steps.some(function (s) { return s.status === 'wrong'; });
+    if (grade.math_result_correct === true && st === 'confirmed' && !hasWrong &&
+        !grade.main_error_code && !grade.review_needed && grade.response_complete === true) {
+      return 'pass';
+    }
+    return 'retry';
+  }
+
+  function afterResult(kind, attempt) {
+    if (kind === 'pass') return 'next';
+    if (kind === 'rewrite') return 'rewrite';
+    return attempt >= CONFIG.MAX_ATTEMPTS ? 'next' : 'retry';
+  }
+
+  function canShowSolution(kind, attempt) {
+    if (kind === 'pass') return true;
+    if (kind === 'rewrite') return false;
+    return attempt >= CONFIG.MAX_ATTEMPTS;
+  }
+
+  return { CONFIG: CONFIG, parseFlags: parseFlags, SCENARIOS: SCENARIOS,
+           classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution };
 })();
 </script>
 </head>
