@@ -127,6 +127,8 @@ button{cursor:pointer;background:none;border:0}
 
 /* ── 시작 ── */
 .board.start{min-height:620px;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:72px}
+.start-top{margin-bottom:auto;padding-bottom:28px}
+.start-date{margin-left:auto}
 .start-title{font-size:76px;line-height:1.15;color:var(--chalk);word-break:keep-all;text-wrap:balance}
 .start-sub{margin-top:28px;font-size:22px;line-height:1.65;font-weight:500;color:var(--chalk-dim);word-break:keep-all;max-width:560px}
 .id-label{display:block;font-size:20px;font-weight:700;margin-bottom:12px}
@@ -171,18 +173,20 @@ button{cursor:pointer;background:none;border:0}
 .result-lines li.wrong{background:var(--wrong-bg);margin:0 calc(-1 * var(--pad));padding-left:var(--pad);padding-right:var(--pad)}
 .result-lines li.wrong::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--pink)}
 .result-lines li.wrong .n{color:var(--pink-ink)}
-.result-lines li.wrong .t{text-decoration:underline wavy var(--pink);text-decoration-thickness:2px;
-  text-underline-offset:9px;text-decoration-skip-ink:none}
+.result-lines li.wrong .t{position:relative}
+/* 틀린 줄 물결 밑줄: 같은 글을 투명하게 겹친 층에만 물결을 긋고, 결과 화면에 들어올 때 왼쪽부터 한 번 그린다 */
+.result-lines .wave{position:absolute;inset:0;color:transparent;pointer-events:none;user-select:none;
+  text-decoration:underline wavy var(--pink);text-decoration-thickness:2px;text-underline-offset:9px;text-decoration-skip-ink:none}
+.result-lines .wave.draw{animation:wave-draw .62s cubic-bezier(.16,1,.3,1) .35s both}
+@keyframes wave-draw{from{clip-path:inset(-6px 100% -24px 0)}to{clip-path:inset(-6px 0 -24px 0)}}
+@media (prefers-reduced-motion:reduce){.result-lines .wave.draw{animation:none}}
 .result-lines .tag{display:flex;align-items:center;gap:6px;margin-left:16px;white-space:nowrap;
   font-size:15px;font-weight:700;color:var(--pink-ink)}
 .result-lines .tag::before{content:"";width:8px;height:8px;border-radius:4px;background:var(--pink)}
 .result-lines li.dep,.result-lines li.dep .n{color:var(--ink-dim)}
-.result-lines .aff{margin-left:16px;white-space:nowrap;font-size:14px;font-weight:500;color:var(--ink-dim);
-  border:1px solid var(--rule);border-radius:14px;padding:3px 11px}
+.result-lines .aff{margin-left:16px;white-space:nowrap;font-size:15px;font-weight:500;color:var(--ink-dim)}
 .result-lines .ex{grid-column:2 / -1;margin-top:6px;font-size:18px;line-height:1.6;font-weight:400;color:var(--ink-soft);word-break:keep-all}
-.msg{margin-top:36px;display:flex;gap:16px;align-items:stretch}
-.msg .bar{flex:none;width:4px;border-radius:2px;background:var(--board)}
-.msg-body{flex:1;min-width:0}
+.msg{margin-top:36px}
 .msg-body > p{font-size:24px;line-height:1.6;font-weight:700;color:var(--ink);word-break:keep-all}
 .msg-body small{display:block;margin-top:6px;font-size:17px;font-weight:400;color:var(--ink-soft)}
 .focus{list-style:none;margin-top:16px;display:flex;flex-direction:column;gap:8px}
@@ -207,7 +211,7 @@ button{cursor:pointer;background:none;border:0}
 .sol-block p.model{font-size:20px;font-weight:500;white-space:pre-wrap}
 
 /* ── 끝 ── */
-.end-board{justify-content:flex-end;display:flex;flex-direction:column}
+.board.start.end-board{flex:1;min-height:0;padding-bottom:max(120px,14dvh)}
 
 /* ── 개발용 홈·목록 (FIELD_MODE=false 전용) ── */
 .dev-head{padding:40px var(--pad) 20px;border-bottom:1px solid var(--rule)}
@@ -229,7 +233,7 @@ button{cursor:pointer;background:none;border:0}
 @media (max-height:1100px){
   .board{min-height:min(508px,42dvh);padding-bottom:40px}
   .board.compact{min-height:0;padding-bottom:28px}
-  .board.start{min-height:min(620px,46dvh);padding-top:40px;padding-bottom:48px}
+  .board.start{min-height:min(620px,46dvh);padding-bottom:48px}
   .start-title{font-size:64px}
   .start-sub{margin-top:18px;font-size:20px}
   .meta{margin-top:12px}
@@ -560,6 +564,10 @@ var HongsuCore = (function () {
 <!-- ══════ 시작 ══════ -->
 <div id="s-start" class="screen">
   <section class="board start" aria-label="시작">
+    <div class="start-top">
+      <div class="ticks" id="start-ticks" role="img" aria-label="문항 10개"></div>
+      <div class="meta"><span class="start-date" id="start-date"></span></div>
+    </div>
     <h1 class="start-title potato" id="start-title">역함수, 판서 시작</h1>
     <p class="start-sub" id="start-sub">문항을 차례로 풀고, 문항마다 한 번 고쳐 쓸 수 있어요.</p>
   </section>
@@ -699,7 +707,7 @@ var HongsuCore = (function () {
 
 <!-- ══════ 결과 ══════ -->
 <div id="s-result" class="screen">
-  <section class="board board-host" aria-label="문제"></section>
+  <section class="board compact board-host" aria-label="문제"></section>
   <section class="note" aria-label="채점 결과">
     <h2 class="headline potato" id="result-headline"></h2>
     <div id="result-body"></div>
@@ -733,7 +741,6 @@ var HongsuCore = (function () {
     <h1 class="start-title potato" id="end-title">끝! 수고했어</h1>
     <p class="start-sub" id="end-sub">모든 문항을 마쳤어요. 태블릿을 선생님께 돌려주세요.</p>
   </section>
-  <section class="note" id="end-body"></section>
 </div>
 
 <script id="hongsu-app">
@@ -758,6 +765,7 @@ const app = {
   gradeCounters: {},
   session: 0,        // 교사용 초기화 때 +1: 초기화 전에 보낸 요청의 늦은 응답을 버린다
   refining: false,   // 자연어 수정 요청 중이면 채점 버튼을 막는다
+  waveDrawnFor: null, // 물결 밑줄을 이미 그린 채점 결과
   // 한 문항 안에서만 쓰는 작업 값
   photoB64: null,
   ocrText: '',
@@ -874,6 +882,15 @@ function redrawBoard(label) {
 }
 
 // ─── 시작 · 문항 불러오기 · 복구 ───
+// 시작 판: 빈 진행 눈금(문항 수만큼, 현재 칸 없음)과 기기 시계의 오늘 날짜
+function renderStartBoard(total) {
+  const t = document.getElementById('start-ticks');
+  t.innerHTML = '<i></i>'.repeat(total);
+  t.setAttribute('aria-label', `문항 ${total}개`);
+  document.getElementById('start-date').textContent =
+    new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'long' });
+}
+
 function loadSequence() { return CFG.LESSON_SEQUENCE; }  // 서버 순서 엔드포인트가 생기면 이 함수만 바꾼다
 
 async function loadLesson() {
@@ -891,6 +908,7 @@ async function loadLesson() {
   warn.hidden = !app.missing.length;
   warn.textContent = app.missing.length ? '순서에 없는 문항 ID: ' + app.missing.join(', ') : '';
   if (app.items.length) {
+    renderStartBoard(app.items.length);
     document.getElementById('start-sub').textContent =
       `문항 ${app.items.length}개를 차례로 풀어요. 문항마다 한 번 고쳐 쓸 수 있어요.`;
     return true;
@@ -1073,6 +1091,10 @@ let currentTool = 'pen'; // 'pen' | 'eraser'
 let isDrawing = false;
 const CANVAS_W = 1600;
 const CANVAS_H = 2400;
+// 필기 색은 세계의 먹색, 안내 줄은 연습장 줄 색(캔버스 바탕은 OCR을 위해 흰색 유지)
+const rootStyle = getComputedStyle(document.documentElement);
+const PEN_INK = rootStyle.getPropertyValue('--ink').trim() || '#1B2622';
+const GUIDE_RULE = rootStyle.getPropertyValue('--rule').trim() || '#E7E9E3';
 
 function initCanvas() {
   const c = document.getElementById('draw-canvas');
@@ -1090,7 +1112,7 @@ function initCanvas() {
 function clearCanvasPixels() {
   drawCtx.fillStyle = '#fff';
   drawCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  drawCtx.strokeStyle = '#f0f0f0';
+  drawCtx.strokeStyle = GUIDE_RULE;
   drawCtx.lineWidth = 1;
   for (let y = 120; y < CANVAS_H; y += 60) {
     drawCtx.beginPath();
@@ -1172,7 +1194,7 @@ function onPointerDown(e) {
     drawCtx.globalCompositeOperation = 'destination-out';
   } else {
     drawCtx.globalCompositeOperation = 'source-over';
-    drawCtx.strokeStyle = '#111';
+    drawCtx.strokeStyle = PEN_INK;
   }
   drawCtx.lineCap = 'round';
   drawCtx.lineJoin = 'round';
@@ -1238,7 +1260,7 @@ function redrawAll() {
       drawCtx.globalCompositeOperation = 'destination-out';
     } else {
       drawCtx.globalCompositeOperation = 'source-over';
-      drawCtx.strokeStyle = '#111';
+      drawCtx.strokeStyle = PEN_INK;
     }
     s.points.forEach((p, i) => {
       if (i === 0) { drawCtx.moveTo(p.x, p.y); }
@@ -1256,7 +1278,7 @@ function updatePreview() {
   document.getElementById('btn-continue').hidden = !written;
   if (!written) {
     preview.innerHTML = '<span class="ph-title">아직 쓴 풀이가 없어요</span>' +
-      '<span class="ph-sub">아래 풀이 쓰기를 누르면 연습장이 펼쳐집니다. 한 줄에 한 단계씩 써 주세요.</span>';
+      '<span class="ph-sub">아래 풀이 쓰기를 누르면 연습장이 펼쳐져요. 한 줄에 한 단계씩 써 주세요.</span>';
     preview.setAttribute('aria-label', '풀이 쓰기');
     btn.innerHTML = ICON_PEN + '풀이 쓰기';
   } else {
@@ -1473,7 +1495,12 @@ function showResult() {
   const next = HongsuCore.afterResult(v.kind, app.attempt);
   redrawBoard(`${app.attempt}차 시도 결과`);
 
-  document.getElementById('result-headline').textContent = v.headline;
+  // 1차 오답 뒤 2차에 통과하면 '깔끔하게'가 아니다: 앱 층에서만 머리말을 바꾼다(core는 그대로).
+  document.getElementById('result-headline').textContent =
+    v.kind === 'pass' && app.attempt === 2 ? '고쳐서 통과!' : v.headline;
+  // 물결 밑줄은 이 채점 결과에 처음 들어올 때 한 번만 그린다(해설에서 돌아오면 그대로 둔다).
+  const drawWave = app.waveDrawnFor !== app.lastGrade;
+  app.waveDrawnFor = app.lastGrade;
 
   // 맞은 줄 표시는 통과했거나 다시 볼 줄이 따로 있을 때만. 틀린 줄 없이 다시 풀라는 결과(미완 등)에 체크가 줄줄이 붙으면 서로 어긋난다.
   const showChecks = v.kind === 'pass' || v.lines.some(l => l.status === 'wrong');
@@ -1485,14 +1512,16 @@ function showResult() {
       else if (l.status === 'depends') { cls = 'dep'; side = `<span class="aff">${esc(l.note)}</span>`; }
       else if (l.status === 'ok' && showChecks) side = ICON_CHECK;
       const ex = l.explanation ? `<span class="ex">${esc(l.explanation)}</span>` : '';
-      return `<li class="${cls}"><span class="n">${l.n}</span><span class="t">${esc(l.text)}</span>${side}${ex}</li>`;
+      const wave = l.status === 'wrong'
+        ? `<span class="wave${drawWave ? ' draw' : ''}" aria-hidden="true">${esc(l.text)}</span>` : '';
+      return `<li class="${cls}"><span class="n">${l.n}</span><span class="t">${esc(l.text)}${wave}</span>${side}${ex}</li>`;
     }).join('') + '</ol>';
   }
 
   const fb = (app.lastGrade && app.lastGrade.feedback) || {};
   const focus = (Array.isArray(fb.next_focus) ? fb.next_focus : []).map(cleanText).filter(Boolean);
   const detail = cleanText(fb.detailed_feedback);
-  html += `<div class="msg"><span class="bar" aria-hidden="true"></span><div class="msg-body">
+  html += `<div class="msg"><div class="msg-body">
     <p>${esc(CFG.SHOW_DIAGNOSTICS === true ? v.message : tidy(v.message))}</p>
     ${focus.length ? '<ul class="focus">' + focus.map(f => `<li>${esc(f)}</li>`).join('') + '</ul>' : ''}
     ${detail ? `<details class="more"><summary>자세히 보기${ICON_CHEVRON}</summary><p>${esc(detail)}</p></details>` : ''}
@@ -1631,6 +1660,7 @@ async function init() {
 
   document.getElementById('start-sub').textContent =
     `문항 ${CFG.LESSON_SEQUENCE.length}개를 차례로 풀어요. 문항마다 한 번 고쳐 쓸 수 있어요.`;
+  renderStartBoard(CFG.LESSON_SEQUENCE.length);
   const loaded = await loadLesson();
   if (app.flags.reset) resetDone = teacherResetFlow();
   if (!loaded) { go('start'); return; }
