@@ -8,6 +8,26 @@ test('makeEvent', () => {
   const ev = C.makeEvent('grade_shown', { student_id: '3-12', problem_id: 'INV-R-02', attempt: 1, answer_id: 'A-1' }, '2026-12-01T00:00:00Z');
   assert.deepEqual(J(ev), { student_id: '3-12', problem_id: 'INV-R-02', attempt: 1, event: 'grade_shown', answer_id: 'A-1', ts: '2026-12-01T00:00:00Z', client: 'student.html@field-1' });
 });
+test('makeEvent extra fields never override base fields', () => {
+  const ev = C.makeEvent('lines_edited', { student_id: 's', attempt: 1, extra: { ocr_original: ['a'], submitted: ['b'], added: 0, deleted: 0, edited: 1, event: 'x' } }, 't');
+  assert.deepEqual(J(ev.ocr_original), ['a']);
+  assert.equal(ev.edited, 1);
+  assert.equal(ev.event, 'lines_edited');
+});
+test('summarizeEdits', () => {
+  const orig = ['a', 'b', 'c', 'd'];
+  const same = C.summarizeEdits(orig, orig.map(t => ({ orig: t, text: t })));
+  assert.equal(same.changed, false);
+  assert.deepEqual(J(same.steps), [1, 2, 3, 4].map((i, k) => ({ index: i, text: orig[k] })));
+  const r = C.summarizeEdits(orig, [{ orig: 'a', text: 'a' }, { orig: 'b', text: 'B ' }, { orig: 'd', text: 'd' },
+    { orig: null, text: ' new ' }, { orig: null, text: '   ' }]);
+  assert.deepEqual(J(r.submitted), ['a', 'B', 'd', 'new']);
+  assert.deepEqual(J(r.steps.map(s => s.index)), [1, 2, 3, 4]);
+  assert.deepEqual([r.added, r.deleted, r.edited, r.changed], [1, 1, 1, true]);
+  assert.deepEqual(J(r.ocr_original), orig);
+  const emptied = C.summarizeEdits(['a'], [{ orig: 'a', text: '' }]);
+  assert.deepEqual([emptied.steps.length, emptied.deleted, emptied.edited], [0, 1, 0]);
+});
 test('local events append/read', () => {
   const m = {};
   const s = { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = v; }, removeItem: k => { delete m[k]; } };

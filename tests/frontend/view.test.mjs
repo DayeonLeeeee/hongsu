@@ -9,6 +9,10 @@ const base = { success: true, input_status: 'confirmed', math_result_correct: tr
   review_needed: false, review_reason: null, response_complete: true,
   steps: [{ status: 'ok', text: 'a', code: null, explanation: 'e1' }],
   feedback: { feedback: '', detailed_feedback: '', next_focus: '' } };
+const withCfg = (flags, fn) => {
+  const old = {}; for (const k of Object.keys(flags)) { old[k] = core.CONFIG[k]; core.CONFIG[k] = flags[k]; }
+  try { return fn(); } finally { for (const k of Object.keys(old)) core.CONFIG[k] = old[k]; }
+};
 const g = (o) => ({ ...base, ...o });
 const retryG = g({
   math_result_correct: false, main_error_code: 'R5', main_error_name: '부호', justification_level: 'J1',
@@ -18,15 +22,15 @@ const retryG = g({
           { status: 'depends', text: 'c', code: 'R5', explanation: 'e3', depends_on_line_id: 2 }] });
 
 test('pass copy', () => {
-  const v = core.studentView(g({}), 1, { SHOW_DIAGNOSTICS: false });
+  const v = withCfg({ ENABLE_SOLUTION: true }, () => core.studentView(g({}), 1, { SHOW_DIAGNOSTICS: false }));
   assert.equal(v.kind, 'pass');
   assert.equal(v.headline, '깔끔하게 통과!');
   assert.equal(v.message, '풀이가 처음부터 끝까지 맞았어요.');
   assert.equal(v.canShowSolution, true);
 });
 test('retry 1차', () => {
-  const v = core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: false });
-  assert.equal(v.headline, '아직 끝나지 않았다, 한 번 더!');
+  const v = withCfg({ SHOW_AFFECTED_NOTE: true }, () => core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: false }));
+  assert.equal(v.headline, '다시 체크해볼까요?');
   assert.equal(v.message, '2번째 줄을 다시 살펴보고 고쳐 써 보세요.');
   assert.equal(v.canRetry, true);
   assert.equal(v.canShowSolution, false);
@@ -39,12 +43,22 @@ test('retry 1차 no wrong line', () => {
   assert.equal(v.message, '풀이를 처음부터 다시 살펴보고 고쳐 써 보세요.');
 });
 test('retry 2차', () => {
-  const v = core.studentView(retryG, 2, { SHOW_DIAGNOSTICS: false });
+  const v = withCfg({ ENABLE_SOLUTION: true }, () => core.studentView(retryG, 2, { SHOW_DIAGNOSTICS: false }));
   assert.equal(v.headline, '여기까지! 해설로 확인하자');
   assert.equal(v.message, '강조된 줄과 해설을 비교해 보세요.');
   assert.equal(v.canRetry, false);
   assert.equal(v.canShowSolution, true);
   assert.deepEqual(J(v.lines.map(l => l.explanation)), ['e1', 'e2', 'e3']);
+});
+test('retry 2차 without solution does not mention 해설', () => {
+  const v = core.studentView(retryG, 2, { SHOW_DIAGNOSTICS: false });
+  assert.equal(v.canShowSolution, false);
+  assert.ok(!JSON.stringify(v).includes('해설'));
+});
+test('SHOW_AFFECTED_NOTE default false: no note text, line stays dep', () => {
+  const v = core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: false });
+  assert.deepEqual(J(v.lines.map(l => l.note)), ['', '다시 볼 줄', '']);
+  assert.equal(v.lines[2].status, 'depends');
 });
 test('rewrite copy', () => {
   const a = core.studentView(g({ input_status: 'not_attempted', steps: [] }), 1, {});
@@ -97,13 +111,13 @@ test('line text untouched', () => {
   assert.equal(v.lines[0].text, 'R5 x');
 });
 test('depends without id', () => {
-  const v = core.studentView(g({ math_result_correct: false, steps: [{ status: 'depends', text: 'c' }] }), 1, {});
+  const v = core.studentView(g({ math_result_correct: false, steps: [{ status: 'depends', text: 'c' }] }), 1, { SHOW_AFFECTED_NOTE: true });
   assert.equal(v.lines[0].note, '앞 줄의 영향');
 });
 test('line numbers follow server step index when present', () => {
   const v = core.studentView({ input_status: 'confirmed', math_result_correct: false, response_complete: true,
     steps: [{ index: 2, status: 'ok', text: 'a' }, { index: 4, status: 'wrong', text: 'b' },
-            { index: 5, status: 'depends', text: 'c', depends_on_line_id: 4 }] }, 1, {});
+            { index: 5, status: 'depends', text: 'c', depends_on_line_id: 4 }] }, 1, { SHOW_AFFECTED_NOTE: true });
   assert.deepEqual(v.lines.map(l => l.n), [2, 4, 5]);
   assert.match(v.message, /^4번째 줄/);
   assert.equal(v.lines[2].note, '4번 줄의 영향');

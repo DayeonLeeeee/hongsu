@@ -30,12 +30,28 @@ test('afterResult', () => {
   assert.equal(core.afterResult('rewrite', 1), 'rewrite');
   assert.equal(core.afterResult('rewrite', 2), 'rewrite');
 });
-test('canShowSolution', () => {
+test('canShowSolution is always false when ENABLE_SOLUTION=false (default)', () => {
+  assert.equal(core.CONFIG.ENABLE_SOLUTION, false);
+  for (const k of ['pass', 'retry', 'rewrite']) for (const a of [1, 2]) assert.equal(core.canShowSolution(k, a), false);
+});
+test('skipResult only after a graded final attempt, unless SHOW_SECOND_RESULT', () => {
+  assert.equal(core.CONFIG.SHOW_SECOND_RESULT, false);
+  assert.equal(core.skipResult('retry', 2), true);
+  assert.equal(core.skipResult('pass', 2), true);
+  assert.equal(core.skipResult('pass', 1), false);
+  assert.equal(core.skipResult('retry', 1), false);
+  assert.equal(core.skipResult('rewrite', 2), false);
+  assert.equal(core.skipResult('retry', 2, { SHOW_SECOND_RESULT: true, MAX_ATTEMPTS: 2 }), false);
+});
+test('canShowSolution (ENABLE_SOLUTION=true)', () => {
+  core.CONFIG.ENABLE_SOLUTION = true;
+  try {
   assert.equal(core.canShowSolution('pass', 1), true);
   assert.equal(core.canShowSolution('retry', 1), false);
   assert.equal(core.canShowSolution('retry', 2), true);
   assert.equal(core.canShowSolution('pass', 2), true);
   assert.equal(core.canShowSolution('rewrite', 1), false);
+  } finally { core.CONFIG.ENABLE_SOLUTION = false; }
 });
 
 test('missing/null response_complete still passes', () => {
