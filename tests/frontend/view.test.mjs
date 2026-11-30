@@ -75,3 +75,28 @@ test('SHOW_DIAGNOSTICS false hides everything', () => {
     assert.ok(!s.includes('선생님 확인'));
   }
 });
+
+const leaky = (o) => g({ math_result_correct: false, main_error_code: 'R5',
+  steps: [{ status: 'wrong', text: 'R5 x', code: 'R5', explanation: '4번 줄에서 R5 오류(J1)입니다' }], ...o });
+test('scrub explanation when diagnostics off', () => {
+  const v = core.studentView(leaky({}), 2, { SHOW_DIAGNOSTICS: false });
+  assert.ok(!/\b[RJ]\d+\b/.test(v.lines[0].explanation));
+  assert.ok(v.lines[0].explanation.includes('4번 줄에서') && v.lines[0].explanation.includes('오류'));
+});
+test('scrub server feedback message', () => {
+  const v = core.studentView(leaky({ feedback: { feedback: 'R6: 부호를 확인하세요' } }), 1, { SHOW_DIAGNOSTICS: false });
+  assert.ok(!v.message.includes('R6'));
+  assert.ok(v.message.includes('부호를 확인하세요'));
+});
+test('diagnostics on keeps explanation', () => {
+  const v = core.studentView(leaky({}), 2, { SHOW_DIAGNOSTICS: true });
+  assert.ok(v.lines[0].explanation.includes('R5'));
+});
+test('line text untouched', () => {
+  const v = core.studentView(leaky({}), 2, { SHOW_DIAGNOSTICS: false });
+  assert.equal(v.lines[0].text, 'R5 x');
+});
+test('depends without id', () => {
+  const v = core.studentView(g({ math_result_correct: false, steps: [{ status: 'depends', text: 'c' }] }), 1, {});
+  assert.equal(v.lines[0].note, '앞 줄의 영향');
+});

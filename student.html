@@ -123,6 +123,13 @@ var HongsuCore = (function () {
     return attempt >= CONFIG.MAX_ATTEMPTS;
   }
 
+  function scrubDiagnostics(text) {
+    return String(text == null ? '' : text)
+      .replace(/\(?\b[RJ]\d{1,2}\b\)?/g, '')
+      .replace(/\s+·/g, '').replace(/·\s*$/g, '')
+      .replace(/ {2,}/g, ' ').replace(/^[\s:]+|\s+$/g, '');
+  }
+
   function studentView(grade, attempt, cfg) {
     cfg = cfg || CONFIG;
     var showDiag = cfg.SHOW_DIAGNOSTICS === true;
@@ -149,12 +156,12 @@ var HongsuCore = (function () {
                            : '풀이를 처음부터 다시 살펴보고 고쳐 써 보세요.';
     }
     var fb = grade.feedback && grade.feedback.feedback;
-    if (fb) message = fb;
+    if (fb) message = showDiag ? fb : scrubDiagnostics(fb);
     var lines = steps.map(function (s, i) {
       var note = s.status === 'wrong' ? '다시 볼 줄'
-        : s.status === 'depends' ? s.depends_on_line_id + '번 줄의 영향' : '';
+        : s.status === 'depends' ? (s.depends_on_line_id ? s.depends_on_line_id + '번 줄의 영향' : '앞 줄의 영향') : '';
       return { n: i + 1, text: s.text, status: s.status, note: note,
-               explanation: showExpl ? (s.explanation || '') : '' };
+               explanation: showExpl ? (showDiag ? (s.explanation || '') : scrubDiagnostics(s.explanation)) : '' };
     });
     return {
       kind: kind, headline: headline, message: message, lines: lines,
@@ -168,7 +175,7 @@ var HongsuCore = (function () {
     };
   }
 
-  return { CONFIG: CONFIG, studentView: studentView, parseFlags: parseFlags, SCENARIOS: SCENARIOS,
+  return { CONFIG: CONFIG, studentView: studentView, scrubDiagnostics: scrubDiagnostics, parseFlags: parseFlags, SCENARIOS: SCENARIOS,
            classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution };
 })();
 </script>
