@@ -6,7 +6,7 @@
 
 ## Tuktakpotato subset
 Glyphs: KS X 1001 2,350 Hangul syllables (python `euc-kr` codec, lead bytes 0xB0-0xC8, trail 0xA1-0xFE), ASCII printable 0x20-0x7E, and the strings
-"역함수, 판서 시작", "깔끔하게 통과!", "아직 끝나지 않았다, 한 번 더!", "여기까지! 해설로 확인하자", "다시 써 줘!", "끝! 수고했어", "문항", "번".
+"역함수, 판서 시작", "깔끔하게 통과!", "다시 시도해볼까요?", "다시 써 줘!", "수고하셨습니다", "문항", "번".
 
 Regenerate (system python3 with fontTools + brotli): write the glyph text to a file, then
 

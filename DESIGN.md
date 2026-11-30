@@ -190,7 +190,7 @@ components:
 **Display Font:** 뚝딱감자체 Tuktakpotato (fallback Pretendard), 400 한 굵기
 **Body Font:** Pretendard (fallback -apple-system, Apple SD Gothic Neo, Malgun Gothic, system-ui), 400/500/700/800
 
-**Character:** 담백한 고딕 한 가족이 모든 정보를 맡고, 도트 감자체가 장면이 바뀔 때만 짧게 외친다. 감자체 줄은 짧은 반말("끝! 수고했어", "아직 끝나지 않았다, 한 번 더!"), Pretendard 안내문은 존댓말이다.
+**Character:** 담백한 고딕 한 가족이 모든 정보를 맡고, 도트 감자체가 장면이 바뀔 때만 짧게 외친다. 감자체 줄은 짧은 반말("수고하셨습니다", "다시 시도해볼까요?"), Pretendard 안내문은 존댓말이다.
 
 ### Hierarchy
 - **Display** (감자체 400, 76px / 1.15; 낮은 화면 64px, 좁은 화면 52px): 시작 화면 제목, 끝 화면 제목. 판 위 분필 흰색.
