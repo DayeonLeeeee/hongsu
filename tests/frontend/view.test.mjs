@@ -1,0 +1,77 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadCore } from './load_core.mjs';
+
+const core = loadCore();
+const J = (x) => JSON.parse(JSON.stringify(x));
+const base = { success: true, input_status: 'confirmed', math_result_correct: true,
+  main_error_code: null, main_error_name: null, justification_level: null,
+  review_needed: false, review_reason: null, response_complete: true,
+  steps: [{ status: 'ok', text: 'a', code: null, explanation: 'e1' }],
+  feedback: { feedback: '', detailed_feedback: '', next_focus: '' } };
+const g = (o) => ({ ...base, ...o });
+const retryG = g({
+  math_result_correct: false, main_error_code: 'R5', main_error_name: '부호', justification_level: 'J1',
+  review_needed: true, review_reason: 'r',
+  steps: [{ status: 'ok', text: 'a', code: null, explanation: 'e1' },
+          { status: 'wrong', text: 'b', code: 'R5', explanation: 'e2' },
+          { status: 'depends', text: 'c', code: 'R5', explanation: 'e3', depends_on_line_id: 2 }] });
+
+test('pass copy', () => {
+  const v = core.studentView(g({}), 1, { SHOW_DIAGNOSTICS: false });
+  assert.equal(v.kind, 'pass');
+  assert.equal(v.headline, '깔끔하게 통과!');
+  assert.equal(v.message, '풀이가 처음부터 끝까지 맞았어요.');
+  assert.equal(v.canShowSolution, true);
+});
+test('retry 1차', () => {
+  const v = core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: false });
+  assert.equal(v.headline, '아직 끝나지 않았다, 한 번 더!');
+  assert.equal(v.message, '2번째 줄을 다시 살펴보고 고쳐 써 보세요.');
+  assert.equal(v.canRetry, true);
+  assert.equal(v.canShowSolution, false);
+  assert.deepEqual(J(v.lines.map(l => l.explanation)), ['', '', '']);
+  assert.deepEqual(J(v.lines.map(l => l.note)), ['', '다시 볼 줄', '2번 줄의 영향']);
+  assert.deepEqual(J(v.lines.map(l => l.n)), [1, 2, 3]);
+});
+test('retry 1차 no wrong line', () => {
+  const v = core.studentView(g({ main_error_code: 'R5' }), 1, { SHOW_DIAGNOSTICS: false });
+  assert.equal(v.message, '풀이를 처음부터 다시 살펴보고 고쳐 써 보세요.');
+});
+test('retry 2차', () => {
+  const v = core.studentView(retryG, 2, { SHOW_DIAGNOSTICS: false });
+  assert.equal(v.headline, '여기까지! 해설로 확인하자');
+  assert.equal(v.message, '강조된 줄과 해설을 비교해 보세요.');
+  assert.equal(v.canRetry, false);
+  assert.equal(v.canShowSolution, true);
+  assert.deepEqual(J(v.lines.map(l => l.explanation)), ['e1', 'e2', 'e3']);
+});
+test('rewrite copy', () => {
+  const a = core.studentView(g({ input_status: 'not_attempted', steps: [] }), 1, {});
+  assert.equal(a.headline, '다시 써 줘!');
+  assert.equal(a.message, '풀이가 비어 있어요. 다시 써서 제출해 주세요.');
+  const b = core.studentView(g({ input_status: 'unreadable', steps: [] }), 1, {});
+  assert.equal(b.message, '글씨를 읽지 못했어요. 조금 더 크게 다시 써 주세요.');
+  assert.equal(b.canRetry, false);
+  assert.equal(b.canShowSolution, false);
+});
+test('server feedback overrides message', () => {
+  const v = core.studentView({ ...retryG, feedback: { feedback: '서버 말', detailed_feedback: '', next_focus: '' } }, 1, {});
+  assert.equal(v.message, '서버 말');
+});
+test('SHOW_DIAGNOSTICS true exposes explanation on 1차 and diagnostics', () => {
+  const v = core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: true });
+  assert.equal(v.lines[1].explanation, 'e2');
+  assert.equal(v.diagnostics.code, 'R5');
+  assert.equal(v.diagnostics.reviewNeeded, true);
+});
+test('SHOW_DIAGNOSTICS false hides everything', () => {
+  for (const att of [1, 2]) {
+    const v = core.studentView(retryG, att, { SHOW_DIAGNOSTICS: false });
+    assert.equal(v.diagnostics, null);
+    const s = JSON.stringify(v);
+    assert.ok(!/\bR\d+\b/.test(s));
+    assert.ok(!s.includes('J1'));
+    assert.ok(!s.includes('선생님 확인'));
+  }
+});

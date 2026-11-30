@@ -123,7 +123,52 @@ var HongsuCore = (function () {
     return attempt >= CONFIG.MAX_ATTEMPTS;
   }
 
-  return { CONFIG: CONFIG, parseFlags: parseFlags, SCENARIOS: SCENARIOS,
+  function studentView(grade, attempt, cfg) {
+    cfg = cfg || CONFIG;
+    var showDiag = cfg.SHOW_DIAGNOSTICS === true;
+    var kind = classifyResult(grade);
+    var steps = grade.steps || [];
+    var firstWrong = 0;
+    steps.forEach(function (s, i) { if (!firstWrong && s.status === 'wrong') firstWrong = i + 1; });
+    var showExpl = showDiag || attempt >= CONFIG.MAX_ATTEMPTS;
+    var headline, message;
+    if (kind === 'pass') {
+      headline = '깔끔하게 통과!';
+      message = '풀이가 처음부터 끝까지 맞았어요.';
+    } else if (kind === 'rewrite') {
+      headline = '다시 써 줘!';
+      message = grade.input_status === 'not_attempted'
+        ? '풀이가 비어 있어요. 다시 써서 제출해 주세요.'
+        : '글씨를 읽지 못했어요. 조금 더 크게 다시 써 주세요.';
+    } else if (attempt >= CONFIG.MAX_ATTEMPTS) {
+      headline = '여기까지! 해설로 확인하자';
+      message = '강조된 줄과 해설을 비교해 보세요.';
+    } else {
+      headline = '아직 끝나지 않았다, 한 번 더!';
+      message = firstWrong ? firstWrong + '번째 줄을 다시 살펴보고 고쳐 써 보세요.'
+                           : '풀이를 처음부터 다시 살펴보고 고쳐 써 보세요.';
+    }
+    var fb = grade.feedback && grade.feedback.feedback;
+    if (fb) message = fb;
+    var lines = steps.map(function (s, i) {
+      var note = s.status === 'wrong' ? '다시 볼 줄'
+        : s.status === 'depends' ? s.depends_on_line_id + '번 줄의 영향' : '';
+      return { n: i + 1, text: s.text, status: s.status, note: note,
+               explanation: showExpl ? (s.explanation || '') : '' };
+    });
+    return {
+      kind: kind, headline: headline, message: message, lines: lines,
+      canRetry: afterResult(kind, attempt) === 'retry',
+      canShowSolution: canShowSolution(kind, attempt),
+      diagnostics: showDiag ? {
+        code: grade.main_error_code, name: grade.main_error_name,
+        justification: grade.justification_level,
+        reviewNeeded: !!grade.review_needed, reviewReason: grade.review_reason
+      } : null
+    };
+  }
+
+  return { CONFIG: CONFIG, studentView: studentView, parseFlags: parseFlags, SCENARIOS: SCENARIOS,
            classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution };
 })();
 </script>
