@@ -391,7 +391,12 @@ var HongsuCore = (function () {
     steps.forEach(function (s, i) { if (!firstWrong && s.status === 'wrong') firstWrong = lineNo(s, i); });
     var showExpl = showDiag || attempt >= CONFIG.MAX_ATTEMPTS;
     var headline, message;
-    if (kind === 'pass') {
+    // 마지막 차수의 결과(통과·오답)에는 머리말도 안내 문장도 붙이지 않는다: 줄과 표시만 보여 준다.
+    var quiet = kind !== 'rewrite' && attempt >= CONFIG.MAX_ATTEMPTS;
+    if (quiet) {
+      headline = '';
+      message = '';
+    } else if (kind === 'pass') {
       headline = '깔끔하게 통과!';
       message = '풀이가 처음부터 끝까지 맞았어요.';
     } else if (kind === 'rewrite') {
@@ -399,16 +404,13 @@ var HongsuCore = (function () {
       message = grade.input_status === 'not_attempted'
         ? '풀이가 비어 있어요. 다시 써서 제출해 주세요.'
         : '글씨를 읽지 못했어요. 조금 더 크게 다시 써 주세요.';
-    } else if (attempt >= CONFIG.MAX_ATTEMPTS) {
-      headline = '여기까지 했어요!';
-      message = '강조된 줄을 다시 살펴보세요.';
     } else {
-      headline = '다시 체크해볼까요?';
+      headline = '다시 시도해볼까요?';
       message = firstWrong ? firstWrong + '번째 줄을 다시 살펴보고 고쳐 써 보세요.'
                            : '풀이를 처음부터 다시 살펴보고 고쳐 써 보세요.';
     }
     var fb = grade.feedback && grade.feedback.feedback;
-    if (fb) message = showDiag ? fb : scrubDiagnostics(fb);
+    if (fb && !quiet) message = showDiag ? fb : scrubDiagnostics(fb);
     var lines = steps.map(function (s, i) {
       var showAff = (cfg.SHOW_AFFECTED_NOTE !== undefined ? cfg : CONFIG).SHOW_AFFECTED_NOTE === true;
       var note = s.status === 'wrong' ? '다시 볼 줄'
@@ -417,7 +419,7 @@ var HongsuCore = (function () {
                explanation: showExpl ? (showDiag ? (s.explanation || '') : scrubDiagnostics(s.explanation)) : '' };
     });
     return {
-      kind: kind, headline: headline, message: message, lines: lines,
+      kind: kind, headline: headline, message: message, quiet: quiet, lines: lines,
       canRetry: afterResult(kind, attempt) === 'retry',
       canShowSolution: canShowSolution(kind, attempt),
       diagnostics: showDiag ? {
@@ -809,8 +811,8 @@ var HongsuCore = (function () {
 <!-- ══════ 끝 ══════ -->
 <div id="s-end" class="screen">
   <section class="board start end-board" aria-label="끝">
-    <h1 class="start-title potato" id="end-title">끝! 수고했어</h1>
-    <p class="start-sub" id="end-sub">모든 문항을 마쳤어요. 태블릿을 선생님께 돌려주세요.</p>
+    <h1 class="start-title potato" id="end-title">수고하셨습니다</h1>
+    <p class="start-sub" id="end-sub">제출이 모두 끝났어요. 태블릿을 선생님께 전달해 주세요.</p>
   </section>
 </div>
 
@@ -1692,7 +1694,9 @@ function showResult() {
   const next = HongsuCore.afterResult(v.kind, app.attempt);
   redrawBoard(`${app.attempt}차 시도 결과`);
 
-  document.getElementById('result-headline').textContent = v.headline;
+  const hl = document.getElementById('result-headline');
+  hl.textContent = v.headline;
+  hl.hidden = !v.headline;
   // 물결 밑줄은 이 채점 결과에 처음 들어올 때 한 번만 그린다(해설에서 돌아오면 그대로 둔다).
   const drawWave = app.waveDrawnFor !== app.lastGrade;
   app.waveDrawnFor = app.lastGrade;
@@ -1714,9 +1718,9 @@ function showResult() {
   }
 
   const fb = (app.lastGrade && app.lastGrade.feedback) || {};
-  const focus = (Array.isArray(fb.next_focus) ? fb.next_focus : []).map(cleanText).filter(Boolean);
-  const detail = cleanText(fb.detailed_feedback);
-  html += `<div class="msg"><div class="msg-body">
+  const focus = v.quiet ? [] : (Array.isArray(fb.next_focus) ? fb.next_focus : []).map(cleanText).filter(Boolean);
+  const detail = v.quiet ? '' : cleanText(fb.detailed_feedback);
+  if (v.message || focus.length || detail) html += `<div class="msg"><div class="msg-body">
     <p>${esc(CFG.SHOW_DIAGNOSTICS === true ? v.message : tidy(v.message))}</p>
     ${focus.length ? '<ul class="focus">' + focus.map(f => `<li>${esc(f)}</li>`).join('') + '</ul>' : ''}
     ${detail ? `<details class="more"><summary>자세히 보기${ICON_CHEVRON}</summary><p>${esc(detail)}</p></details>` : ''}

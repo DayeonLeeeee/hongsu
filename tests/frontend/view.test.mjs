@@ -30,7 +30,7 @@ test('pass copy', () => {
 });
 test('retry 1차', () => {
   const v = withCfg({ SHOW_AFFECTED_NOTE: true }, () => core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: false }));
-  assert.equal(v.headline, '다시 체크해볼까요?');
+  assert.equal(v.headline, '다시 시도해볼까요?');
   assert.equal(v.message, '2번째 줄을 다시 살펴보고 고쳐 써 보세요.');
   assert.equal(v.canRetry, true);
   assert.equal(v.canShowSolution, false);
@@ -44,8 +44,9 @@ test('retry 1차 no wrong line', () => {
 });
 test('retry 2차', () => {
   const v = withCfg({ ENABLE_SOLUTION: true }, () => core.studentView(retryG, 2, { SHOW_DIAGNOSTICS: false }));
-  assert.equal(v.headline, '여기까지 했어요!');
-  assert.equal(v.message, '강조된 줄을 다시 살펴보세요.');
+  assert.equal(v.headline, '');
+  assert.equal(v.message, '');
+  assert.equal(v.quiet, true);
   assert.equal(v.canRetry, false);
   assert.equal(v.canShowSolution, true);
   assert.deepEqual(J(v.lines.map(l => l.explanation)), ['e1', 'e2', 'e3']);
@@ -59,6 +60,17 @@ test('SHOW_AFFECTED_NOTE default false: no note text, line stays dep', () => {
   const v = core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: false });
   assert.deepEqual(J(v.lines.map(l => l.note)), ['', '다시 볼 줄', '']);
   assert.equal(v.lines[2].status, 'depends');
+});
+test('attempt 2 adds no headline or message, even with server feedback; pass 1차 keeps its headline', () => {
+  const fbG = { ...retryG, feedback: { feedback: '서버 말', detailed_feedback: 'd', next_focus: ['f'] } };
+  const v = core.studentView(fbG, 2, {});
+  assert.deepEqual([v.headline, v.message, v.quiet], ['', '', true]);
+  const p2 = core.studentView(g({}), 2, {});
+  assert.deepEqual([p2.headline, p2.message], ['', '']);
+  assert.equal(core.studentView(g({}), 1, {}).headline, '깔끔하게 통과!');
+  const rw = core.studentView(g({ input_status: 'unreadable', steps: [] }), 2, {});
+  assert.equal(rw.headline, '다시 써 줘!');
+  assert.equal(rw.quiet, false);
 });
 test('rewrite copy', () => {
   const a = core.studentView(g({ input_status: 'not_attempted', steps: [] }), 1, {});
