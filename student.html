@@ -175,8 +175,83 @@ var HongsuCore = (function () {
     };
   }
 
+  var PROGRESS_KEY = 'hongsu.progress', EVENTS_KEY = 'hongsu.events';
+
+  function normalizeStudentId(raw) {
+    if (raw === null || raw === undefined) return null;
+    var t = String(raw).trim();
+    return t ? t : null;
+  }
+
+  function resolveSequence(seq, problems) {
+    var byId = {};
+    (problems || []).forEach(function (p) { byId[p.id] = p; });
+    var items = [], missing = [];
+    (seq || []).forEach(function (id) {
+      if (byId[id]) items.push(byId[id]); else missing.push(id);
+    });
+    return { items: items, missing: missing };
+  }
+
+  function loadProgress(storage) {
+    try {
+      var raw = storage.getItem(PROGRESS_KEY);
+      if (!raw) return null;
+      var p = JSON.parse(raw);
+      return (p && typeof p === 'object') ? p : null;
+    } catch (e) { return null; }
+  }
+  function saveProgress(storage, p) {
+    try { storage.setItem(PROGRESS_KEY, JSON.stringify(p)); return true; } catch (e) { return false; }
+  }
+  function clearProgress(storage) {
+    try { storage.removeItem(PROGRESS_KEY); } catch (e) { /* ignore */ }
+  }
+
+  function resumeTarget(p) {
+    if (!p) return { screen: 'start', seq_index: 0, attempt: 1 };
+    if (p.phase === 'done') return { screen: 'end', seq_index: p.seq_index, attempt: p.attempt };
+    if (p.phase === 'result' && p.last_grade) return { screen: 'result', seq_index: p.seq_index, attempt: p.attempt };
+    return { screen: 'problem', seq_index: p.seq_index, attempt: p.attempt };
+  }
+
+  function makeEvent(type, ctx, nowIso) {
+    ctx = ctx || {};
+    return {
+      student_id: ctx.student_id, problem_id: ctx.problem_id, attempt: ctx.attempt,
+      event: type, answer_id: ctx.answer_id, ts: nowIso, client: 'student.html@field-1'
+    };
+  }
+
+  function readLocalEvents(storage) {
+    try {
+      var a = JSON.parse(storage.getItem(EVENTS_KEY) || '[]');
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
+  function appendLocalEvent(storage, ev) {
+    try {
+      var a = readLocalEvents(storage);
+      a.push(ev);
+      storage.setItem(EVENTS_KEY, JSON.stringify(a));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  async function postEvent(fetchFn, endpoint, ev) {
+    try {
+      var r = await fetchFn(endpoint, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ev)
+      });
+      return (r && r.ok) ? 'sent' : 'skipped';
+    } catch (e) { return 'skipped'; }
+  }
+
   return { CONFIG: CONFIG, studentView: studentView, scrubDiagnostics: scrubDiagnostics, parseFlags: parseFlags, SCENARIOS: SCENARIOS,
-           classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution };
+           classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution,
+           normalizeStudentId: normalizeStudentId, resolveSequence: resolveSequence, loadProgress: loadProgress,
+           saveProgress: saveProgress, clearProgress: clearProgress, resumeTarget: resumeTarget, makeEvent: makeEvent,
+           appendLocalEvent: appendLocalEvent, readLocalEvents: readLocalEvents, postEvent: postEvent };
 })();
 </script>
 </head>
