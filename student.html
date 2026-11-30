@@ -76,6 +76,32 @@ body{font-family:'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;back
 .canvas-question.expanded .cq-text{-webkit-line-clamp:unset;overflow:visible}
 .canvas-question .cq-toggle{position:absolute;right:12px;top:8px;font-size:10px;color:var(--sub);font-weight:700}
 </style>
+<script id="hongsu-core">
+var HongsuCore = (function () {
+  'use strict';
+  var CONFIG = {
+    FIELD_MODE: true,
+    SHOW_DIAGNOSTICS: false,
+    MAX_ATTEMPTS: 2,
+    EVENTS_ENDPOINT: '/lesson_events',
+    LESSON_SEQUENCE: ['INV-R-01','INV-R-02','INV-R-03','INV-R-04','INV-R-05',
+                      'INV-R-06','INV-R-07','INV-R-08','INV-R-09','INV-R-10']
+  };
+  var SCENARIOS = ['correct', 'correct-but-wrong-line', 'wrong-correct', 'wrong-wrong',
+                   'review', 'incomplete', 'fail-once'];
+
+  function parseFlags(search) {
+    var params = new URLSearchParams(search || '');
+    var mock = params.get('mock');
+    return {
+      mock: SCENARIOS.indexOf(mock) >= 0 ? mock : null,
+      reset: params.get('reset') === '1'
+    };
+  }
+
+  return { CONFIG: CONFIG, parseFlags: parseFlags, SCENARIOS: SCENARIOS };
+})();
+</script>
 </head>
 <body>
 
