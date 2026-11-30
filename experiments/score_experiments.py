@@ -73,16 +73,65 @@ def load_results(paths):
     return rows
 
 
-def load_labels(path, v3_relabel=True, first_col=""):
-    """키트 load_labels + (선택) 첫 오류 라벨 열 바꾸기 (라벨 통일본 열을 따로 둔 경우)."""
+CODE_UNIFIED_COL = "전문가_코드_통일"
+
+
+# 결과 보고서 머리에 버전별로 무엇이 바뀌었는지 적는다 (11/25 결과와 섞어 읽지 않도록).
+VERSION_NOTES = {
+    "hongsu-rv2-1.3": "출력 형식 규칙 추가(판정 기준 변경 없음). 줄 나누기 규칙 두 문장('학생 답안의 줄 하나 = lines 원소 하나', "
+                      "'여러 줄을 한 원소에 합치지 않는다')은 일부러 넣지 않음",
+    "hongsu-rv2-1.4": "줄마다 error_criterion(오류가 어긴 기준 번호) 칸 추가 — 11/11 합의 2. matched_criterion은 그대로",
+    "hongsu-rv2-1.5": "1.4 + 답안 전체에 stopped_midway(중간에 멈춤) 칸 추가 — 11/11 합의 3. 판정 절차·규칙·코드북·기준표는 1.3과 같음",
+    "hongsu-rv2-1.6": "1.3 + 줄마다 violated_criterion(오류가 어긴 기준 번호) 칸 — 11/11 합의 2, 이름은 코드북 R v3.1 기록 표대로. "
+                      "1.4·1.5의 error_criterion과 같은 뜻(이름만 바꿈). stopped_midway 칸은 없음. 판정 절차·규칙·코드북·기준표는 1.3과 같음",
+    "hongsu-rv2-1.7": "1.6 + R-v3.1 자료를 읽을 수 있게 함(코드 '주의' 항목 출력, 판정 절차 4번이 가리키는 미완 처리 규칙 이름). "
+                      "dataset_rv2.xlsx(R-v3)로 만든 프롬프트는 1.6과 같음",
+    "hongsu-rv2-1.8": "1.7 + 오세준 교수님 11/26 답변: 판정 절차 4번의 '누락이 오류이면 그 코드를 main_error_code에' 문장과 "
+                      "main_error_code 설명의 '(wrong 줄이 없으면 오류인 누락 기준)' 삭제(누락은 missing_criteria로만), code_candidates 칸 추가. "
+                      "C-1은 그대로",
+    "R-v3.1": "자료 dataset_rv31.xlsx — 코드북 R v3.1(2026-11-26 오세준 교수님): 주 코드 선정 규칙 신설·11 단서, "
+              "R2·R5·R6·R9·R10·R11 문구, 문항 2·7 기준표, R4 1차 보류. 규칙 번호: 1.8부터는 교수님 11/26 답변대로 12 = 미완 처리(Rv3 그대로), "
+              "13 = 주 코드 선정 (1.7 때 사본은 12 = 주 코드 선정, 미완 처리 = '답안 상태'). 바뀐 칸은 엑셀 CHANGES_v3.1 시트",
+    "rv2-grader-1.5": "error_criterion 정수 정리",
+    "rv2-grader-1.6": "1.5 + stopped_midway 불리언 정리. 검증 규칙·결과 분류(미완 회차 등)는 1.4와 같음(response_complete 기준)",
+    "rv2-grader-1.7": "1.6 + violated_criterion 정수 정리. 검증 규칙·결과 분류는 1.4와 같음",
+    "rv2-grader-1.8": "1.7 + code_candidates 형식 정리. 검증 규칙·결과 분류는 1.4와 같음",
+}
+
+FIRST_LINE_COL = "전문가_첫오류_학생줄"   # prepare_answers와 같은 이름
+ERR_CRIT_COL = "전문가_오류기준"
+
+
+def load_labels(path, v3_relabel=True, first_col="", code_col="", code_col_optional=False):
+    """키트 load_labels + (선택) 라벨 통일본 열로 바꾸기.
+    first_col: 첫 오류 줄 (예: 전문가_첫오류_통일)
+    code_col:  주 코드 (예: 전문가_코드_통일). 값 'Rk' = 코드, '없음'·빈칸 = 코드 없음, '미완' = 코드 없음 + 미완.
+    code_col_optional: 열이 없으면 원래 라벨 그대로 (변환 답안 파일처럼 열이 없을 수 있는 경우)."""
     kind, labels = K.load_labels(path, v3_relabel)
-    if first_col:
+    if first_col or code_col:
         with open(path, encoding="utf-8-sig") as f:
             rows = {r["answer_id"]: r for r in csv.DictReader(f)}
-        if rows and first_col not in next(iter(rows.values())):
-            raise SystemExit(f"답안 CSV에 열이 없음: {first_col}")
-        for aid, lab in labels.items():
-            lab["first"] = K.to_int(rows.get(aid, {}).get(first_col))
+        cols = next(iter(rows.values())).keys() if rows else []
+        if first_col:
+            if first_col not in cols:
+                raise SystemExit(f"답안 CSV에 열이 없음: {first_col}")
+            for aid, lab in labels.items():
+                lab["first"] = K.to_int(rows.get(aid, {}).get(first_col))
+        if code_col and code_col in cols:
+            for aid, lab in labels.items():
+                v = (rows.get(aid, {}).get(code_col) or "").strip()
+                lab["code"] = None if v in ("", "없음", "미완", "코드없음", "정답") else v
+                if v == "미완":
+                    lab["incomplete"] = True
+        elif code_col and not code_col_optional:
+            raise SystemExit(f"답안 CSV에 열이 없음: {code_col}")
+    # 첫 오류 두 열(사람이 채움, prepare_answers). 열이 있고 값이 있는 답안만 1-2b에서 비교한다.
+    with open(path, encoding="utf-8-sig") as f:
+        rows2 = {r["answer_id"]: r for r in csv.DictReader(f)}
+    for aid, lab in labels.items():
+        r = rows2.get(aid, {})
+        lab["first_line"] = K.to_int(r.get(FIRST_LINE_COL))
+        lab["err_crit"] = K.to_int(r.get(ERR_CRIT_COL))
     return kind, labels
 
 
@@ -179,6 +228,7 @@ def exp_1_2(runs, labels):
     first_n = first_d = 0
     rep_hit = defaultdict(lambda: [0, 0])
     table = []
+    crit_only = []   # 코드 v3.1 9. 「기준 번호 불일치」: 코드(다수결)는 맞고 첫 오류 기준만 다름
     for aid, lab in labels.items():
         recs = [r for _, r in runs.get(aid, [])]
         if lab["type"] != "오답" or lab["first"] is None or not recs:
@@ -189,27 +239,97 @@ def exp_1_2(runs, labels):
         for (rep, _), f in zip(runs[aid], firsts):
             rep_hit[rep][0] += int(f == lab["first"])
             rep_hit[rep][1] += 1
-        table.append((aid, lab, firsts, [run_label(r) for r in recs]))
+        errs = [_first_error_criterion(r) for r in recs]
+        table.append((aid, lab, firsts, [run_label(r) for r in recs], errs))
+        if K.is_match(answer_vote(recs), lab["code"]) and firsts[0] != lab["first"]:
+            crit_only.append(aid)
 
     out = ["## 1-2 첫 오류 줄 일치 (기준표 번호)", "",
            "키트 정의: 라벨 첫 오류(기준표 번호)와 AI 첫 wrong 줄의 matched_criterion을 1회차 결과로 비교.", "",
            f"- **첫 오류 줄 일치: {_pct(first_n, first_d)}**",
-           "- 회차별: " + ", ".join(f"{k}회차 {v[0]}/{v[1]}" for k, v in sorted(rep_hit.items(), key=lambda x: str(x[0]))), "",
-           "| answer_id | 라벨 코드 | 라벨 첫 줄 | AI 첫 줄 (회차별) | AI 코드 (회차별) | 일치 회차 |",
-           "| --- | --- | --- | --- | --- | --- |"]
-    for aid, lab, firsts, codes in sorted(table):
+           "- 회차별: " + ", ".join(f"{k}회차 {v[0]}/{v[1]}" for k, v in sorted(rep_hit.items(), key=lambda x: str(x[0]))),
+           f"- 기준 번호 불일치 (코드는 다수결로 맞고 첫 오류 기준만 다름, 1회차): {len(crit_only)}건"
+           + (f" — {', '.join(sorted(crit_only))}" if crit_only else ""), "",
+           "AI 어긴 기준(violated_criterion, 1.4·1.5 결과에서는 error_criterion이라는 이름)은 참고용으로 함께 적는다(일치 계산에는 쓰지 않음, 이 칸이 없는 결과는 '-').", "",
+           "| answer_id | 라벨 코드 | 라벨 첫 줄 | AI 첫 줄 (회차별) | AI 어긴 기준 (회차별) | AI 코드 (회차별) | 일치 회차 |",
+           "| --- | --- | --- | --- | --- | --- | --- |"]
+    for aid, lab, firsts, codes, errs in sorted(table):
         hit = sum(1 for f in firsts if f == lab["first"])
         out.append(f"| {aid} | {lab['code'] or '없음'} | {lab['first']} | "
-                   f"{' / '.join('없음' if f is None else str(f) for f in firsts)} | {' / '.join(codes)} | {hit}/{len(firsts)} |")
+                   f"{' / '.join('없음' if f is None else str(f) for f in firsts)} | "
+                   f"{' / '.join('-' if e is _NO_FIELD else ('없음' if e is None else str(e)) for e in errs)} | "
+                   f"{' / '.join(codes)} | {hit}/{len(firsts)} |")
     out.append("")
-
+    out += _exp_1_2b(runs, labels)
     return out
+
+
+def _first_wrong(rec):
+    lines = [ln for ln in ((rec.get("result") or {}).get("lines") or []) if isinstance(ln, dict)]
+    wrong = [ln for ln in lines if ln.get("judgment") == "wrong"]
+    return wrong[0] if wrong else None
+
+
+def _exp_1_2b(runs, labels):
+    """첫 오류 두 열 비교: 학생줄(라벨) ↔ AI 첫 wrong 줄의 no, 오류기준(라벨) ↔ AI 첫 wrong 줄의 error_criterion.
+    1회차로 비교(1-2와 같은 방식). 라벨 두 열이 비어 있으면 건너뛴다."""
+    rows = [(aid, lab) for aid, lab in labels.items()
+            if lab.get("first_line") is not None or lab.get("err_crit") is not None]
+    if not rows:
+        return []
+    ln_n = ln_d = ec_n = ec_d = 0
+    table = []
+    for aid, lab in sorted(rows):
+        recs = [r for _, r in runs.get(aid, [])]
+        if not recs:
+            continue
+        fw = [_first_wrong(r) for r in recs]
+        nos = [K.to_int(w.get("no")) if w else None for w in fw]
+        ecs = [_violated(w) if w else None for w in fw]
+        if lab.get("first_line") is not None:
+            ln_d += 1
+            ln_n += int(nos[0] == lab["first_line"])
+        if lab.get("err_crit") is not None and ecs[0] is not _NO_FIELD:
+            ec_d += 1
+            ec_n += int(ecs[0] == lab["err_crit"])
+        fmt = lambda xs: " / ".join("-" if x is _NO_FIELD else ("없음" if x is None else str(x)) for x in xs)
+        table.append(f"| {aid} | {lab.get('first_line') if lab.get('first_line') is not None else ''} | {fmt(nos)} | "
+                     f"{lab.get('err_crit') if lab.get('err_crit') is not None else ''} | {fmt(ecs)} |")
+    return ["## 1-2b 첫 오류 두 열 (학생줄 · 오류기준)", "",
+            "라벨 '전문가_첫오류_학생줄'·'전문가_오류기준'(사람이 채운 열)과 AI 1회차 첫 wrong 줄의 no·error_criterion을 비교."
+            " 어긴 기준 칸이 없는 결과(프롬프트 1.4 이전)는 오류기준 비교에서 뺀다('-').", "",
+            f"- **학생줄 일치: {_pct(ln_n, ln_d)}**",
+            f"- **오류기준 일치: {_pct(ec_n, ec_d)}**", "",
+            "| answer_id | 라벨 학생줄 | AI 첫 wrong 줄 no (회차별) | 라벨 오류기준 | AI 어긴 기준 (회차별) |",
+            "| --- | --- | --- | --- | --- |"] + table + [""]
+
+
+_NO_FIELD = object()
+
+
+def _first_error_criterion(rec):
+    """첫 wrong 줄의 어긴 기준(violated_criterion, 1.4·1.5는 error_criterion). 칸이 없으면 _NO_FIELD."""
+    lines = [ln for ln in ((rec.get("result") or {}).get("lines") or []) if isinstance(ln, dict)]
+    wrong = [ln for ln in lines if ln.get("judgment") == "wrong"]
+    if not wrong:
+        return None
+    return _violated(wrong[0])
+
+
+def _violated(ln):
+    """줄의 어긴 기준 번호. 1.6부터 violated_criterion, 1.4·1.5 결과는 같은 뜻의 error_criterion. 없으면 _NO_FIELD."""
+    for k in ("violated_criterion", "error_criterion"):
+        if k in ln:
+            return K.to_int(ln.get(k))
+    return _NO_FIELD
 
 
 def _wrong_lines(rec):
     """1회차 wrong 줄들: '학생줄→기준:코드' 목록."""
     lines = [ln for ln in ((rec.get("result") or {}).get("lines") or []) if isinstance(ln, dict)]
-    return ", ".join(f"{ln.get('no')}→기준{ln.get('matched_criterion')}:{ln.get('code') or '코드없음'}"
+    return ", ".join(f"{ln.get('no')}→기준{ln.get('matched_criterion')}"
+                     + (f"(어긴 기준 {_violated(ln)})" if _violated(ln) is not _NO_FIELD else "")
+                     + f":{ln.get('code') or '코드없음'}"
                      for ln in lines if ln.get("judgment") == "wrong") or "없음"
 
 
@@ -291,10 +411,13 @@ def exp_1_5(runs, labels):
 
 
 def exp_1_6(runs, labels):
-    lab_inc, ai_inc = [], []
+    lab_inc, ai_inc, stop_rows = [], [], []
     for aid, lab in labels.items():
         recs = [r for _, r in runs.get(aid, [])]
         vals = [(r.get("result") or {}).get("response_complete") for r in recs]
+        sms = [(r.get("result") or {}).get("stopped_midway", "-") for r in recs]   # 1.5 이전 결과는 '-'
+        if lab["incomplete"] or any(x is True for x in sms):
+            stop_rows.append((aid, lab, sms))
         r3 = [any((ln.get("code") or "").upper() == "R3" for ln in ((r.get("result") or {}).get("lines") or [])
                   if isinstance(ln, dict)) or ((r.get("result") or {}).get("main_error_code") == "R3") for r in recs]
         if lab["incomplete"]:
@@ -317,6 +440,19 @@ def exp_1_6(runs, labels):
                 "| --- | --- | --- | --- | --- |"]
         for aid, lab, vals, per, _ in sorted(ai_inc, key=lambda x: x[0]):
             out.append(f"| {aid} | {lab['code'] or '없음'} | {'예' if lab['incomplete'] else ''} | {vals} | {' / '.join(per)} |")
+        out.append("")
+    if any(x != "-" for _, _, sms in stop_rows for x in sms):
+        n_lab = sum(1 for _, lab, _ in stop_rows if lab["incomplete"])
+        n_hit = sum(1 for _, lab, sms in stop_rows if lab["incomplete"] and sms and sms[0] is True)
+        n_extra = sum(1 for _, lab, sms in stop_rows if not lab["incomplete"] and any(x is True for x in sms))
+        out += ["### 1-6b 중간에 멈춤 (stopped_midway, 프롬프트 1.5부터)", "",
+                "11/11 합의 3의 미완(중간에 멈춘 답안)을 모델이 따로 답한 칸. 위 표의 response_complete(요구 항목 누락)와 다르다."
+                " 키트 방식 집계(코드 일치·미완 회차 분류)는 바꾸지 않고 response_complete 기준 그대로 둔다.", "",
+                f"- 라벨 미완 답안 중 1회차 stopped_midway=true: {n_hit}/{n_lab}",
+                f"- 라벨이 미완이 아닌데 한 번이라도 stopped_midway=true: {n_extra}건", "",
+                "| answer_id | 라벨 코드 | 라벨 미완 | AI stopped_midway (회차별) |", "| --- | --- | --- | --- |"]
+        out += [f"| {aid} | {lab['code'] or '없음'} | {'예' if lab['incomplete'] else ''} | {sms} |"
+                for aid, lab, sms in sorted(stop_rows, key=lambda x: x[0])]
         out.append("")
     return out
 
@@ -361,12 +497,17 @@ def header(results, kind, labels, args):
            f"- 결과 파일: {', '.join(os.path.basename(p) for p in args.results)}",
            f"- 라벨: {os.path.basename(args.answers)} ({kind} {len(labels)}건"
            + (", H-09·H-13은 R2로 집계" if kind == "holdout" and not args.no_v3_relabel else "")
-           + (f", 첫 오류 라벨 열 {args.first_col or '전문가_첫오류'}" if kind == "expert" else "") + ")",
+           + (f", 첫 오류 라벨 열 {args.first_col or '전문가_첫오류'}" if kind == "expert" else "")
+           + (f", 주 코드 라벨 열 {args.code_col}" if args.code_col else "") + ")",
            f"- 행 수: {len(results)}", "",
            "| 모델 | 프롬프트 | grader | 코드북 | 행 |", "| --- | --- | --- | --- | --- |"]
     out += [f"| {m[0]} | {m[1]} | {m[2] or '(1.3 이전)'} | {m[3]} | {c} |" for m, c in meta.most_common()]
     if len(meta) > 1:
         out += ["", "> 버전이 섞여 있다. 같은 조건끼리만 비교할 것."]
+    notes = [f"- **{k}**: {v}" for k, v in VERSION_NOTES.items()
+             if any(k in str(m[1]) or k == m[2] or k == m[3] for m in meta)]
+    if notes:
+        out += ["", "이 결과의 버전에서 바뀐 점 (CHANGELOG.md):"] + notes
     out.append("")
     return out
 
@@ -376,6 +517,7 @@ def main(argv=None):
     ap.add_argument("--results", nargs="+", required=True)
     ap.add_argument("--answers", required=True, help="키트 형식 라벨 CSV (expert_33.csv 또는 holdout45.csv)")
     ap.add_argument("--first-col", default="", help="첫 오류 라벨을 다른 열에서 읽기 (예: 라벨 통일본 열)")
+    ap.add_argument("--code-col", default="", help="주 코드 라벨을 다른 열에서 읽기 (예: 전문가_코드_통일, '미완' = 코드 없음)")
     ap.add_argument("--focus-ids", default=None,
                     help="지정 답안 확인에서 볼 답안 (쉼표 구분, 빈 문자열이면 생략). "
                          f"기본: expert {DEFAULT_FOCUS['expert']} / holdout {DEFAULT_FOCUS['holdout']}")
@@ -388,7 +530,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     args.results = resolve_results(args.results, args.latest)
-    kind, labels = load_labels(args.answers, not args.no_v3_relabel, args.first_col)
+    kind, labels = load_labels(args.answers, not args.no_v3_relabel, args.first_col, args.code_col)
     if kind == "holdout" and args.no_v3_relabel:
         for aid in K.V3_RELABEL:
             labels.pop(aid, None)

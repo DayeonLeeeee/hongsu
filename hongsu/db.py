@@ -6,6 +6,7 @@
 - 저장할 때마다 새로 연결한다 (요청 수가 적고, DB 재시작·연결 끊김에 강하다).
 """
 import threading
+from typing import Any
 
 from hongsu.config import DATABASE_URL
 from hongsu.logging_setup import log
@@ -21,7 +22,8 @@ RV2_COLUMNS = {
     "model": "text", "n_calls": "integer", "usage": "jsonb", "stop_reasons": "jsonb", "raw_responses": "jsonb",
     "request_id": "text", "outcome": "text", "review_sources": "jsonb", "grader_version": "text",
     "tool_choice": "text", "response_models": "jsonb", "extraction": "jsonb", "first_issues": "jsonb",
-    "reveal_answer": "boolean", "feedback": "jsonb",
+    "reveal_answer": "boolean", "feedback": "jsonb", "git_commit": "text", "cost_usd": "numeric",
+    "code_candidates": "jsonb",   # 프롬프트 1.8~ 복수 코드 후보 (교수님 11/26)
 }
 
 _DDL = ["CREATE TABLE IF NOT EXISTS rv2_gradings ("
@@ -41,7 +43,7 @@ def enabled() -> bool:
     return bool(DATABASE_URL)
 
 
-def _connect():
+def _connect() -> Any:
     import psycopg
     return psycopg.connect(DATABASE_URL, connect_timeout=10)
 
@@ -61,7 +63,7 @@ def ensure_table() -> None:
         log.info("[DB] rv2_gradings 테이블 확인 완료")
 
 
-def _value(col, v):
+def _value(col: str, v: Any) -> Any:
     if v is None:
         return None
     if RV2_COLUMNS[col] == "jsonb":
@@ -80,6 +82,24 @@ def insert_rv2(row: dict) -> None:
            f"VALUES ({', '.join(['%s'] * len(cols))})")
     with _connect() as conn:
         conn.execute(sql, [_value(c, row[c]) for c in cols])
+
+
+def usage_by_day(days: int = 14) -> list:
+    """/admin/usage용: 날짜(서울)·모델별 채점 수, 호출 수, 토큰, 비용."""
+    ensure_table()
+    sql = """
+        SELECT to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS day, model,
+               count(*), coalesce(sum(n_calls), 0),
+               coalesce(sum((usage->>'input_tokens')::bigint), 0),
+               coalesce(sum((usage->>'output_tokens')::bigint), 0),
+               coalesce(sum(cost_usd), 0), count(*) FILTER (WHERE cost_usd IS NULL)
+        FROM rv2_gradings
+        WHERE created_at >= now() - make_interval(days => %s)
+        GROUP BY 1, 2 ORDER BY 1 DESC, 2"""
+    with _connect() as conn:
+        rows = conn.execute(sql, [days]).fetchall()
+    return [{"day": d, "model": m, "gradings": n, "calls": int(c), "input_tokens": int(i), "output_tokens": int(o),
+             "cost_usd": round(float(cost), 6), "unpriced": int(up)} for d, m, n, c, i, o, cost, up in rows]
 
 
 def check() -> dict:

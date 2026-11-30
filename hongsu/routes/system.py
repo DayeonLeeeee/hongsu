@@ -7,7 +7,9 @@ from flask.typing import ResponseReturnValue
 
 import rv2_codebook
 import rv2_grader
-from hongsu import clients, db
+import usage_cost
+from hongsu import clients, db, storage
+from hongsu.guard import admin_only
 from hongsu.config import ANTHROPIC_API_KEY, BASE_DIR
 from hongsu.utils import now_iso
 from prompts import rv2 as p_rv2
@@ -21,7 +23,7 @@ def health() -> ResponseReturnValue:
     ?deep=1: 결과 DB(Postgres 또는 Supabase) 조회와 Claude API(모델 조회, 토큰 비용 없음)까지 확인. 하나라도 실패하면 503."""
     m = rv2_codebook.get()
     body = {"status": "ok", "time": now_iso(), "version": p_rv2.PORT_VERSION,
-            "grader_version": rv2_grader.GRADER_VERSION,
+            "grader_version": rv2_grader.GRADER_VERSION, "git_commit": rv2_grader.code_commit(),
             "rv2_model": rv2_grader.RV2_MODEL, "tool_choice": rv2_grader.RV2_TOOL_CHOICE,
             "temperature": rv2_grader.RV2_TEMPERATURE,
             "xlsx_sha8": m.get("xlsx_sha8"), "codebook_version": m.get("codebook_version"),
@@ -33,6 +35,11 @@ def health() -> ResponseReturnValue:
     sb = None if db.enabled() else clients.get_supabase()
     if db.enabled():   # DATABASE_URL(Railway Postgres)에 저장 중
         checks["db"] = db.check()
+        if checks["db"]["ok"] and storage.pending_count():
+            storage.flush_pending()            # DB가 돌아왔으면 못 넣었던 행을 넣는다
+        checks["db"]["pending"] = storage.pending_count()
+        if checks["db"]["pending"]:
+            checks["db"]["ok"] = False         # 보류 행이 남아 있으면 정상이 아님
     elif sb is None:
         checks["supabase"] = {"ok": False, "error": "클라이언트 없음 (SUPABASE_URL/KEY 확인)"}
     else:
@@ -53,6 +60,32 @@ def health() -> ResponseReturnValue:
     if not all(c["ok"] for c in checks.values()):
         body["status"] = "degraded"
         return jsonify(body), 503
+    return jsonify(body)
+
+
+_STARTED = now_iso()
+
+
+@bp.route("/admin/usage", methods=["GET"])
+@admin_only
+def usage() -> ResponseReturnValue:
+    """API 사용량과 비용.
+    process: 서버가 켜진 뒤 누적 (채점·OCR 수정·OCR 호출, 재시작하면 0).
+    db: 채점 기록(rv2_gradings)의 날짜(서울)·모델별 합계, ?days=14. Postgres(DATABASE_URL)일 때만."""
+    from hongsu.guard import get_int
+    days = get_int(dict(request.args), "days", 14, 1, 366)
+    body = {"success": True, "prices_checked": usage_cost.PRICES_CHECKED, "process_since": _STARTED,
+            "process": usage_cost.snapshot()}
+    if db.enabled():
+        try:
+            rows = db.usage_by_day(days)
+            body["db"] = {"days": days, "by_day_model": rows,
+                          "total_cost_usd": round(sum(r["cost_usd"] for r in rows), 6),
+                          "total_gradings": sum(r["gradings"] for r in rows)}
+        except Exception as e:
+            body["db"] = {"error": f"{type(e).__name__}: {str(e)[:200]}"}
+    else:
+        body["db"] = None
     return jsonify(body)
 
 

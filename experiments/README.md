@@ -140,6 +140,9 @@ python experiments/run.py baseline
 python experiments/run.py 1-2
 ```
 11/11 결과로 통일 라벨 기준 일치율을 낸다 (현재 라벨 그대로면 9/17). 1-1b를 돌렸으면 1.3 결과로도 같이 낸다.
+
+**미완 답안 라벨 통일 (`전문가_코드_통일` 열).** "중간에 멈춘 답안은 미완, R3를 붙이지 않는다"(계획 문서 라벨·데이터 작업 2번)에 따라, 미완인데 R3가 붙은 라벨은 `전문가_코드_통일`에 `미완`, `전문가_첫오류_통일`에 `요청 항목 누락`으로 적는다. 11/25 기준 해당 답안은 A-06-A 하나다(holdout은 10/30에 이미 조정됨). `answers/converted_5.csv`에도 같은 열이 있다(1-4 비교용). 열이 없는 예전 파일은 `run.py`가 원래 라벨을 복사해 덧붙인다. `run.py 1-2`(1-5 포함)와 `run.py 1-4`는 이 열로 센다. 원래 라벨 기준 숫자는 `run.py baseline`·`1-1b`에 그대로 나온다.
+
 라벨은 기준표를 보고 사람이 정한다. 보고서의 'AI 첫 줄'을 보고 라벨을 맞추면 평가 데이터가 오염된다.
 
 ### 1-1b 1.3 재채점 검증 + 1-9 재확인 (약 219회 호출)
@@ -196,6 +199,18 @@ python experiments/run.py 1-8 --engines gemini,claude # 일부 엔진만
 
 ---
 
+## 프롬프트 회귀 테스트 (실험 3-3)
+
+프롬프트나 채점 코드를 바꿀 때마다 고정 답안 20개(문항마다 오답 1 + 오탐검사 1, expert 원본에서, holdout 제외)를 다시 채점해 기준과 비교한다. 키트 없이 돈다.
+
+```
+python experiments/regression.py --save-baseline   # 처음 한 번 (API 20회). 기준은 experiments/regression/baseline.jsonl
+python experiments/regression.py                   # 바꾼 뒤마다 (API 20회). 바뀐 답안 표 + 종료 코드 1
+python experiments/regression.py --compare <run.jsonl>   # 이미 돌린 결과만 다시 비교 (비용 0)
+```
+
+비교 항목은 주 코드, 첫 오류 줄, J, outcome, 미완 여부. 바뀐 건은 한 번 더 돌려 우연인지 확인하고, 의도한 변경이면 `--save-baseline`으로 기준을 갱신한 뒤 커밋 메시지에 적는다.
+
 ## 돌린 뒤 돌려줄 것
 
 - `experiments/out/` 폴더 전체 (보고서 .md)
@@ -235,6 +250,7 @@ python experiments/run.py 1-8 --engines gemini,claude # 일부 엔진만
 | `ocr_compare.py` | OCR 엔진 비교 | `--samples answers/ocr/ocr_samples.csv --engines gemini,claude` |
 | `prepare_answers.py` | 답안 파일 준비 | `--kit <rv2_kit>` |
 | `../run_batch.py` | 채점 (API 호출) | `--answers answers/expert_33.csv --repeats 3` |
+| `usage_report.py` | 결과 파일의 호출 수·토큰·비용 (11/11 Opus 5.5: 답안당 약 $0.04~0.05) | `results/stage3_expert_33_*.jsonl` |
 
 `score_experiments.py`의 주요 옵션: `--first-col`(첫 오류 라벨 열 바꾸기), `--focus-ids`(지정 답안, 빈 문자열이면 생략), `--focus-code`(1-7 코드, 기본 R6), `--latest`(여러 파일·`*` 패턴 중 최신 하나만), `--no-v3-relabel`, `--only`, `--out`.
 `*` 패턴은 따옴표로 감싼다 (macOS zsh는 따옴표 없이 쓰면 패턴이 안 맞을 때 에러가 난다).

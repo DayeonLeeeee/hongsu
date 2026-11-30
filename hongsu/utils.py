@@ -2,6 +2,7 @@
 """공용 도우미: 시각, 이미지 블록, Claude 응답 파싱, 평문 정리."""
 import datetime
 import re
+from typing import Any
 
 import rv2_grader
 
@@ -9,7 +10,7 @@ def now_iso() -> str:
     return datetime.datetime.now().isoformat()
 
 
-def parse_tool_use(response) -> dict:
+def parse_tool_use(response: Any) -> dict:
     """Claude 응답에서 구조화된 결과(dict)를 꺼낸다. tool_use 블록 우선, 없으면 텍스트의 JSON.
     파싱 규칙은 rv2_grader.extract_result 하나로 통일한다."""
     parsed, _source = rv2_grader.extract_result(getattr(response, "content", []))
@@ -33,10 +34,16 @@ def normalize_plain(text: str) -> str:
     if not text:
         return ""
     s = text
-    # LaTeX \frac → (a/b)
-    s = re.sub(r'\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}', r'(\1/\2)', s)
-    # \sqrt{n} → √n
-    s = re.sub(r'\\sqrt\s*\{([^{}]+)\}', r'√\1', s)
+    # LaTeX \frac → (a/b). 분자·분모가 식이면 괄호로 감싼다: \frac{x-2}{3} → ((x-2)/3)
+    #   (예전에는 (x-2/3)이 되어 x − 2/3으로 읽혔다)
+    def _frac(m: "re.Match") -> str:
+        a, b = (t.strip() for t in m.groups())
+        wrap = lambda t: t if re.fullmatch(r"[\w.√^]+", t) else f"({t})"  # noqa: E731
+        return f"({wrap(a)}/{wrap(b)})"
+    s = re.sub(r'\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}', _frac, s)
+    # \sqrt{n} → √n, 식이면 √(x+1)  (√x+1로 두면 √x + 1로 읽힌다)
+    s = re.sub(r'\\sqrt\s*\{([^{}]+)\}',
+               lambda m: "√" + (m.group(1) if re.fullmatch(r"[\w.^]+", m.group(1).strip()) else f"({m.group(1).strip()})"), s)
     # \log_{n} → log_n
     s = re.sub(r'\\log_\s*\{([^{}]+)\}', r'log_\1', s)
     s = re.sub(r'\\log', 'log', s)

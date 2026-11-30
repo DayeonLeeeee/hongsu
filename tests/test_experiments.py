@@ -107,7 +107,7 @@ def test_expert_first_line_matches_kit_definition(expert):
     # 라벨 통일본 열을 쓰면 A1도 일치
     t2 = run_report(["--results", res_path, "--answers", ans, "--first-col", "전문가_첫오류_통일", "--only", "1-2"])
     assert "**첫 오류 줄 일치: 2/2 (100.0%)**" in t2
-    assert "| A1 | R8 | 2 | 2 / 2 / 없음 | R8 / R8 / 없음(기권) | 2/3 |" in t2
+    assert "| A1 | R8 | 2 | 2 / 2 / 없음 | - / - / 없음 | R8 / R8 / 없음(기권) | 2/3 |" in t2
 
 
 def test_expert_focus_and_vote(expert):
@@ -193,14 +193,40 @@ def test_prepare_answers_from_xlsx_matches_kit_columns(tmp_path):
     prepare_answers.main(["--out-dir", str(tmp_path)])
     with open(tmp_path / "expert_33.csv", encoding="utf-8-sig") as f:
         rows = list(csv.DictReader(f))
-    assert len(rows) == 33 and list(rows[0].keys()) == prepare_answers.KIT_COLS + [prepare_answers.UNIFIED_COL]
+    assert len(rows) == 33 and list(rows[0].keys()) == (prepare_answers.KIT_COLS
+                                                        + [prepare_answers.UNIFIED_COL, prepare_answers.UNIFIED_CODE_COL,
+                                                           prepare_answers.FIRST_LINE_COL, prepare_answers.ERR_CRIT_COL])
+    assert all(r[prepare_answers.FIRST_LINE_COL] == "" and r[prepare_answers.ERR_CRIT_COL] == "" for r in rows)  # 빈칸
     assert all(r[prepare_answers.UNIFIED_COL] == r["전문가_첫오류"] for r in rows)
+    assert all(r[prepare_answers.UNIFIED_CODE_COL] == r["전문가_코드"] for r in rows)
     kind, labels = K.load_labels(str(tmp_path / "expert_33.csv"), True)
     assert kind == "expert" and labels["A-01-A"]["code"] == "R8" and labels["A-01-A"]["first"] == 1
     with open(tmp_path / "converted_5.csv", encoding="utf-8-sig") as f:
         conv = list(csv.DictReader(f))
     assert [r["answer_id"] for r in conv] == prepare_answers.CONVERTED_IDS.split(",")
     assert all(r["학생_답안"] == "" and r["원래_답안"] for r in conv)
+    assert all(r[prepare_answers.UNIFIED_CODE_COL] == r["전문가_코드"] for r in conv)
+
+
+def test_code_col_marks_incomplete_and_changes_match(expert, tmp_path):
+    """전문가_코드_통일에서 '미완'은 코드 없음 + 미완. 원래 라벨 열은 그대로 두고 통일 열만 읽는다."""
+    import score_experiments as S
+    src = expert[0]
+    with open(src, encoding="utf-8-sig") as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        r["전문가_코드_통일"] = "미완" if r["answer_id"] == rows[0]["answer_id"] else r.get("전문가_코드", "")
+    p = tmp_path / "e.csv"
+    with open(p, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys())); w.writeheader(); w.writerows(rows)
+    _, orig = S.load_labels(str(p))
+    _, uni = S.load_labels(str(p), code_col="전문가_코드_통일")
+    aid = rows[0]["answer_id"]
+    assert uni[aid]["code"] is None and uni[aid]["incomplete"] is True
+    assert all(uni[a]["code"] == orig[a]["code"] for a in orig if a != aid)
+    with pytest.raises(SystemExit):
+        S.load_labels(str(src), code_col="없는열")
+    assert S.load_labels(str(src), code_col="없는열", code_col_optional=True)[1] == S.load_labels(str(src))[1]
 
 
 def test_run_batch_skips_blank_answers(tmp_path):
@@ -327,3 +353,47 @@ def test_run_py_fixes_excel_saved_csv(tmp_path, monkeypatch):
     p.write_text("answer_id,학생_답안,전문가_첫오류,전문가_첫오류_통일\nA-04-A,f⁻¹(5)=2,(1),-2\n", encoding="utf-8-sig")
     with pytest.raises(SystemExit):
         R.check_answer_csvs()
+
+
+def test_first_error_two_columns_merge_and_score(tmp_path):
+    """사람이 채운 시트 → expert CSV 두 열 → 1-2b 표 (학생줄 ↔ no, 오류기준 ↔ error_criterion)."""
+    import openpyxl
+    import prepare_answers
+    import score_experiments as S
+    csvp = tmp_path / "expert_33.csv"
+    prepare_answers._write(str(csvp), prepare_answers.KIT_COLS, [
+        {"answer_id": "A1", "problem_id": "P", "유형": "오답", "학생_답안": "x", "전문가_줄별판정": "", "전문가_첫오류": "2",
+         "전문가_코드": "R8", "전문가_J": "J0", "비고": ""}])
+    wb = openpyxl.Workbook(); ws = wb.active
+    ws.append(["answer_id", prepare_answers.FIRST_LINE_COL, prepare_answers.ERR_CRIT_COL]); ws.append(["A1", 2, "4"])
+    wb.save(tmp_path / "s.xlsx")
+    prepare_answers.merge_first_error(str(tmp_path / "s.xlsx"), str(csvp))
+    _, labels = S.load_labels(str(csvp))
+    assert labels["A1"]["first_line"] == 2 and labels["A1"]["err_crit"] == 4
+    rec = lambda ec: {"answer_id": "A1", "repeat": 1, "result": {"main_error_code": "R8", "lines": [
+        {"no": 2, "judgment": "wrong", "matched_criterion": 3, "code": "R8", **({"error_criterion": ec} if ec else {})}]}}
+    out = "\n".join(S._exp_1_2b({"A1": [(1, rec(4))]}, labels))
+    assert "학생줄 일치: 1/1" in out and "오류기준 일치: 1/1" in out
+    old = "\n".join(S._exp_1_2b({"A1": [(1, rec(None))]}, labels))   # 1.4 이전 결과: 오류기준 비교에서 뺌
+    assert "오류기준 일치: 0/0" in old and "| - |" in old
+    rec16 = {"answer_id": "A1", "repeat": 1, "result": {"main_error_code": "R8", "lines": [
+        {"no": 2, "judgment": "wrong", "matched_criterion": 3, "code": "R8", "violated_criterion": 4}]}}
+    assert "오류기준 일치: 1/1" in "\n".join(S._exp_1_2b({"A1": [(1, rec16)]}, labels))   # 1.6 이름
+
+
+def test_run_batch_retry_errors_keeps_rows_and_repeat(tmp_path, monkeypatch):
+    """--retry-errors: 결과 없는 행만 같은 회차로 다시 채점, 원래 파일은 그대로, _retry 파일에 표시."""
+    import argparse
+    import run_batch
+    src = tmp_path / "stage3_x.jsonl"
+    rows = [{"answer_id": "H-01", "problem_id": "P", "repeat": 1, "result": {"main_error_code": None}},
+            {"answer_id": "H-01", "problem_id": "P", "repeat": 3, "result": None, "error": "BadRequestError: credit"}]
+    src.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    monkeypatch.setattr(run_batch, "grade_local", lambda client, row: {"result": {"main_error_code": "R1"}})
+    monkeypatch.setattr(run_batch.time, "sleep", lambda s: None)
+    out = run_batch.retry_errors(argparse.Namespace(retry_errors=str(src), url=""),
+                                 [{"answer_id": "H-01", "problem_id": "P", "학생_답안": "x"}], None)
+    new = [json.loads(l) for l in open(out, encoding="utf-8")]
+    assert [r["repeat"] for r in new] == [1, 3] and new[0] == rows[0]
+    assert new[1]["result"]["main_error_code"] == "R1" and "credit" in new[1]["retried_from_error"]
+    assert json.loads(src.read_text(encoding="utf-8").splitlines()[1])["result"] is None   # 원래 파일 그대로

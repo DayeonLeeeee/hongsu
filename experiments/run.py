@@ -6,9 +6,10 @@
   python experiments/run.py status                     지금 할 수 있는 실험과 사람이 할 일 확인
   python experiments/run.py baseline                   1-1a·1-3·1-5·1-6·1-7·1-9 (11/11 결과, 비용 0)
   python experiments/run.py 1-2                        라벨 통일 후 첫 오류 줄 (비용 0)
-  python experiments/run.py 1-1b                       1.3 코드로 expert·holdout 재채점 + 1.2와 비교 + 1-9 (API 비용)
+  python experiments/run.py 1-1b                       지금 코드로 expert·holdout 재채점 + 1.2와 비교 + 1-9 (API 비용)
   python experiments/run.py 1-4                        설명문형 5건 변환본 채점 + 비교 (API 비용)
   python experiments/run.py 1-8 [--grade]              손글씨 OCR 엔진 비교 (OCR API 비용)
+  python experiments/run.py v31                        코드북 R v3.1 자료로 expert·holdout·변환 답안 채점 + v3.1 라벨로 집계 (API 비용)
 
 macOS에서는 python 대신 python3를 쓴다. 보고서는 experiments/out/ 아래에 쌓인다.
 API 비용이 드는 명령은 호출 수를 보여 주고 확인을 받는다 (--yes로 건너뜀).
@@ -17,6 +18,7 @@ import argparse
 import csv
 import datetime
 import glob
+import json
 import os
 import platform
 import re
@@ -125,14 +127,41 @@ def _write_csv(path, rows, fields):
         w.writerows(rows)
 
 
+def _add_code_col(path):
+    """converted_5에는 주 코드 통일 열만 (expert_33의 통일 열 값을 따른다)."""
+    import prepare_answers
+    rows = read_csv(path)
+    if not rows or prepare_answers.UNIFIED_CODE_COL in rows[0]:
+        return
+    exp = {r["answer_id"]: r for r in read_csv(os.path.join(ANSWERS, "expert_33.csv"))} \
+        if os.path.exists(os.path.join(ANSWERS, "expert_33.csv")) else {}
+    for r in rows:
+        e = exp.get(r["answer_id"], {})
+        r[prepare_answers.UNIFIED_CODE_COL] = e.get(prepare_answers.UNIFIED_CODE_COL, r.get("전문가_코드", ""))
+    _write_csv(path, rows, list(rows[0].keys()))
+    say(f"  '{prepare_answers.UNIFIED_CODE_COL}' 열 추가: {os.path.relpath(path, ROOT)}")
+
+
 def check_answer_csvs():
     """answers/의 CSV를 엑셀로 열어 저장했을 때 생기는 문제를 실험 전에 잡는다.
     - 한국어 Windows 엑셀의 일반 'CSV(쉼표로 분리)' 저장은 cp949라 f⁻¹의 '⁻' 같은 글자가 '?'로 바뀐다.
       → UTF-8(BOM)로 바꾸고 원본은 .cp949.bak으로 남긴다.
     - expert_33·holdout45는 키트에서 온 열(학생_답안, 라벨)을 키트 원본으로 되돌린다.
-      사람이 고치는 열은 expert_33의 '전문가_첫오류_통일' 하나뿐이므로 그 열만 그대로 둔다.
+      사람이 고치는 열(expert_33의 통일 열, 첫 오류 두 열)은 키트에 없는 열이라 그대로 둔다.
     - 엑셀은 '(1)'을 회계 음수 -1로 바꾼다 → 첫 오류 라벨이 조용히 '없음'이 되므로 멈춘다.
     - 그 밖의 파일(converted_5 등)은 사람이 쓴 내용이라 되돌릴 원본이 없다 → '?'가 생긴 칸을 알려 준다."""
+    import prepare_answers   # 예전에 만든 expert_33·converted_5에 라벨 통일 열(코드)이 없으면 덧붙인다
+    for name in ("expert_33.csv", "converted_5.csv"):
+        p = os.path.join(ANSWERS, name)
+        if os.path.exists(p):
+            try:
+                if name == "expert_33.csv":
+                    prepare_answers.add_unified_cols(p)
+                    prepare_answers.add_first_error_cols(p)   # 첫 오류 두 열(빈칸, 사람이 채움)
+                else:
+                    _add_code_col(p)
+            except (UnicodeDecodeError, KeyError):
+                pass   # 인코딩 문제는 아래에서 처리
     kit = _kit_soft()
     paths = glob.glob(os.path.join(ANSWERS, "*.csv")) + glob.glob(os.path.join(ANSWERS, "ocr", "*.csv"))
     for path in paths:
@@ -201,8 +230,13 @@ def compare(argv, name):
     return out
 
 
+# 11/11 Opus 5.5 결과의 호출 1회당 평균 비용 (experiments/usage_report.py, 가격표 2026-11-25). 다른 모델이면 참고만.
+COST_PER_CALL_OPUS55 = 0.049
+
+
 def confirm(calls, what, yes):
-    say(f"\n{what}: Claude API 약 {calls}회 호출 (모델 {model_name()}, 비용 발생)")
+    est = f", 약 ${calls * COST_PER_CALL_OPUS55:.1f}" if "opus-5-5" in model_name() else ""
+    say(f"\n{what}: Claude API 약 {calls}회 호출 (모델 {model_name()}, 비용 발생{est})")
     if yes:
         return
     try:
@@ -328,11 +362,29 @@ def cmd_1_2(a):
         say(f"통일 라벨로 고친 답안: {changed}")
     s = stamp()
     report(["--results", kit_result(kit, KIT_EXPERT_1111), "--answers", exp, "--first-col", "전문가_첫오류_통일",
-            "--only", "1-2,focus"], f"1-2_unified_1111_{s}")
-    newest = latest_result("expert_33")   # 1-1b를 돌렸으면 1.3 결과로도
+            "--code-col", "전문가_코드_통일", "--only", "1-2,1-5,focus"], f"1-2_unified_1111_{s}")
+    newest = latest_result("expert_33")   # 1-1b를 돌렸으면 그 결과로도 (파일 이름에 그 결과의 프롬프트 버전)
     if newest:
-        report(["--results", newest, "--answers", exp, "--first-col", "전문가_첫오류_통일", "--only", "1-2,focus"],
-               f"1-2_unified_1.3_{s}")
+        report(["--results", newest, "--answers", exp, "--first-col", "전문가_첫오류_통일",
+                "--code-col", "전문가_코드_통일", "--only", "1-2,1-5,focus"],
+               f"1-2_unified_{result_ver(newest)}_{s}")
+
+
+def result_ver(path):
+    """결과 파일 첫 행의 prompt_version 끝 번호 (예: ...-hongsu-rv2-1.5-x... → 1.5). 못 읽으면 'unknown'."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            pv = json.loads(f.readline()).get("prompt_version") or ""
+        m = re.search(r"hongsu-rv2-([\d.]+)", pv)
+        return m.group(1) if m else "unknown"
+    except (OSError, ValueError):
+        return "unknown"
+
+
+def prompt_ver():
+    """prompts/rv2.py의 PORT_VERSION 끝 번호 (예: hongsu-rv2-1.5 → 1.5)."""
+    from prompts.rv2 import PORT_VERSION
+    return PORT_VERSION.rsplit("-", 1)[-1]
 
 
 def cmd_1_1b(a):
@@ -349,10 +401,11 @@ def cmd_1_1b(a):
         new_exp = run_batch(exp)
         new_hold = run_batch(hold)
     s = stamp()
-    report(["--results", new_exp, "--answers", exp], f"1-1b_expert33_1.3_{s}")
-    report(["--results", new_hold, "--answers", hold], f"1-1b_holdout45_1.3_{s}")
+    v = result_ver(new_exp)   # 파일 이름·표에 그 결과의 프롬프트 버전을 적는다 (--reuse로 옛 결과를 읽어도 맞게)
+    report(["--results", new_exp, "--answers", exp], f"1-1b_expert33_{v}_{s}")
+    report(["--results", new_hold, "--answers", hold], f"1-1b_holdout45_{v}_{s}")
     for stem, base, new, ans in (("expert33", KIT_EXPERT_1111, new_exp, exp), ("holdout45", KIT_HOLDOUT_1111, new_hold, hold)):
-        compare(["--ids", "all", "--title", f"1-1b {stem} 1.2(11/11) vs 1.3", "--before-tag", "1.2", "--after-tag", "1.3",
+        compare(["--ids", "all", "--title", f"1-1b {stem} 1.2(11/11) vs {v}", "--before-tag", "1.2", "--after-tag", v,
                  "--before", kit_result(kit, base), "--before-answers", ans, "--after", new, "--after-answers", ans],
                 f"1-1b_{stem}_compare_{s}")
     say("\n1-9(코드 개선 후 재확인)는 위 1.3 보고서의 '지정 답안 확인' 섹션. 11/11 기준은 baseline 보고서와 비교.")
@@ -376,10 +429,49 @@ def cmd_1_4(a):
     before = latest_result("expert_33") if a.before_13 else kit_result(kit, KIT_EXPERT_1111)
     if a.before_13 and not before:
         stop("--before-13: results/에 1.3 expert 결과가 없음 (먼저 1-1b)")
-    compare(["--before", before, "--before-answers", exp, "--after", new, "--after-answers", conv],
+    compare(["--before", before, "--before-answers", exp, "--after", new, "--after-answers", conv,
+             "--code-col", "전문가_코드_통일"],
             f"1-4_converted_{stamp()}")
     if not a.before_13:
         say("\n(변환 전 = 11/11 결과(1.2), 변환 후 = 1.3 코드. 1-1b에서 판정 차이가 있었으면 --before-13 으로 다시 비교)")
+
+
+V31_XLSX = os.path.join(ROOT, "materials", "dataset_rv31.xlsx")
+V31_COLS = {"expert_33.csv": ("전문가_코드_v31", "전문가_첫오류_v31"), "holdout45.csv": ("확정_주_v31", "첫오류_v31"),
+            "converted_5.csv": ("전문가_코드_v31", "")}
+
+
+def cmd_v31(a):
+    """코드북 R v3.1 자료(dataset_rv31.xlsx)로 expert·holdout·변환 답안을 채점하고, v3.1 라벨 열로 집계."""
+    if not os.path.exists(V31_XLSX):
+        import build_dataset_v31
+        build_dataset_v31.build()
+        say("materials/dataset_rv31.xlsx 만듦 (바뀐 칸: 엑셀 CHANGES_v3.1 시트)")
+    os.environ["RV2_XLSX"] = V31_XLSX      # run_batch.py가 이 자료로 프롬프트를 만든다
+    sets = []
+    for name, (code_col, first_col) in V31_COLS.items():
+        p = os.path.join(ANSWERS, name)
+        if not os.path.exists(p):
+            continue
+        cols = read_csv(p)[0].keys()
+        miss = [c for c in (code_col, first_col) if c and c not in cols]
+        if miss:
+            stop(f"answers/{name}에 v3.1 라벨 열이 없음: {miss}")
+        sets.append((name, p, code_col, first_col))
+    s = stamp()
+    for name, p, code_col, first_col in sets:
+        stem = os.path.splitext(name)[0]
+        filled = [r for r in read_csv(p) if (r.get("학생_답안") or "").strip()]
+        if a.reuse:
+            files = sorted(glob.glob(os.path.join(RESULTS, f"stage3_{stem}_*R-v3.1_*.jsonl")), key=os.path.getmtime)
+            new = files[-1] if files else stop(f"--reuse: results/에 R-v3.1 {stem} 결과가 없음")
+        else:
+            need_api_key()
+            confirm(len(filled) * 3, f"v3.1 {stem} {len(filled)}건 × 3회", a.yes)
+            new = run_batch(p)
+        argv = ["--results", new, "--answers", p, "--code-col", code_col] + (["--first-col", first_col] if first_col else [])
+        report(argv, f"v31_{stem}_{result_ver(new)}_{s}")
+    say("\n결과 파일 이름에 'R-v3.1'이 들어간다. 라벨은 v3.1 열(교수님 22건 판정 반영), 원래·통일 열은 그대로.")
 
 
 def cmd_1_8(a):
@@ -400,11 +492,11 @@ def cmd_1_8(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["setup", "status", "baseline", "1-2", "1-1b", "1-4", "1-8"])
+    ap.add_argument("command", choices=["setup", "status", "baseline", "1-2", "1-1b", "1-4", "1-8", "v31"])
     ap.add_argument("--kit", default="", help="rv2_kit 폴더 (setup 후에는 생략 가능)")
     ap.add_argument("--yes", action="store_true", help="API 비용 확인 질문을 건너뜀")
     ap.add_argument("--force", action="store_true", help="setup: answers/ 파일을 새로 만듦 (고친 라벨이 지워짐)")
-    ap.add_argument("--reuse", action="store_true", help="1-1b·1-4: 새로 채점하지 않고 results/의 최신 결과로 분석만")
+    ap.add_argument("--reuse", action="store_true", help="1-1b·1-4·v31: 새로 채점하지 않고 results/의 최신 결과로 분석만")
     ap.add_argument("--before-13", action="store_true", help="1-4: 변환 전 비교 대상을 1.3 expert 결과로")
     ap.add_argument("--grade", action="store_true", help="1-8: 채점 영향까지 (채점 비용)")
     ap.add_argument("--engines", default="gemini,mathpix,claude,azure", help="1-8: 비교할 OCR 엔진")
@@ -418,7 +510,7 @@ def main(argv=None):
     if a.command != "setup":
         check_answer_csvs()
     {"setup": cmd_setup, "status": cmd_status, "baseline": cmd_baseline, "1-2": cmd_1_2,
-     "1-1b": cmd_1_1b, "1-4": cmd_1_4, "1-8": cmd_1_8}[a.command](a)
+     "1-1b": cmd_1_1b, "1-4": cmd_1_4, "1-8": cmd_1_8, "v31": cmd_v31}[a.command](a)
 
 
 if __name__ == "__main__":
