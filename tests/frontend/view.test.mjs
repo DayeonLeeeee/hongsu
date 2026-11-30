@@ -100,3 +100,17 @@ test('depends without id', () => {
   const v = core.studentView(g({ math_result_correct: false, steps: [{ status: 'depends', text: 'c' }] }), 1, {});
   assert.equal(v.lines[0].note, '앞 줄의 영향');
 });
+test('line numbers follow server step index when present', () => {
+  const v = core.studentView({ input_status: 'confirmed', math_result_correct: false, response_complete: true,
+    steps: [{ index: 2, status: 'ok', text: 'a' }, { index: 4, status: 'wrong', text: 'b' },
+            { index: 5, status: 'depends', text: 'c', depends_on_line_id: 4 }] }, 1, {});
+  assert.deepEqual(v.lines.map(l => l.n), [2, 4, 5]);
+  assert.match(v.message, /^4번째 줄/);
+  assert.equal(v.lines[2].note, '4번 줄의 영향');
+});
+test('line numbers fall back to position without index', () => {
+  const v = core.studentView({ input_status: 'confirmed', math_result_correct: false, response_complete: true,
+    steps: [{ status: 'ok', text: 'a' }, { status: 'wrong', text: 'b' }] }, 1, {});
+  assert.deepEqual(v.lines.map(l => l.n), [1, 2]);
+  assert.match(v.message, /^2번째 줄/);
+});

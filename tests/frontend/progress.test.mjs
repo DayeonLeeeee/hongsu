@@ -42,3 +42,15 @@ test('resumeTarget', () => {
   assert.equal(C.resumeTarget({ ...b, phase: 'result' }).screen, 'problem');
   assert.equal(C.resumeTarget({ ...b, phase: 'done' }).screen, 'end');
 });
+test('progress with custom key leaves default key untouched', () => {
+  const s = mem();
+  const p = { student_id: 'mock', seq_index: 0, attempt: 1, phase: 'problem', last_grade: null };
+  assert.equal(C.saveProgress(s, p, 'hongsu.mock.progress'), true);
+  assert.equal(s.getItem('hongsu.progress'), null);
+  assert.deepEqual(J(C.loadProgress(s, 'hongsu.mock.progress')), p);
+  assert.equal(C.loadProgress(s), null);
+  C.saveProgress(s, { student_id: 'real', seq_index: 0, attempt: 1, phase: 'problem' });
+  C.clearProgress(s, 'hongsu.mock.progress');
+  assert.equal(C.loadProgress(s, 'hongsu.mock.progress'), null);
+  assert.equal(C.loadProgress(s).student_id, 'real');
+});

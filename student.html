@@ -277,13 +277,42 @@ var HongsuCore = (function () {
       .replace(/ {2,}/g, ' ').replace(/^[\s:]+|\s+$/g, '');
   }
 
+  // 학생에게 보여 줄 정답: 채점 기준 메모 괄호('…경우도 정답', '허용', J0~J2)를 지운다.
+  // 수식 괄호는 남긴다. ')'는 가장 가까운 짝 없는 '('와 짝지어(구간 '[1,∞)' 등은 짝 없음으로 둔다).
+  var ANSWER_NOTE = /경우도 정답|허용|\bJ[0-2]\b/;
+  function studentAnswer(text) {
+    var s = String(text == null ? '' : text);
+    var stack = [], pairs = [];
+    for (var i = 0; i < s.length; i++) {
+      if (s[i] === '(') stack.push(i);
+      else if (s[i] === ')' && stack.length) pairs.push([stack.pop(), i]);
+    }
+    pairs.sort(function (a, b) { return a[0] - b[0]; });
+    var cuts = [];
+    pairs.forEach(function (pr) {
+      var last = cuts[cuts.length - 1];
+      if (last && pr[0] < last[1]) return;  // 이미 지울 괄호 안
+      if (!ANSWER_NOTE.test(s.slice(pr[0] + 1, pr[1]))) return;
+      var from = pr[0];
+      while (from > 0 && /\s/.test(s[from - 1])) from--;
+      cuts.push([from, pr[1] + 1]);
+    });
+    var out = '', at = 0;
+    cuts.forEach(function (c) { out += s.slice(at, c[0]); at = c[1]; });
+    out += s.slice(at);
+    return /\b[RJ]\d{1,2}\b/.test(out) ? scrubDiagnostics(out) : out.trim();
+  }
+
+  // 줄 번호는 서버 step의 index를 따른다(없으면 순서). '4번째 줄'과 '4번 줄의 영향'이 같은 기준이 된다.
+  function lineNo(s, i) { return (s && Number.isInteger(s.index) && s.index > 0) ? s.index : i + 1; }
+
   function studentView(grade, attempt, cfg) {
     cfg = cfg || CONFIG;
     var showDiag = cfg.SHOW_DIAGNOSTICS === true;
     var kind = classifyResult(grade);
     var steps = grade.steps || [];
     var firstWrong = 0;
-    steps.forEach(function (s, i) { if (!firstWrong && s.status === 'wrong') firstWrong = i + 1; });
+    steps.forEach(function (s, i) { if (!firstWrong && s.status === 'wrong') firstWrong = lineNo(s, i); });
     var showExpl = showDiag || attempt >= CONFIG.MAX_ATTEMPTS;
     var headline, message;
     if (kind === 'pass') {
@@ -307,7 +336,7 @@ var HongsuCore = (function () {
     var lines = steps.map(function (s, i) {
       var note = s.status === 'wrong' ? '다시 볼 줄'
         : s.status === 'depends' ? (s.depends_on_line_id ? s.depends_on_line_id + '번 줄의 영향' : '앞 줄의 영향') : '';
-      return { n: i + 1, text: s.text, status: s.status, note: note,
+      return { n: lineNo(s, i), text: s.text, status: s.status, note: note,
                explanation: showExpl ? (showDiag ? (s.explanation || '') : scrubDiagnostics(s.explanation)) : '' };
     });
     return {
@@ -340,19 +369,20 @@ var HongsuCore = (function () {
     return { items: items, missing: missing };
   }
 
-  function loadProgress(storage) {
+  // key를 주지 않으면 기본 키(hongsu.progress / hongsu.events)를 쓴다. ?mock= 은 앱에서 별도 키를 넘긴다.
+  function loadProgress(storage, key) {
     try {
-      var raw = storage.getItem(PROGRESS_KEY);
+      var raw = storage.getItem(key || PROGRESS_KEY);
       if (!raw) return null;
       var p = JSON.parse(raw);
       return (p && typeof p === 'object') ? p : null;
     } catch (e) { return null; }
   }
-  function saveProgress(storage, p) {
-    try { storage.setItem(PROGRESS_KEY, JSON.stringify(p)); return true; } catch (e) { return false; }
+  function saveProgress(storage, p, key) {
+    try { storage.setItem(key || PROGRESS_KEY, JSON.stringify(p)); return true; } catch (e) { return false; }
   }
-  function clearProgress(storage) {
-    try { storage.removeItem(PROGRESS_KEY); } catch (e) { /* ignore */ }
+  function clearProgress(storage, key) {
+    try { storage.removeItem(key || PROGRESS_KEY); } catch (e) { /* ignore */ }
   }
 
   function resumeTarget(p) {
@@ -370,17 +400,17 @@ var HongsuCore = (function () {
     };
   }
 
-  function readLocalEvents(storage) {
+  function readLocalEvents(storage, key) {
     try {
-      var a = JSON.parse(storage.getItem(EVENTS_KEY) || '[]');
+      var a = JSON.parse(storage.getItem(key || EVENTS_KEY) || '[]');
       return Array.isArray(a) ? a : [];
     } catch (e) { return []; }
   }
-  function appendLocalEvent(storage, ev) {
+  function appendLocalEvent(storage, ev, key) {
     try {
-      var a = readLocalEvents(storage);
+      var a = readLocalEvents(storage, key);
       a.push(ev);
-      storage.setItem(EVENTS_KEY, JSON.stringify(a));
+      storage.setItem(key || EVENTS_KEY, JSON.stringify(a));
       return true;
     } catch (e) { return false; }
   }
@@ -486,7 +516,7 @@ var HongsuCore = (function () {
     return { status: 404, json: { success: false, error: 'mock: 알 수 없는 경로 ' + path } };
   }
 
-  return { MOCK_PROBLEMS: MOCK_PROBLEMS, mockResponse: mockResponse, CONFIG: CONFIG, studentView: studentView, scrubDiagnostics: scrubDiagnostics, parseFlags: parseFlags, SCENARIOS: SCENARIOS,
+  return { MOCK_PROBLEMS: MOCK_PROBLEMS, mockResponse: mockResponse, CONFIG: CONFIG, studentView: studentView, scrubDiagnostics: scrubDiagnostics, studentAnswer: studentAnswer, parseFlags: parseFlags, SCENARIOS: SCENARIOS,
            classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution,
            normalizeStudentId: normalizeStudentId, resolveSequence: resolveSequence, loadProgress: loadProgress,
            saveProgress: saveProgress, clearProgress: clearProgress, resumeTarget: resumeTarget, makeEvent: makeEvent,
@@ -680,7 +710,8 @@ const API = '';  // 같은 서버
 const CFG = HongsuCore.CONFIG;
 const UNITS = ['전체','함수','역함수','합성함수','유리함수','무리함수'];
 const MOCK_DELAY = { '/ocr': 700, '/refine': 400, '/grade': 1200 };
-const RESET_CONFIRM = '이 태블릿의 진행 상태를 지웁니다. 다음 학생이 처음부터 시작합니다.';
+const RESET_CONFIRM = '선생님용: 이 태블릿의 진행 기록을 지우고 처음 화면으로 돌아갈까요?';
+const DOWNLOAD_CONFIRM = '선생님용: 이 태블릿의 기록 파일을 먼저 내려받을까요?';
 
 // 앱 상태 한 곳. gradeCounters는 ?mock= 일 때 가짜 채점 횟수(콘솔에서 app.gradeCounters.grade로 확인).
 const app = {
@@ -694,6 +725,8 @@ const app = {
   lastGrade: null,
   busy: false,
   gradeCounters: {},
+  session: 0,        // 교사용 초기화 때 +1: 초기화 전에 보낸 요청의 늦은 응답을 버린다
+  refining: false,   // 자연어 수정 요청 중이면 채점 버튼을 막는다
   // 한 문항 안에서만 쓰는 작업 값
   photoB64: null,
   ocrText: '',
@@ -707,6 +740,11 @@ function esc(s) {
 }
 
 function currentProblem() { return app.items[app.seqIndex] || null; }
+
+// ?mock= 이면 현장 기록과 섞이지 않도록 별도 키에 저장한다(기본 키는 core 기본값).
+const STORE = app.flags.mock
+  ? { progress: 'hongsu.mock.progress', events: 'hongsu.mock.events' }
+  : { progress: undefined, events: undefined };
 
 // ─── API: ?mock= 이면 파일 안 샘플로 응답 ───
 async function apiFetch(path, opts) {
@@ -726,12 +764,13 @@ function persist(phase) {
   HongsuCore.saveProgress(localStorage, {
     student_id: app.studentId, seq_index: app.seqIndex, attempt: app.attempt,
     phase: phase, last_grade: phase === 'result' ? app.lastGrade : null,
-  });
+  }, STORE.progress);
 }
 
 function sendEvent(type, ctx) {
   const ev = HongsuCore.makeEvent(type, ctx, new Date().toISOString());
-  HongsuCore.appendLocalEvent(localStorage, ev);
+  if (app.flags.mock) ev.mock = app.flags.mock;
+  HongsuCore.appendLocalEvent(localStorage, ev, STORE.events);
   HongsuCore.postEvent(apiFetch, CFG.EVENTS_ENDPOINT, ev);  // 404·네트워크 오류는 조용히 넘어간다
 }
 
@@ -741,7 +780,7 @@ function logEvent(type, extra) {
 }
 
 function downloadEvents() {
-  const data = JSON.stringify(HongsuCore.readLocalEvents(localStorage), null, 2);
+  const data = JSON.stringify(HongsuCore.readLocalEvents(localStorage, STORE.events), null, 2);
   const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
@@ -760,7 +799,7 @@ function setBusy(on) {
     const el = document.getElementById(id);
     if (on) { el.disabled = true; return; }
     if (id === 'btn-start') el.disabled = !HongsuCore.normalizeStudentId(document.getElementById('student-id').value);
-    else if (id === 'btn-grade') el.disabled = document.getElementById('ocr-result').hidden;
+    else if (id === 'btn-grade') el.disabled = app.refining || document.getElementById('ocr-result').hidden;
     else el.disabled = false;
   });
 }
@@ -865,9 +904,9 @@ function validProgress(p) {
 }
 
 function resume() {
-  const raw = HongsuCore.loadProgress(localStorage);
+  const raw = HongsuCore.loadProgress(localStorage, STORE.progress);
   const p = validProgress(raw);
-  if (raw && !p) HongsuCore.clearProgress(localStorage);
+  if (raw && !p) HongsuCore.clearProgress(localStorage, STORE.progress);
   const t = HongsuCore.resumeTarget(p);
   if (t.screen === 'start') { go('start'); return; }
   app.studentId = HongsuCore.normalizeStudentId(p.student_id);
@@ -884,12 +923,19 @@ function resume() {
   openProblem(t.seq_index, t.attempt, { firstAppearance: false });
 }
 
-// ─── 교사용 초기화: ?reset=1 또는 시작·끝 제목 5회 연속 탭 ───
+// ─── 교사용 초기화: ?reset=1, 또는 시작·끝 제목이나 판 위 '문항 i / N' 줄 5회 연속 탭 ───
+// 문항 진행 중이면 그 문항 ID를 함께 남긴다(loadLesson 뒤에 불러야 문항을 찾는다).
 function teacherReset() {
-  const p = HongsuCore.loadProgress(localStorage) || {};
+  const p = HongsuCore.loadProgress(localStorage, STORE.progress) || {};
   const item = Number.isInteger(p.seq_index) ? app.items[p.seq_index] : null;
   sendEvent('reset', { student_id: p.student_id, problem_id: item ? item.id : undefined, attempt: p.attempt });
-  HongsuCore.clearProgress(localStorage);
+  HongsuCore.clearProgress(localStorage, STORE.progress);
+  app.session++;
+  ocrToken++;
+  clearInterval(gradingTimer);
+  app.refining = false;
+  app.gradeCounters.grade = 0;
+  document.getElementById('s-canvas').classList.remove('active');
   app.studentId = null;
   app.seqIndex = 0;
   app.attempt = 1;
@@ -908,9 +954,22 @@ function onLogoTap() {
   logoLastTap = now;
   if (logoTaps < 5) return;
   logoTaps = 0;
-  if (!confirm(RESET_CONFIRM)) return;
+  teacherResetFlow();
+}
+
+// 기록 파일 내려받기를 먼저 묻고(현장 모드에는 내려받기 버튼이 없다), 그다음 초기화를 묻는다.
+function teacherResetFlow() {
+  if (confirm(DOWNLOAD_CONFIRM)) downloadEvents();
+  if (!confirm(RESET_CONFIRM)) return false;
   teacherReset();
   go('start');
+  return true;
+}
+
+// 판 위 '문항 i / N · …' 줄을 탭하면 같은 5회 탭으로 센다(목록 링크는 제외).
+function onBoardTap(e) {
+  if (!e.target.closest('.meta') || e.target.closest('.meta-link')) return;
+  onLogoTap();
 }
 
 // ─── 개발용 홈 (FIELD_MODE=false) ───
@@ -950,6 +1009,8 @@ function openProblem(seqIndex, attempt, opts) {
   app.ocrSteps = [];
   app.ocrText = '';
   app.photoB64 = null;
+  // 새 문항이 뜰 때(재시도·다시 쓰기 아님) 가짜 채점 횟수를 0으로: ?mock= 시나리오가 문항마다 다시 적용된다.
+  if (opts && opts.firstAppearance) app.gradeCounters.grade = 0;
   strokes = [];
   if (drawCtx) clearCanvasPixels();
   renderBoard(currentProblem(), seqIndex, app.items.length, attempt, { firstAppearance: !!(opts && opts.firstAppearance) });
@@ -1206,7 +1267,7 @@ function setOcrView(mode) {  // 'loading' | 'result' | 'error'
   document.getElementById('ocr-result').hidden = mode !== 'result';
   document.getElementById('ocr-error').hidden = mode !== 'error';
   document.getElementById('ocr-refine').hidden = mode !== 'result';
-  document.getElementById('btn-grade').disabled = app.busy || mode !== 'result';
+  document.getElementById('btn-grade').disabled = app.busy || app.refining || mode !== 'result';
   document.getElementById('ocr-sub').textContent =
     mode === 'loading' ? '글씨를 읽고 있어요.' :
     mode === 'result' ? `${app.ocrSteps.length}줄을 읽었어요. 쓴 내용과 같은지 확인해 주세요.` : '';
@@ -1242,7 +1303,7 @@ async function doOcr() {
 
 function renderOcr() {
   document.getElementById('ocr-result').innerHTML = app.ocrSteps.map((s, i) => `
-    <li><span class="n">${i + 1}</span><span class="t">${esc(s.text)}</span></li>`).join('');
+    <li><span class="n">${Number.isInteger(s.index) && s.index > 0 ? s.index : i + 1}</span><span class="t">${esc(s.text)}</span></li>`).join('');
   setOcrView('result');
 }
 
@@ -1257,14 +1318,20 @@ function addRefineLog(who, text) {
   document.getElementById('ocr-msgs').appendChild(li);
 }
 
+// 고치는 동안에는 채점 버튼을 막는다. 그 사이 다시 쓰기·다시 읽기·채점 시작이 있었으면 응답을 버린다.
 async function sendRefine() {
+  if (app.busy || app.refining) return;
   const input = document.getElementById('ocr-input');
   const text = input.value.trim();
   if (!text) return;
   input.value = '';
   addRefineLog('요청', text);
   const btn = document.getElementById('btn-refine');
+  const gradeBtn = document.getElementById('btn-grade');
+  const token = ocrToken;
+  app.refining = true;
   btn.disabled = true;
+  gradeBtn.disabled = true;
 
   try {
     const resp = await apiFetch('/refine', {
@@ -1273,6 +1340,7 @@ async function sendRefine() {
       body: JSON.stringify({ image: app.photoB64, mime_type: 'image/jpeg', current_text: app.ocrText, instruction: text }),
     });
     const d = await resp.json();
+    if (token !== ocrToken || app.busy) return;
     if (d.success) {
       app.ocrText = d.corrected_text;
       app.ocrSteps = d.corrected_text.split('\n').filter(l=>l.trim()).map((l,i) => ({index:i+1, text:l.replace(/^Step \d+:\s*/,'')}));
@@ -1283,9 +1351,11 @@ async function sendRefine() {
       addRefineLog('반영', '고치지 못했어요. 다시 적어 주세요.');
     }
   } catch(e) {
-    addRefineLog('반영', '고치지 못했어요. 다시 적어 주세요.');
+    if (token === ocrToken && !app.busy) addRefineLog('반영', '고치지 못했어요. 다시 적어 주세요.');
   } finally {
+    app.refining = false;
     btn.disabled = false;
+    gradeBtn.disabled = app.busy || document.getElementById('ocr-result').hidden;
   }
 }
 
@@ -1314,8 +1384,9 @@ function startGradingTimer() {
 }
 
 async function startGrading() {
-  if (app.busy || !app.ocrSteps.length) return;
+  if (app.busy || app.refining || !app.ocrSteps.length) return;
   setBusy(true);
+  const session = app.session;
   const p = currentProblem();
   redrawBoard();
   setGradingView('waiting');
@@ -1341,6 +1412,7 @@ async function startGrading() {
   } catch (e) {
     d = null;
   }
+  if (session !== app.session) { setBusy(false); return; }  // 그 사이 교사용 초기화
   clearInterval(gradingTimer);
   setBusy(false);
 
@@ -1390,7 +1462,7 @@ function showResult() {
   const focus = (Array.isArray(fb.next_focus) ? fb.next_focus : []).map(cleanText).filter(Boolean);
   const detail = cleanText(fb.detailed_feedback);
   html += `<div class="msg"><span class="bar" aria-hidden="true"></span><div class="msg-body">
-    <p>${esc(CFG.SHOW_DIAGNOSTICS === true ? v.message : tidy(v.message))}${v.canRetry ? '<small>다시 쓸 기회는 한 번 남아 있어요.</small>' : ''}</p>
+    <p>${esc(CFG.SHOW_DIAGNOSTICS === true ? v.message : tidy(v.message))}</p>
     ${focus.length ? '<ul class="focus">' + focus.map(f => `<li>${esc(f)}</li>`).join('') + '</ul>' : ''}
     ${detail ? `<details class="more"><summary>자세히 보기${ICON_CHEVRON}</summary><p>${esc(detail)}</p></details>` : ''}
   </div></div>`;
@@ -1458,7 +1530,7 @@ function goNext() {
 
 function finishLesson() {
   logEvent('lesson_done');
-  HongsuCore.clearProgress(localStorage);
+  HongsuCore.clearProgress(localStorage, STORE.progress);
   app.phase = 'done';
   showEnd();
 }
@@ -1473,6 +1545,7 @@ async function showSolution() {
   if (!resultView().canShowSolution) return;
   const p = currentProblem() || {};
   setBusy(true);
+  const session = app.session;
   redrawBoard(`${app.attempt}차 시도 결과`);
   const box = document.getElementById('sol-content');
   box.innerHTML = '<p class="status">해설을 불러오고 있어요.</p>';
@@ -1491,9 +1564,12 @@ async function showSolution() {
     ms = null;
   }
   setBusy(false);
+  if (session !== app.session) return;  // 그 사이 교사용 초기화
 
   // 모범 풀이가 없으면(현장 문항은 404) 정답 한 줄만 보여 준다. 오류 화면이 아니다.
-  const answer = (ms && ms.correct_answer) || p.correct_answer || '';
+  // 정답 칸의 채점 기준 메모(…경우도 정답, 허용, J코드)는 학생에게 보이지 않는다.
+  const rawAnswer = (ms && ms.correct_answer) || p.correct_answer || '';
+  const answer = CFG.SHOW_DIAGNOSTICS === true ? String(rawAnswer) : HongsuCore.studentAnswer(rawAnswer);
   let html = `<div class="sol-block"><h3>정답</h3><p>${esc(answer || '정답이 등록되지 않았어요. 선생님께 확인해 주세요.')}</p></div>`;
   if (ms) html += `<div class="sol-block"><h3>모범 풀이</h3><p class="model">${esc(ms.model_answer)}</p></div>`;
   box.innerHTML = html;
@@ -1504,21 +1580,30 @@ async function showSolution() {
 async function init() {
   document.getElementById('start-title').addEventListener('click', onLogoTap);
   document.getElementById('end-title').addEventListener('click', onLogoTap);
+  document.querySelectorAll('.board-host').forEach(el => el.addEventListener('click', onBoardTap));
   document.getElementById('start-dev').hidden = !(app.flags.mock || !CFG.FIELD_MODE);
 
+  // ?reset=1 은 문항을 불러온 뒤 처리한다: 진행 기록이 있으면 reset 이벤트에 문항 ID가 남는다.
+  let resetDone = false;
   if (app.flags.reset) {
-    if (confirm(RESET_CONFIRM)) teacherReset();
     // 새로고침할 때 다시 묻지 않도록 reset만 주소에서 뺀다(mock 등 나머지는 둔다)
     const u = new URL(location.href);
     u.searchParams.delete('reset');
     history.replaceState(null, '', u.pathname + u.search + u.hash);
   }
 
-  if (!CFG.FIELD_MODE) { go('home'); return; }
+  if (!CFG.FIELD_MODE) {
+    if (app.flags.reset && confirm(RESET_CONFIRM)) teacherReset();
+    go('home');
+    return;
+  }
 
   document.getElementById('start-sub').textContent =
     `문항 ${CFG.LESSON_SEQUENCE.length}개를 차례로 풀어요. 문항마다 한 번 고쳐 쓸 수 있어요.`;
-  if (!(await loadLesson())) { go('start'); return; }
+  const loaded = await loadLesson();
+  if (app.flags.reset) resetDone = teacherResetFlow();
+  if (!loaded) { go('start'); return; }
+  if (resetDone) return;
   resume();
 }
 

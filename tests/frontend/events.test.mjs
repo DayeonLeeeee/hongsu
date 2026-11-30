@@ -27,3 +27,11 @@ test('postEvent', async () => {
   assert.equal(await C.postEvent(async () => { throw new Error('net'); }, '/e', {}), 'skipped');
   assert.equal(await C.postEvent(() => { throw new Error('sync'); }, '/e', {}), 'skipped');
 });
+test('local events with custom key leave default key untouched', () => {
+  const m = {};
+  const s = { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = v; }, removeItem: k => { delete m[k]; } };
+  assert.equal(C.appendLocalEvent(s, { event: 'm' }, 'hongsu.mock.events'), true);
+  assert.equal(s.getItem('hongsu.events'), null);
+  assert.deepEqual(J(C.readLocalEvents(s, 'hongsu.mock.events')).map(e => e.event), ['m']);
+  assert.deepEqual(J(C.readLocalEvents(s)), []);
+});
