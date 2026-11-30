@@ -44,8 +44,8 @@ test('retry 1차 no wrong line', () => {
 });
 test('retry 2차', () => {
   const v = withCfg({ ENABLE_SOLUTION: true }, () => core.studentView(retryG, 2, { SHOW_DIAGNOSTICS: false }));
-  assert.equal(v.headline, '여기까지! 해설로 확인하자');
-  assert.equal(v.message, '강조된 줄과 해설을 비교해 보세요.');
+  assert.equal(v.headline, '여기까지 했어요!');
+  assert.equal(v.message, '강조된 줄을 다시 살펴보세요.');
   assert.equal(v.canRetry, false);
   assert.equal(v.canShowSolution, true);
   assert.deepEqual(J(v.lines.map(l => l.explanation)), ['e1', 'e2', 'e3']);

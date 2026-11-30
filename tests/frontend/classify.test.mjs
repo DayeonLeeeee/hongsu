@@ -34,14 +34,20 @@ test('canShowSolution is always false when ENABLE_SOLUTION=false (default)', () 
   assert.equal(core.CONFIG.ENABLE_SOLUTION, false);
   for (const k of ['pass', 'retry', 'rewrite']) for (const a of [1, 2]) assert.equal(core.canShowSolution(k, a), false);
 });
-test('skipResult only after a graded final attempt, unless SHOW_SECOND_RESULT', () => {
-  assert.equal(core.CONFIG.SHOW_SECOND_RESULT, false);
-  assert.equal(core.skipResult('retry', 2), true);
-  assert.equal(core.skipResult('pass', 2), true);
-  assert.equal(core.skipResult('pass', 1), false);
-  assert.equal(core.skipResult('retry', 1), false);
-  assert.equal(core.skipResult('rewrite', 2), false);
-  assert.equal(core.skipResult('retry', 2, { SHOW_SECOND_RESULT: true, MAX_ATTEMPTS: 2 }), false);
+test('afterGradeStep follows AFTER_SECOND only after a graded final attempt', () => {
+  assert.equal(core.CONFIG.AFTER_SECOND, 'next');
+  const c = (m) => ({ AFTER_SECOND: m, MAX_ATTEMPTS: 2 });
+  assert.equal(core.afterGradeStep('retry', 2), 'next');
+  assert.equal(core.afterGradeStep('pass', 2), 'next');
+  assert.equal(core.afterGradeStep('retry', 2, c('result')), 'result');
+  assert.equal(core.afterGradeStep('retry', 2, c('solution')), 'solution');
+  assert.equal(core.afterGradeStep('pass', 2, c('solution')), 'solution');
+  assert.equal(core.afterGradeStep('pass', 2, c('bogus')), 'result');
+  for (const m of ['next', 'result', 'solution']) {
+    assert.equal(core.afterGradeStep('pass', 1, c(m)), 'result');
+    assert.equal(core.afterGradeStep('retry', 1, c(m)), 'result');
+    assert.equal(core.afterGradeStep('rewrite', 2, c(m)), 'result');
+  }
 });
 test('canShowSolution (ENABLE_SOLUTION=true)', () => {
   core.CONFIG.ENABLE_SOLUTION = true;

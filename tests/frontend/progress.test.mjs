@@ -54,3 +54,10 @@ test('progress with custom key leaves default key untouched', () => {
   assert.equal(C.loadProgress(s, 'hongsu.mock.progress'), null);
   assert.equal(C.loadProgress(s).student_id, 'real');
 });
+
+test('resumeTarget restores the solution-only screen', () => {
+  const g = { answer_id: 'a' };
+  assert.deepEqual({ ...C.resumeTarget({ phase: 'solution', seq_index: 1, attempt: 2, last_grade: g }) }, { screen: 'solution', seq_index: 1, attempt: 2 });
+  assert.equal(C.resumeTarget({ phase: 'solution', seq_index: 1, attempt: 2, last_grade: null }).screen, 'problem');
+  assert.equal(C.resumeTarget({ phase: 'grading', seq_index: 1, attempt: 2, last_grade: null }).screen, 'problem');
+});
