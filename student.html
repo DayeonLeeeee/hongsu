@@ -127,7 +127,7 @@ button{cursor:pointer;background:none;border:0}
 
 /* ── 시작 ── */
 .board.start{min-height:620px;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:72px}
-.start-title{font-size:76px;line-height:1.15;color:var(--chalk)}
+.start-title{font-size:76px;line-height:1.15;color:var(--chalk);word-break:keep-all;text-wrap:balance}
 .start-sub{margin-top:28px;font-size:22px;line-height:1.65;font-weight:500;color:var(--chalk-dim);word-break:keep-all;max-width:560px}
 .id-label{display:block;font-size:20px;font-weight:700;margin-bottom:12px}
 .id-field{height:76px;font-size:28px;font-weight:700;padding:0 24px;width:100%;flex:none;letter-spacing:.02em}
@@ -222,6 +222,37 @@ button{cursor:pointer;background:none;border:0}
 .seg button{height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--rule);font-size:16px;font-weight:700;color:var(--ink-soft)}
 .seg button[aria-pressed="true"]{border-color:var(--ink);color:var(--ink)}
 .back{font-size:17px;font-weight:700;color:var(--ink-soft);padding:8px 0;margin-bottom:8px;text-decoration:underline;text-underline-offset:5px}
+
+/* ── 낮은 화면(가로 1280×800, 휴대폰): 판 높이를 화면에 맞춰 줄이고, 입력·버튼은 줄이지 않고 내용은 스크롤 ──
+   기준 기기(800×1280)는 이 블록에 걸리지 않아 위 값 그대로다. */
+.id-label,.id-field,.id-help,.note-head,.refine{flex-shrink:0}
+@media (max-height:1100px){
+  .board{min-height:min(508px,42dvh);padding-bottom:40px}
+  .board.compact{min-height:0;padding-bottom:28px}
+  .board.start{min-height:min(620px,46dvh);padding-top:40px;padding-bottom:48px}
+  .start-title{font-size:64px}
+  .start-sub{margin-top:18px;font-size:20px}
+  .meta{margin-top:12px}
+  .num{margin-top:20px}
+  .num strong{font-size:80px}
+  .num strong.potato{font-size:88px}
+  .statement{margin-top:20px;font-size:24px;line-height:1.6}
+  .board.compact .statement{margin-top:12px;font-size:20px}
+  .note{padding-top:28px;padding-bottom:124px}
+  .preview{min-height:min(380px,32dvh)}
+  .headline{font-size:38px;margin-bottom:20px}
+  .action{padding-top:14px;padding-bottom:max(20px,env(safe-area-inset-bottom))}
+  .btn,.action-row .btn-line{height:64px}
+}
+@media (max-width:520px){
+  :root{--pad:24px}
+  .start-title{font-size:52px}
+  .start-sub{font-size:19px}
+  .num strong{font-size:72px}
+  .num strong.potato{font-size:80px}
+  .statement{font-size:21px}
+  .action-row .btn-line{padding:0 20px;font-size:19px}
+}
 </style>
 <script id="hongsu-core">
 var HongsuCore = (function () {
