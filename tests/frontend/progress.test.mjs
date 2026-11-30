@@ -13,7 +13,7 @@ test('normalizeStudentId', () => {
 });
 test('resolveSequence', () => {
   const r = C.resolveSequence(['INV-R-02', 'X-9', 'INV-R-01'], [{ id: 'INV-R-01' }, { id: 'INV-R-02' }]);
-  assert.deepEqual(r.items.map(p => p.id), ['INV-R-02', 'INV-R-01']);
+  assert.deepEqual([...r.items.map(p => p.id)], ['INV-R-02', 'INV-R-01']);
   assert.deepEqual([...r.missing], ['X-9']);
 });
 test('progress roundtrip and clear', () => {
