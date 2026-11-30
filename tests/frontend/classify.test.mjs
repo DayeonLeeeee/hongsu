@@ -37,3 +37,10 @@ test('canShowSolution', () => {
   assert.equal(core.canShowSolution('pass', 2), true);
   assert.equal(core.canShowSolution('rewrite', 1), false);
 });
+
+test('missing/null response_complete still passes', () => {
+  const u = g({}); delete u.response_complete;
+  assert.equal(core.classifyResult(u), 'pass');
+  assert.equal(core.classifyResult(g({ response_complete: null })), 'pass');
+  assert.equal(core.classifyResult(g({ response_complete: false })), 'retry');
+});

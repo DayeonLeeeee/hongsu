@@ -105,7 +105,7 @@ var HongsuCore = (function () {
     var steps = grade.steps || [];
     var hasWrong = steps.some(function (s) { return s.status === 'wrong'; });
     if (grade.math_result_correct === true && st === 'confirmed' && !hasWrong &&
-        !grade.main_error_code && !grade.review_needed && grade.response_complete === true) {
+        !grade.main_error_code && !grade.review_needed && grade.response_complete !== false) {
       return 'pass';
     }
     return 'retry';
