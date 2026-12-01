@@ -16,7 +16,7 @@ test('CONFIG defaults', () => {
   assert.equal(core.CONFIG.UNDO_MS, 8000);
   assert.equal(core.CONFIG.EVENTS_ENDPOINT, '/lesson_events');
   assert.deepEqual([...core.CONFIG.LESSON_SEQUENCE],
-    ['INV-R-01','INV-R-04','INV-R-03','INV-R-06','INV-R-07','INV-R-02','INV-R-05','INV-R-09','INV-R-10']);
+    ['INV-R-01','INV-R-04','INV-R-03','INV-R-06','INV-R-07','INV-R-02','INV-R-05','INV-R-G1','INV-R-09','INV-R-10']);
 });
 
 test('parseFlags', () => {

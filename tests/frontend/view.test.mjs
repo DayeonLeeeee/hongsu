@@ -141,22 +141,35 @@ test('line numbers fall back to position without index', () => {
   assert.match(v.message, /^2번째 줄/);
 });
 
-const qmap = { _comment: 'x', R5: '질문 한 문장' };
-test('question sentence: first wrong line code, never the code itself', () => {
+const qmap = { _comment: 'x', R5: { q1: '질문1', q2: '질문2' }, R7: { q1: '질문만1', q2: '' } };
+test('question lookup: q1 under the message, q2 for the hint, never the code', () => {
   const v = core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: false }, qmap);
-  assert.equal(v.question, '질문 한 문장');
+  assert.equal(v.question, '질문1');
+  assert.equal(v.hint, '질문2');
   assert.equal(v.message, '2번째 줄을 다시 살펴보고 고쳐 써 보세요.');
   assert.ok(!/\bR\d+\b/.test(JSON.stringify(v)));
+  const only1 = g({ math_result_correct: false, steps: [{ status: 'wrong', text: 'b', code: 'R7' }] });
+  const v1 = core.studentView(only1, 1, {}, qmap);
+  assert.deepEqual([v1.question, v1.hint], ['질문만1', '']);
+  assert.deepEqual({ ...core.questionFor(retryG, qmap) }, { q1: '질문1', q2: '질문2' });
+  assert.equal(core.firstWrongCode(retryG), 'R5');
 });
-test('question sentence absent: no code, no map entry, diagnostics on, attempt 2, pass', () => {
+test('no question/hint: no code, no entry, diagnostics on, attempt 2, pass', () => {
   const noCode = g({ math_result_correct: false, steps: [{ status: 'wrong', text: 'b', code: null }] });
-  assert.equal(core.studentView(noCode, 1, {}, qmap).question, '');
-  assert.equal(core.studentView(retryG, 1, {}, {}).question, '');
-  assert.equal(core.studentView(retryG, 1, {}, undefined).question, '');
-  assert.equal(core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: true }, qmap).question, '');
-  assert.equal(core.studentView(retryG, 2, {}, qmap).question, '');
-  assert.equal(core.studentView(g({}), 1, {}, qmap).question, '');
-  assert.equal(core.questionSentence(retryG, { _R5: 'no', R5: 5 }), '');
+  for (const [gr, att, cfgx, qm] of [[noCode, 1, {}, qmap], [retryG, 1, {}, {}], [retryG, 1, {}, undefined],
+      [retryG, 1, { SHOW_DIAGNOSTICS: true }, qmap], [retryG, 2, {}, qmap], [g({}), 1, {}, qmap]]) {
+    const v = core.studentView(gr, att, cfgx, qm);
+    assert.deepEqual([v.question, v.hint], ['', '']);
+  }
+  assert.equal(core.questionFor(retryG, { R5: { q1: ' ', q2: 'x' } }), null);
+});
+test('end screen marks and extra line for INV-R-05 / INV-R-10', () => {
+  assert.deepEqual([core.verdictMark('pass'), core.verdictMark('retry')], ['○', '×']);
+  const m = { 'INV-R-05': ['a'], 'INV-R-10': ['b'], 'INV-R-02': ['c'] };
+  assert.equal(core.solutionLines('INV-R-05', m).alt, true);
+  assert.equal(core.solutionLines('INV-R-10', m).alt, true);
+  assert.equal(core.solutionLines('INV-R-02', m).alt, false);
+  assert.equal(core.solutionLines('INV-R-05', {}).alt, false);
 });
 test('gradeCodes, lineMapping, verdictText', () => {
   const gr = { steps: retryG.steps, lines: [{ no: 1, matched_criterion: 1, code: null }, { no: 2, matched_criterion: 2, code: 'R5' }] };

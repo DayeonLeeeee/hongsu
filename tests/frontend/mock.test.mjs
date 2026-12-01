@@ -64,13 +64,13 @@ test('other paths', () => {
   assert.equal(o.success, true); assert.equal(o.steps.length, 6);
   assert.deepEqual({ ...o.steps[0] }, { index: 1, text: 'y=ax+3에서 x와 y를 바꾸면 x=ay+3' });
   const p = C.mockResponse('correct', '/admin/problems', {}, c).json;
-  assert.equal(p.success, true); assert.equal(p.problems.length, 10); assert.equal(p.total, 10);
+  assert.equal(p.success, true); assert.equal(p.problems.length, 11); assert.equal(p.total, 11);
   assert.equal(C.mockResponse('correct', '/results', {}, c).json.success, true);
   assert.equal(C.mockResponse('correct', '/refine', {}, c).json.success, true);
 });
 
 test('MOCK_PROBLEMS', () => {
-  assert.equal(C.MOCK_PROBLEMS.length, 10);
+  assert.equal(C.MOCK_PROBLEMS.length, 11);
   const p2 = C.MOCK_PROBLEMS[1];
   assert.equal(p2.id, 'INV-R-02');
   assert.equal(p2.title, '역함수 2번 (난도 중하)');
@@ -83,27 +83,42 @@ test('mock /grade lines carry matched_criterion and a code on wrong lines', () =
   assert.ok(r.lines.every(l => Number.isInteger(l.matched_criterion)));
   assert.equal(r.lines[3].code, 'R5');
 });
-const DEMO = { 'INV-R-06': ['a', 'b', 'c', 'd', 'e', 'f'] };
+const DEMO = { 'INV-R-04': ['a', 'b', 'c', 'd', 'e', 'f'] };
 test('demo: ocr follows the problem; wrong plan alters exactly one line', () => {
   C.setModelSolutions(DEMO);
-  const a1 = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-06', attempt: 1 }, {}).json.steps.map(s => s.text);
-  assert.equal(a1.filter((t, i) => t !== DEMO['INV-R-06'][i]).length, 1);
-  const a2 = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-06', attempt: 2 }, {}).json.steps.map(s => s.text);
-  assert.deepEqual(a2, DEMO['INV-R-06']);
+  const a1 = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-04', attempt: 1 }, {}).json.steps.map(s => s.text);
+  assert.equal(a1.filter((t, i) => t !== DEMO['INV-R-04'][i]).length, 1);
+  const a2 = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-04', attempt: 2 }, {}).json.steps.map(s => s.text);
+  assert.deepEqual(a2, DEMO['INV-R-04']);
   const pass = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-01', attempt: 1 }, {}).json.steps;
   assert.ok(pass.length >= 1);
   C.setModelSolutions({});
 });
-test('demo grade plan per problem', () => {
-  const grade = (pid, att, n = 3) => C.mockResponse('demo', '/grade', { problem_id: pid, attempt_count: att,
+test('demo grade plan per problem uses the real main codes', () => {
+  const grade = (pid, att, n = 5) => C.mockResponse('demo', '/grade', { problem_id: pid, attempt_count: att,
     solution_steps: Array.from({ length: n }, (_, i) => ({ index: i + 1, text: 't' + i })) }, {}).json;
-  assert.equal(C.classifyResult(grade('INV-R-01', 1)), 'pass');
-  const p4 = grade('INV-R-06', 1, 6);
-  assert.equal(C.classifyResult(p4), 'retry');
-  assert.equal(p4.steps.find(s => s.status === 'wrong').code, 'R5');
-  assert.equal(p4.steps.findIndex(s => s.status === 'wrong'), 3);
-  assert.equal(C.classifyResult(grade('INV-R-06', 2)), 'pass');
-  assert.equal(grade('INV-R-03', 1).steps.find(s => s.status === 'wrong').code, null);
-  assert.equal(C.classifyResult(grade('INV-R-02', 2)), 'retry');
-  assert.equal(C.classifyResult(grade('INV-R-05', 1)), 'pass');
+  const wrongCode = (g) => g.steps.find(s => s.status === 'wrong').code;
+  for (const pid of ['INV-R-01', 'INV-R-07', 'INV-R-09', 'INV-R-10']) assert.equal(C.classifyResult(grade(pid, 1)), 'pass', pid);
+  const codes = { 'INV-R-04': 'R10', 'INV-R-03': 'R5', 'INV-R-06': 'R3', 'INV-R-05': 'R11', 'INV-R-G1': 'R4' };
+  for (const [pid, code] of Object.entries(codes)) {
+    assert.equal(C.classifyResult(grade(pid, 1)), 'retry', pid);
+    assert.equal(wrongCode(grade(pid, 1)), code, pid);
+  }
+  assert.equal(C.classifyResult(grade('INV-R-02', 1)), 'retry');
+  assert.equal(wrongCode(grade('INV-R-02', 1)), null);
+  for (const pid of ['INV-R-04', 'INV-R-03', 'INV-R-05', 'INV-R-G1', 'INV-R-02']) assert.equal(C.classifyResult(grade(pid, 2)), 'pass', pid);
+  assert.equal(C.classifyResult(grade('INV-R-06', 2)), 'retry');
+});
+test('INV-R-G1 has four figures and the statement/answer from the lesson plan', () => {
+  const g1 = C.MOCK_PROBLEMS.find(p => p.id === 'INV-R-G1');
+  assert.deepEqual([...g1.figures.map(f => f.label)], ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ']);
+  assert.ok(g1.figures.every(f => /^M[\d\s.LCQ]+$/.test(f.path)));
+  assert.equal(g1.correct_answer, 'ㄱ, ㄷ');
+  assert.match(g1.statement, /^아래 네 함수의 그래프 ㄱ~ㄹ 가운데 역함수가 존재하는 것을 모두 고르고/);
+});
+test('demo ocr for G1 uses the lesson-plan lines', () => {
+  C.setModelSolutions({});
+  const l = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-G1', attempt: 2 }, {}).json.steps.map(s => s.text);
+  assert.equal(l.length, 5);
+  assert.equal(l[4], '따라서 ㄱ, ㄷ');
 });

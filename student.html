@@ -63,6 +63,16 @@ button{cursor:pointer;background:none;border:0}
 .num strong.write-on{animation:write-on .52s cubic-bezier(.16,1,.3,1) both}
 @keyframes write-on{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @media (prefers-reduced-motion:reduce){.num strong.write-on{animation:none}}
+/* 문항 그림(2x2) */
+.figs{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 24px;margin-top:28px;max-width:560px}
+.fig{display:flex;flex-direction:column;gap:6px;margin:0}
+.fig svg{display:block;width:100%;height:auto;aspect-ratio:1;background:var(--paper);border-radius:12px}
+.fig .ax{fill:none;stroke:var(--rule);stroke-width:1.5}
+.fig .cv{fill:none;stroke:var(--ink);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+.fig figcaption{font-size:30px;line-height:1;font-weight:700;color:var(--chalk)}  /* 한글 자모(ㄱ~ㄹ)는 대체 글꼴이라 작게 보여 크게 둔다 */
+.board.compact .figs{display:none}
+.cq .figs{display:none;max-width:420px;margin-top:10px}
+.cq.expanded .figs{display:grid}
 /* 판 축소형: 인식 확인·채점 중 화면 */
 .board.compact{min-height:0;padding-bottom:36px}
 .board.compact .num{display:none}
@@ -196,6 +206,7 @@ button{cursor:pointer;background:none;border:0}
 .msg{margin-top:36px}
 .msg-body > p{font-size:24px;line-height:1.6;font-weight:700;color:var(--ink);word-break:keep-all}
 .msg-body > p.q{margin-top:14px;font-size:20px;line-height:1.6;font-weight:500;color:var(--ink);word-break:keep-all}
+.hint-btn{display:block;height:56px;margin-top:20px;font-size:19px}
 .msg-body small{display:block;margin-top:6px;font-size:17px;font-weight:400;color:var(--ink-soft)}
 .focus{list-style:none;margin-top:16px;display:flex;flex-direction:column;gap:8px}
 .focus li{position:relative;padding-left:18px;font-size:18px;line-height:1.6;color:var(--ink);word-break:keep-all}
@@ -229,7 +240,8 @@ button{cursor:pointer;background:none;border:0}
 .res{border-bottom:1px solid var(--rule)}
 .res-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;width:100%;min-height:60px;padding:8px 0;text-align:left}
 .res-n{font-size:20px;font-weight:700}
-.res-v{font-size:18px;font-weight:500;color:var(--ink-soft);text-align:right}
+.res-v{font-size:28px;font-weight:700;color:var(--ink);text-align:right;line-height:1}
+.res-alt{margin-top:8px;font-size:17px;color:var(--ink-soft)}
 .res-row svg{width:20px;height:20px;stroke:currentColor;stroke-width:2.2;fill:none;transition:transform .2s ease-out}
 .res-row[aria-expanded="true"] svg{transform:rotate(180deg)}
 @media (prefers-reduced-motion:reduce){.res-row svg{transition:none}}
@@ -297,8 +309,8 @@ var HongsuCore = (function () {
     EVENTS_ENDPOINT: '/lesson_events',
     BG_RETRIES: 3,                          // 2차 뒤에서 채점: 실패하면 자동으로 다시 보내는 횟수
     BG_BACKOFF_MS: [2000, 5000, 10000],     // 다시 보내기 전 기다리는 시간
-    // INV-R-G1이 새 8번째 문항이다. 문항 자료가 생기면 여기에 넣는다.
-    LESSON_SEQUENCE: ['INV-R-01','INV-R-04','INV-R-03','INV-R-06','INV-R-07','INV-R-02','INV-R-05','INV-R-09','INV-R-10']
+    // INV-R-08은 이번 적용에서 뺀다(자료에서는 지우지 않음). INV-R-G1이 새 8번째 문항이다.
+    LESSON_SEQUENCE: ['INV-R-01','INV-R-04','INV-R-03','INV-R-06','INV-R-07','INV-R-02','INV-R-05','INV-R-G1','INV-R-09','INV-R-10']
   };
   var SCENARIOS = ['correct', 'correct-but-wrong-line', 'wrong-correct', 'wrong-wrong',
                    'review', 'incomplete', 'fail-once'];
@@ -394,18 +406,23 @@ var HongsuCore = (function () {
   // 줄 번호는 서버 step의 index를 따른다(없으면 순서). '4번째 줄'과 '4번 줄의 영향'이 같은 기준이 된다.
   function lineNo(s, i) { return (s && Number.isInteger(s.index) && s.index > 0) ? s.index : i + 1; }
 
-  // 코드별 질문 한 문장. 첫 틀린 줄의 코드에 문장이 있을 때만 돌려준다. 코드 자체는 절대 내보내지 않는다.
-  function questionSentence(grade, qmap) {
-    if (!qmap || typeof qmap !== 'object') return '';
+  // 첫 틀린 줄의 코드에 질문이 있으면 {q1, q2}, 없으면 null. 코드 자체는 내보내지 않는다.
+  function questionFor(grade, qmap) {
+    if (!qmap || typeof qmap !== 'object') return null;
     var steps = (grade && grade.steps) || [];
     for (var i = 0; i < steps.length; i++) {
       if (steps[i].status === 'wrong') {
         var c = steps[i].code;
-        var q = (c && c.charAt(0) !== '_' && Object.prototype.hasOwnProperty.call(qmap, c)) ? qmap[c] : '';
-        return typeof q === 'string' ? q.trim() : '';
+        var e = (c && c.charAt(0) !== '_' && Object.prototype.hasOwnProperty.call(qmap, c)) ? qmap[c] : null;
+        if (!e || typeof e.q1 !== 'string' || !e.q1.trim()) return null;
+        return { q1: e.q1.trim(), q2: (typeof e.q2 === 'string' && e.q2.trim()) ? e.q2.trim() : '' };
       }
     }
-    return '';
+    return null;
+  }
+  function firstWrongCode(grade) {
+    var st = ((grade && grade.steps) || []).filter(function (s) { return s.status === 'wrong'; })[0];
+    return (st && st.code) || null;
   }
 
   // 로그용: 틀린 줄 코드 목록, 학생 줄 번호 ↔ 기준표 번호 대응. 학생 화면에는 나오지 않는다.
@@ -421,11 +438,19 @@ var HongsuCore = (function () {
     });
   }
   function verdictText(kind) { return kind === 'pass' ? '맞았어요' : '다시 볼 곳이 있었어요'; }
+  function verdictMark(kind) { return kind === 'pass' ? '○' : '×'; }
+  // 끝 화면 기준 풀이: 7번(INV-R-05)·10번(INV-R-10)은 허용 대안이 있어 한 줄을 덧붙인다.
+  var ALT_OK = { 'INV-R-05': true, 'INV-R-10': true };
+  function solutionLines(pid, model) {
+    var l = (model && model[pid]) ? model[pid].slice() : [];
+    return { lines: l, alt: !!(l.length && ALT_OK[pid]) };
+  }
 
   function studentView(grade, attempt, cfg, qmap) {
     cfg = cfg || CONFIG;
     var showDiag = cfg.SHOW_DIAGNOSTICS === true;
     var kind = classifyResult(grade);
+    var qs = (!showDiag && attempt < CONFIG.MAX_ATTEMPTS && kind === 'retry') ? questionFor(grade, qmap) : null;
     var steps = grade.steps || [];
     var firstWrong = 0;
     steps.forEach(function (s, i) { if (!firstWrong && s.status === 'wrong') firstWrong = lineNo(s, i); });
@@ -460,7 +485,7 @@ var HongsuCore = (function () {
     });
     return {
       kind: kind, headline: headline, message: message, quiet: quiet, lines: lines,
-      question: (!showDiag && !quiet && kind === 'retry') ? questionSentence(grade, qmap) : '',
+      question: qs ? qs.q1 : '', hint: qs ? qs.q2 : '',
       canRetry: afterResult(kind, attempt) === 'retry',
       canShowSolution: canShowSolution(kind, attempt),
       diagnostics: showDiag ? {
@@ -569,6 +594,15 @@ var HongsuCore = (function () {
     } catch (e) { return 'skipped'; }
   }
 
+  // INV-R-G1 그림 ㄱ~ㄹ. 교수님이 보내실 INV-R-G1_a~d.png(각 867x867)가 오면 바꿀 자리표시 그림이다.
+  // path는 viewBox 0 0 100 100 안의 곡선 하나(식은 넣지 않는다).
+  var G1_FIGURES = [
+    { label: 'ㄱ', path: 'M18 82 L82 18' },
+    { label: 'ㄴ', path: 'M24 20 Q50 100 76 20' },
+    { label: 'ㄷ', path: 'M14 86 C46 86 54 14 86 14' },
+    { label: 'ㄹ', path: 'M18 22 L50 78 L82 22' }
+  ];
+
   var MOCK_PROBLEMS = [
     {"id": "INV-R-01", "title": "역함수 1번 (난도 하)", "statement": "집합 X={1,2,3,4,5}에 대하여 f:X→X가 f(1)=3, f(2)=5, f(3)=1, f(4)=2, f(5)=4이다. f⁻¹(1)+f⁻¹(4)의 값을 구하는 과정을 한 줄에 한 단계씩 쓰시오.", "correct_answer": "8", "unit": "역함수", "type": "서술형"},
     {"id": "INV-R-02", "title": "역함수 2번 (난도 중하)", "statement": "f(x)=ax+3의 역함수가 f⁻¹(x)=bx+c이고 f⁻¹(1)=−1/2일 때, a+4b+4c의 값을 구하는 과정을 쓰시오.", "correct_answer": "2 (x, y를 교환하지 않고 원래 변수로 옳게 푼 경우도 정답)", "unit": "역함수", "type": "서술형"},
@@ -580,6 +614,7 @@ var HongsuCore = (function () {
     {"id": "INV-R-08", "title": "역함수 8번 (난도 중상)", "statement": "f(x)=−x²+1 (x≤0)의 역함수를 구하고, 역함수의 정의역과 치역을 쓰시오.", "correct_answer": "f⁻¹(x)=−√(1−x), 정의역 (−∞,1], 치역 (−∞,0]", "unit": "역함수", "type": "서술형"},
     {"id": "INV-R-09", "title": "역함수 9번 (난도 상)", "statement": "f(x)=x²−5x+8 (x≥3)에 대하여 y=f(x)와 y=f⁻¹(x)의 그래프가 만나는 점의 좌표를 구하고, y=x와의 교점으로 바꾸어 풀어도 되는 이유를 쓰시오.", "correct_answer": "(4, 4) / 이유: x가 커질수록 f(x)도 커지므로", "unit": "역함수", "type": "서술형"},
     {"id": "INV-R-10", "title": "역함수 10번 (난도 상)", "statement": "「y=f(x)와 y=f⁻¹(x)의 교점은 항상 y=x 위에 있다」가 옳은가? 옳지 않다면 반례를 찾는 과정을 쓰시오.", "correct_answer": "항상 옳지는 않다. 반례 f(x)=1−x, 교점 (0,1) (유효 반례는 f(x)=1−x 외에도 교점이 y=x 밖에 생기는 임의의 함수, 예: f(x)=3−x, f(x)=−x, 허용)", "unit": "역함수", "type": "서술형"}
+    ,{"id": "INV-R-G1", "title": "역함수 신설 (난도 중)", "statement": "아래 네 함수의 그래프 ㄱ~ㄹ 가운데 역함수가 존재하는 것을 모두 고르고, 그렇게 판단한 과정을 한 줄에 한 단계씩 쓰시오. (네 함수의 정의역과 공역은 모두 실수 전체이다.)", "correct_answer": "ㄱ, ㄷ", "unit": "역함수", "type": "서술형", "figures": G1_FIGURES}
   ];
 
   var MOCK_LINES = [
@@ -590,18 +625,21 @@ var HongsuCore = (function () {
   // 문항별 기준 풀이(시연용 OCR·채점 문장의 바탕). 앱이 model_solutions.json을 읽어 넣는다.
   var MODEL = {};
   function setModelSolutions(m) { MODEL = (m && typeof m === 'object') ? m : {}; }
-  function modelLines(pid) { return (MODEL[pid] && MODEL[pid].length) ? MODEL[pid].slice() : MOCK_LINES.slice(); }
+  var G1_LINES = ['x축에 평행한 직선을 그어 본다','ㄱ은 어떤 높이에서도 한 점에서만 만난다','ㄴ과 ㄹ은 두 점에서 만나는 높이가 있다','ㄷ은 계속 올라가므로 한 점에서만 만난다','따라서 ㄱ, ㄷ'];
+  function modelLines(pid) {
+    if (pid === 'INV-R-G1' && !(MODEL[pid] && MODEL[pid].length)) return G1_LINES.slice(); return (MODEL[pid] && MODEL[pid].length) ? MODEL[pid].slice() : MOCK_LINES.slice(); }
 
   // 시연 계획: a1·a2는 1·2차 결과. 'pass' 또는 {code}(code가 null이면 코드 없는 오류)
   var DEMO_PLAN = {
     'INV-R-01': { a1: 'pass' },
-    'INV-R-04': { a1: { code: 'R2' }, a2: 'pass' },
-    'INV-R-03': { a1: { code: null }, a2: 'pass' },
-    'INV-R-06': { a1: { code: 'R5' }, a2: 'pass' },
+    'INV-R-04': { a1: { code: 'R10' }, a2: 'pass' },
+    'INV-R-03': { a1: { code: 'R5' }, a2: 'pass' },
+    'INV-R-06': { a1: { code: 'R3' }, a2: { code: 'R3' } },
     'INV-R-07': { a1: 'pass' },
-    'INV-R-02': { a1: { code: 'R3' }, a2: { code: 'R3' } },
-    'INV-R-05': { a1: 'pass' },
-    'INV-R-09': { a1: { code: 'R3' }, a2: 'pass' },
+    'INV-R-02': { a1: { code: null }, a2: 'pass' },
+    'INV-R-05': { a1: { code: 'R11' }, a2: 'pass' },
+    'INV-R-G1': { a1: { code: 'R4' }, a2: 'pass' },
+    'INV-R-09': { a1: 'pass' },
     'INV-R-10': { a1: 'pass' }
   };
   function demoStep(pid, attempt) { var pl = DEMO_PLAN[pid]; return pl ? (pl[attempt >= 2 ? 'a2' : 'a1'] || 'pass') : 'pass'; }
@@ -706,7 +744,7 @@ var HongsuCore = (function () {
   }
 
   return { MOCK_PROBLEMS: MOCK_PROBLEMS, mockResponse: mockResponse, CONFIG: CONFIG, studentView: studentView, scrubDiagnostics: scrubDiagnostics, studentAnswer: studentAnswer, parseFlags: parseFlags, SCENARIOS: SCENARIOS,
-           classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution, afterGradeStep: afterGradeStep, questionSentence: questionSentence, gradeCodes: gradeCodes, lineMapping: lineMapping, verdictText: verdictText, setModelSolutions: setModelSolutions, applyDevOverrides: applyDevOverrides, summarizeEdits: summarizeEdits,
+           classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution, afterGradeStep: afterGradeStep, questionFor: questionFor, firstWrongCode: firstWrongCode, verdictMark: verdictMark, solutionLines: solutionLines, G1_FIGURES: G1_FIGURES, gradeCodes: gradeCodes, lineMapping: lineMapping, verdictText: verdictText, setModelSolutions: setModelSolutions, applyDevOverrides: applyDevOverrides, summarizeEdits: summarizeEdits,
            normalizeStudentId: normalizeStudentId, resolveSequence: resolveSequence, loadProgress: loadProgress,
            saveProgress: saveProgress, clearProgress: clearProgress, resumeTarget: resumeTarget, makeEvent: makeEvent,
            appendLocalEvent: appendLocalEvent, readLocalEvents: readLocalEvents, postEvent: postEvent };
@@ -801,6 +839,7 @@ var HongsuCore = (function () {
   <button class="cq" id="canvas-question" type="button" onclick="toggleCanvasQuestion()" aria-expanded="false">
     <span class="cq-label" id="canvas-question-label">문제</span>
     <span class="cq-text" id="canvas-question-text"></span>
+    <span class="figs" id="canvas-figs" aria-label="그래프"></span>
     <span class="cq-toggle"><span id="canvas-question-toggle">펼치기</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
   </button>
@@ -932,6 +971,7 @@ const app = {
   ocrOriginal: [],   // 인식 원문(연구 기록용, 고치지 않는다)
   rows: [],          // 화면의 줄: {k, orig(인식 원문 또는 null), text}
   rowSeq: 0,
+  hintUsed: false,       // 이 문항에서 '힌트 한 번 더'를 눌렀는지(문항이 바뀔 때만 초기화)
   editsLoggedFor: null,  // lines_edited를 이미 남긴 '문항#차수'
   queue: { jobs: [] },   // 2차 뒤에서 채점 대기열(localStorage에 저장)
   results: {},           // 문항 ID → { kind } 최종 판정(끝 화면)
@@ -974,7 +1014,7 @@ function persist(phase) {
   if (!CFG.FIELD_MODE) return;  // 개발용 화면은 복구하지 않는다
   HongsuCore.saveProgress(localStorage, {
     student_id: app.studentId, seq_index: app.seqIndex, attempt: app.attempt,
-    phase: phase, last_grade: (phase === 'result' || phase === 'solution') ? app.lastGrade : null,
+    phase: phase, hint_used: app.hintUsed, last_grade: (phase === 'result' || phase === 'solution') ? app.lastGrade : null,
   }, STORE.progress);
 }
 
@@ -1027,6 +1067,16 @@ function go(screen) {
 // ─── 판: 진행 눈금 · 문항 표기 · 큰 번호 · 지문 ───
 // firstAppearance=true 이면 문항 화면의 큰 번호만 감자체로(문항이 처음 뜰 때만).
 // 다른 화면(인식 확인·채점 중·결과·해설)의 판은 언제나 Pretendard 800 번호로 그린다.
+// 문항의 그림(figures): 2x2 격자. path는 core가 가진 자리표시 곡선이고 모두 esc()를 거친다.
+function figuresHtml(problem) {
+  const f = problem && Array.isArray(problem.figures) ? problem.figures : [];
+  if (!f.length) return '';
+  return '<div class="figs" role="group" aria-label="그래프">' + f.map(g => `
+    <figure class="fig"><svg viewBox="0 0 100 100" role="img" aria-label="그래프 ${esc(g.label)}">
+      <path class="ax" d="M8 50 H92 M50 8 V92"/><path class="cv" d="${esc(g.path)}"/></svg>
+      <figcaption>${esc(g.label)}</figcaption></figure>`).join('') + '</div>';
+}
+
 function renderBoard(problem, seqIndex, total, attempt, opts) {
   const first = !!(opts && opts.firstAppearance);
   const label = (opts && opts.label) || `${attempt}차 시도`;
@@ -1041,7 +1091,7 @@ function renderBoard(problem, seqIndex, total, attempt, opts) {
     <div class="ticks" role="img" aria-label="진행 ${n} / ${total}">${ticks}</div>
     <div class="meta"><span><b>문항 ${n}</b> / ${total}<span class="sep">·</span>${esc(label)}</span>${exit}</div>
     <div class="num"><strong class="${numCls}">${n}</strong><span>번 문제</span></div>
-    <p class="statement">${esc(problem && problem.statement)}</p>`;
+    <p class="statement">${esc(problem && problem.statement)}</p>${figuresHtml(problem)}`;
   const plain = html('');
   const firstHtml = first ? html('potato write-on') : plain;
   document.querySelectorAll('.board-host').forEach(el => {
@@ -1137,6 +1187,7 @@ function resume() {
   app.studentId = HongsuCore.normalizeStudentId(p.student_id);
   app.seqIndex = t.seq_index;
   app.attempt = t.attempt;
+  app.hintUsed = p.hint_used === true;
   if (t.screen === 'end') { showEnd(); return; }
   if (t.screen === 'pending') { app.phase = 'finishing'; showPending(); return; }
   if (t.screen === 'solution') {
@@ -1248,7 +1299,7 @@ function openProblem(seqIndex, attempt, opts) {
   app.rows = [];
   app.photoB64 = null;
   // 새 문항이 뜰 때(재시도·다시 쓰기 아님) 가짜 채점 횟수를 0으로: ?mock= 시나리오가 문항마다 다시 적용된다.
-  if (opts && opts.firstAppearance) app.gradeCounters.grade = 0;
+  if (opts && opts.firstAppearance) { app.gradeCounters.grade = 0; app.hintUsed = false; }
   strokes = [];
   if (drawCtx) clearCanvasPixels();
   renderBoard(currentProblem(), seqIndex, app.items.length, attempt, { firstAppearance: !!(opts && opts.firstAppearance) });
@@ -1318,6 +1369,7 @@ function openCanvas() {
   if (p) {
     document.getElementById('canvas-question-label').textContent = '문항 ' + (app.seqIndex + 1);
     document.getElementById('canvas-question-text').textContent = p.statement;
+    document.getElementById('canvas-figs').innerHTML = figuresHtml(p).replace(/^<div class="figs"[^>]*>|<\/div>$/g, '');
   }
   setCanvasQuestionExpanded(false);
   if (!drawCtx) initCanvas();
@@ -1839,9 +1891,11 @@ function showResult() {
   const fb = (app.lastGrade && app.lastGrade.feedback) || {};
   const focus = v.quiet ? [] : (Array.isArray(fb.next_focus) ? fb.next_focus : []).map(cleanText).filter(Boolean);
   const detail = v.quiet ? '' : cleanText(fb.detailed_feedback);
-  if (v.message || v.question || focus.length || detail) html += `<div class="msg"><div class="msg-body">
+  if (v.message || v.question || v.hint || focus.length || detail) html += `<div class="msg"><div class="msg-body">
     <p>${esc(CFG.SHOW_DIAGNOSTICS === true ? v.message : tidy(v.message))}</p>
     ${v.question ? `<p class="q">${esc(v.question)}</p>` : ''}
+    ${v.hint && app.hintUsed ? `<p class="q" id="hint-text">${esc(v.hint)}</p>` : ''}
+    ${v.hint && !app.hintUsed ? '<button class="btn-line hint-btn" id="hint-btn" type="button" onclick="useHint()">힌트 한 번 더</button>' : ''}
     ${focus.length ? '<ul class="focus">' + focus.map(f => `<li>${esc(f)}</li>`).join('') + '</ul>' : ''}
     ${detail ? `<details class="more"><summary>자세히 보기${ICON_CHEVRON}</summary><p>${esc(detail)}</p></details>` : ''}
   </div></div>`;
@@ -1862,6 +1916,17 @@ function showResult() {
     : next === 'rewrite' ? ICON_PEN + '다시 쓰기' : '다음 문제';
   document.getElementById('result-solution').hidden = !v.canShowSolution;
   go('result');
+}
+
+// 힌트 한 번 더: 2차 질문을 보여 준다. 한 번만, 해설은 없다. 누른 사실은 기록하고 진행 상태에도 남긴다.
+function useHint() {
+  if (app.hintUsed || !app.lastGrade || app.attempt >= CFG.MAX_ATTEMPTS) return;
+  app.hintUsed = true;
+  try { logEvent('hint_used', { extra: { code: HongsuCore.firstWrongCode(app.lastGrade) } }); } catch (e) { /* 기록은 흐름을 막지 않는다 */ }
+  persist('result');
+  showResult();
+  const t = document.getElementById('hint-text');
+  if (t) t.scrollIntoView({ block: 'nearest' });
 }
 
 function resultPrimary() {
@@ -1898,7 +1963,7 @@ function goNext() {
 function advanceFrom(answerId) {
   setBusy(true);
   try {
-    logEvent('problem_done', { answer_id: answerId });
+    logEvent('problem_done', { answer_id: answerId, extra: { hint_used: app.hintUsed } });
     app.lastGrade = null;
     const nxt = app.seqIndex + 1;
     if (nxt >= app.items.length) {
@@ -1934,13 +1999,15 @@ function showEnd() {
 function renderEndResults() {
   document.getElementById('end-results').innerHTML = app.items.map((p, i) => {
     const r = app.results[p.id];
-    const lines = app.model[p.id] || [];
-    const body = lines.length
-      ? '<p class="res-h">기준 풀이</p><ol class="lines">' + lines.map((t, j) =>
-          `<li><span class="n">${j + 1}</span><span class="t">${esc(t)}</span></li>`).join('') + '</ol>'
+    const sol = HongsuCore.solutionLines(p.id, app.model);
+    const body = sol.lines.length
+      ? '<p class="res-h">기준 풀이</p><ol class="lines">' + sol.lines.map((t, j) =>
+          `<li><span class="n">${j + 1}</span><span class="t">${esc(t)}</span></li>`).join('') + '</ol>' +
+        (sol.alt ? '<p class="res-alt">다른 답도 가능해요.</p>' : '')
       : '<p class="res-h">기준 풀이를 불러오지 못했어요.</p>';
+    const kind = r ? r.kind : 'retry';
     return `<li class="res"><button class="res-row" type="button" aria-expanded="false" aria-controls="res-p${i}">
-      <span class="res-n">문항 ${i + 1}</span><span class="res-v">${esc(HongsuCore.verdictText(r ? r.kind : 'retry'))}</span>${ICON_CHEVRON}</button>
+      <span class="res-n">문항 ${i + 1}</span><span class="res-v" role="img" aria-label="${esc(HongsuCore.verdictText(kind))}">${HongsuCore.verdictMark(kind)}</span>${ICON_CHEVRON}</button>
       <div class="res-body" id="res-p${i}" hidden>${body}</div></li>`;
   }).join('');
 }
