@@ -61,3 +61,7 @@ test('resumeTarget restores the solution-only screen', () => {
   assert.equal(C.resumeTarget({ phase: 'solution', seq_index: 1, attempt: 2, last_grade: null }).screen, 'problem');
   assert.equal(C.resumeTarget({ phase: 'grading', seq_index: 1, attempt: 2, last_grade: null }).screen, 'problem');
 });
+
+test('resumeTarget finishing -> pending', () => {
+  assert.equal(C.resumeTarget({ phase: 'finishing', seq_index: 8, attempt: 2, last_grade: null }).screen, 'pending');
+});

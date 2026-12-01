@@ -29,13 +29,13 @@ test('pass copy', () => {
   assert.equal(v.canShowSolution, true);
 });
 test('retry 1차', () => {
-  const v = withCfg({ SHOW_AFFECTED_NOTE: true }, () => core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: false }));
+  const v = core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: false });
   assert.equal(v.headline, '다시 시도해볼까요?');
   assert.equal(v.message, '2번째 줄을 다시 살펴보고 고쳐 써 보세요.');
   assert.equal(v.canRetry, true);
   assert.equal(v.canShowSolution, false);
   assert.deepEqual(J(v.lines.map(l => l.explanation)), ['', '', '']);
-  assert.deepEqual(J(v.lines.map(l => l.note)), ['', '다시 볼 줄', '2번 줄의 영향']);
+  assert.deepEqual(J(v.lines.map(l => l.note)), ['', '다시 볼 줄', '앞 줄 때문에 아직 보지 않았어요']);
   assert.deepEqual(J(v.lines.map(l => l.n)), [1, 2, 3]);
 });
 test('retry 1차 no wrong line', () => {
@@ -56,8 +56,8 @@ test('retry 2차 without solution does not mention 해설', () => {
   assert.equal(v.canShowSolution, false);
   assert.ok(!JSON.stringify(v).includes('해설'));
 });
-test('SHOW_AFFECTED_NOTE default false: no note text, line stays dep', () => {
-  const v = core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: false });
+test('SHOW_AFFECTED_NOTE=false hides the note, line stays dep', () => {
+  const v = core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: false, SHOW_AFFECTED_NOTE: false });
   assert.deepEqual(J(v.lines.map(l => l.note)), ['', '다시 볼 줄', '']);
   assert.equal(v.lines[2].status, 'depends');
 });
@@ -124,7 +124,7 @@ test('line text untouched', () => {
 });
 test('depends without id', () => {
   const v = core.studentView(g({ math_result_correct: false, steps: [{ status: 'depends', text: 'c' }] }), 1, { SHOW_AFFECTED_NOTE: true });
-  assert.equal(v.lines[0].note, '앞 줄의 영향');
+  assert.equal(v.lines[0].note, '앞 줄 때문에 아직 보지 않았어요');
 });
 test('line numbers follow server step index when present', () => {
   const v = core.studentView({ input_status: 'confirmed', math_result_correct: false, response_complete: true,
@@ -132,11 +132,36 @@ test('line numbers follow server step index when present', () => {
             { index: 5, status: 'depends', text: 'c', depends_on_line_id: 4 }] }, 1, { SHOW_AFFECTED_NOTE: true });
   assert.deepEqual(v.lines.map(l => l.n), [2, 4, 5]);
   assert.match(v.message, /^4번째 줄/);
-  assert.equal(v.lines[2].note, '4번 줄의 영향');
+  assert.equal(v.lines[2].note, '앞 줄 때문에 아직 보지 않았어요');
 });
 test('line numbers fall back to position without index', () => {
   const v = core.studentView({ input_status: 'confirmed', math_result_correct: false, response_complete: true,
     steps: [{ status: 'ok', text: 'a' }, { status: 'wrong', text: 'b' }] }, 1, {});
   assert.deepEqual(v.lines.map(l => l.n), [1, 2]);
   assert.match(v.message, /^2번째 줄/);
+});
+
+const qmap = { _comment: 'x', R5: '질문 한 문장' };
+test('question sentence: first wrong line code, never the code itself', () => {
+  const v = core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: false }, qmap);
+  assert.equal(v.question, '질문 한 문장');
+  assert.equal(v.message, '2번째 줄을 다시 살펴보고 고쳐 써 보세요.');
+  assert.ok(!/\bR\d+\b/.test(JSON.stringify(v)));
+});
+test('question sentence absent: no code, no map entry, diagnostics on, attempt 2, pass', () => {
+  const noCode = g({ math_result_correct: false, steps: [{ status: 'wrong', text: 'b', code: null }] });
+  assert.equal(core.studentView(noCode, 1, {}, qmap).question, '');
+  assert.equal(core.studentView(retryG, 1, {}, {}).question, '');
+  assert.equal(core.studentView(retryG, 1, {}, undefined).question, '');
+  assert.equal(core.studentView(retryG, 1, { SHOW_DIAGNOSTICS: true }, qmap).question, '');
+  assert.equal(core.studentView(retryG, 2, {}, qmap).question, '');
+  assert.equal(core.studentView(g({}), 1, {}, qmap).question, '');
+  assert.equal(core.questionSentence(retryG, { _R5: 'no', R5: 5 }), '');
+});
+test('gradeCodes, lineMapping, verdictText', () => {
+  const gr = { steps: retryG.steps, lines: [{ no: 1, matched_criterion: 1, code: null }, { no: 2, matched_criterion: 2, code: 'R5' }] };
+  assert.deepEqual(J(core.gradeCodes(gr)), ['R5']);
+  assert.deepEqual(J(core.lineMapping(gr)), [{ student_line: 1, matched_criterion: 1, code: null }, { student_line: 2, matched_criterion: 2, code: 'R5' }]);
+  assert.equal(core.verdictText('pass'), '맞았어요');
+  assert.equal(core.verdictText('retry'), '다시 볼 곳이 있었어요');
 });

@@ -10,18 +10,19 @@ test('CONFIG defaults', () => {
   assert.equal(core.CONFIG.MAX_ATTEMPTS, 2);
   assert.equal(core.CONFIG.AFTER_SECOND, 'next');
   assert.equal(core.CONFIG.ENABLE_SOLUTION, false);
-  assert.equal(core.CONFIG.SHOW_AFFECTED_NOTE, false);
+  assert.equal(core.CONFIG.SHOW_AFFECTED_NOTE, true);
+  assert.equal(core.CONFIG.BG_RETRIES, 3);
   assert.equal(core.CONFIG.MAX_LINES, 20);
   assert.equal(core.CONFIG.UNDO_MS, 8000);
   assert.equal(core.CONFIG.EVENTS_ENDPOINT, '/lesson_events');
   assert.deepEqual([...core.CONFIG.LESSON_SEQUENCE],
-    Array.from({ length: 10 }, (_, i) => 'INV-R-' + String(i + 1).padStart(2, '0')));
+    ['INV-R-01','INV-R-04','INV-R-03','INV-R-06','INV-R-07','INV-R-02','INV-R-05','INV-R-09','INV-R-10']);
 });
 
 test('parseFlags', () => {
-  assert.deepEqual({ ...core.parseFlags('?mock=wrong-correct') }, { mock: 'wrong-correct', reset: false, dev: false, after2: null, sol: false });
-  assert.deepEqual({ ...core.parseFlags('?reset=1') }, { mock: null, reset: true, dev: false, after2: null, sol: false });
-  assert.deepEqual({ ...core.parseFlags('') }, { mock: null, reset: false, dev: false, after2: null, sol: false });
+  assert.deepEqual({ ...core.parseFlags('?mock=wrong-correct') }, { mock: 'wrong-correct', reset: false, dev: false, after2: null, sol: false, demo: false });
+  assert.deepEqual({ ...core.parseFlags('?reset=1') }, { mock: null, reset: true, dev: false, after2: null, sol: false, demo: false });
+  assert.deepEqual({ ...core.parseFlags('') }, { mock: null, reset: false, dev: false, after2: null, sol: false, demo: false });
   assert.equal(core.parseFlags('?dev=1').dev, true);
   assert.equal(core.parseFlags('?mock=correct').dev, false);
   assert.equal(core.parseFlags('?mock=correct').mock, 'correct');
@@ -48,4 +49,11 @@ test('parseFlags after2/sol and dev-only overrides', () => {
   core.applyDevOverrides(core.parseFlags('?mock=correct&after2=solution'), c2);
   assert.equal(c2.AFTER_SECOND, 'solution');
   assert.equal(c2.ENABLE_SOLUTION, false);
+});
+
+test('parseFlags demo', () => {
+  assert.equal(core.parseFlags('?demo=1').demo, true);
+  assert.equal(core.parseFlags('?demo=0').demo, false);
+  assert.equal(core.parseFlags('?demo=1').mock, null);
+  assert.equal(core.parseFlags('?mock=correct').demo, false);
 });

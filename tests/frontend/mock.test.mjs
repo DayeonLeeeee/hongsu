@@ -77,3 +77,33 @@ test('MOCK_PROBLEMS', () => {
   assert.equal(p2.correct_answer, '2 (x, y를 교환하지 않고 원래 변수로 옳게 푼 경우도 정답)');
   assert.equal(p2.unit, '역함수'); assert.equal(p2.type, '서술형');
 });
+
+test('mock /grade lines carry matched_criterion and a code on wrong lines', () => {
+  const r = C.mockResponse('wrong-wrong', '/grade', {}, {}).json;
+  assert.ok(r.lines.every(l => Number.isInteger(l.matched_criterion)));
+  assert.equal(r.lines[3].code, 'R5');
+});
+const DEMO = { 'INV-R-06': ['a', 'b', 'c', 'd', 'e', 'f'] };
+test('demo: ocr follows the problem; wrong plan alters exactly one line', () => {
+  C.setModelSolutions(DEMO);
+  const a1 = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-06', attempt: 1 }, {}).json.steps.map(s => s.text);
+  assert.equal(a1.filter((t, i) => t !== DEMO['INV-R-06'][i]).length, 1);
+  const a2 = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-06', attempt: 2 }, {}).json.steps.map(s => s.text);
+  assert.deepEqual(a2, DEMO['INV-R-06']);
+  const pass = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-01', attempt: 1 }, {}).json.steps;
+  assert.ok(pass.length >= 1);
+  C.setModelSolutions({});
+});
+test('demo grade plan per problem', () => {
+  const grade = (pid, att, n = 3) => C.mockResponse('demo', '/grade', { problem_id: pid, attempt_count: att,
+    solution_steps: Array.from({ length: n }, (_, i) => ({ index: i + 1, text: 't' + i })) }, {}).json;
+  assert.equal(C.classifyResult(grade('INV-R-01', 1)), 'pass');
+  const p4 = grade('INV-R-06', 1, 6);
+  assert.equal(C.classifyResult(p4), 'retry');
+  assert.equal(p4.steps.find(s => s.status === 'wrong').code, 'R5');
+  assert.equal(p4.steps.findIndex(s => s.status === 'wrong'), 3);
+  assert.equal(C.classifyResult(grade('INV-R-06', 2)), 'pass');
+  assert.equal(grade('INV-R-03', 1).steps.find(s => s.status === 'wrong').code, null);
+  assert.equal(C.classifyResult(grade('INV-R-02', 2)), 'retry');
+  assert.equal(C.classifyResult(grade('INV-R-05', 1)), 'pass');
+});
