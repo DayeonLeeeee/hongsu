@@ -85,6 +85,53 @@ def save_rv2(r: dict) -> None:
     save_rv2_to_supabase(r)
 
 
+# ─── 수업 이벤트 (lesson_events) ───
+# 채점 행과 같은 방식: DB에 못 쓴 이벤트는 메모리에 보류했다가 다음 저장(또는 /health?deep=1) 때 다시 넣는다.
+# 재시작하면 사라지므로 행 전체를 로그에도 남긴다("[이벤트 보류 행]"). 프론트도 태블릿에 같은 기록을 따로 쌓는다.
+_event_pending: "deque[dict]" = deque(maxlen=20000)
+_event_lock = threading.Lock()
+
+
+def event_pending_count() -> int:
+    return len(_event_pending)
+
+
+def flush_event_pending() -> int:
+    done = 0
+    with _event_lock:
+        while _event_pending:
+            try:
+                db.insert_event(_event_pending[0])
+            except Exception as e:
+                log.warning(f"[DB] 보류 이벤트 다시 넣기 실패 (남은 {len(_event_pending)}건): {type(e).__name__}: {e}")
+                break
+            _event_pending.popleft()
+            done += 1
+    if done:
+        log.info(f"[DB] 보류 이벤트 {done}건 저장 완료 (남은 {len(_event_pending)}건)")
+    return done
+
+
+def save_event(row: dict) -> bool:
+    """수업 이벤트 1건 저장. 저장했으면 True. 실패해도 서버는 계속 동작한다.
+    DATABASE_URL이 없으면(Supabase 저장 중) DB에 넣지 않고 로그에만 남긴다."""
+    if not db.enabled():
+        log.info("[이벤트] %s", json.dumps(row, ensure_ascii=False, default=str))
+        return False
+    if _event_pending:
+        flush_event_pending()
+    try:
+        if _event_pending:   # 순서를 지키려고 앞선 보류 이벤트 뒤에 붙인다
+            raise RuntimeError("앞선 보류 이벤트가 남아 있음")
+        db.insert_event(row)
+        return True
+    except Exception as e:
+        _event_pending.append(row)
+        log.error(f"[DB] lesson_events 저장 실패 → 보류 {len(_event_pending)}건: {type(e).__name__}: {e}")
+        log.error("[이벤트 보류 행] %s", json.dumps(row, ensure_ascii=False, default=str))
+        return False
+
+
 def save_rv2_to_supabase(r: dict) -> None:
     sb = clients.get_supabase()
     if not sb:
@@ -122,5 +169,7 @@ def load_initial_problems() -> None:
     """엑셀 01_PROBLEMS(INV-R-01~10)를 초기 문제로 등록."""
     mats = rv2_codebook.get()
     load_rv2_problems()
-    log.info(f"[초기 문제 등록] 엑셀 {len(mats['problems'])}개 문항 로드 "
-             f"(R코드 {len(mats['r_codebook'])}개, 기준판정 {len(mats['line_judgment'])}줄, x{mats['xlsx_sha8']})")
+    add = mats.get("additions") or {}
+    log.info(f"[초기 문제 등록] 문항 {len(mats['problems'])}개 로드 "
+             f"(R코드 {len(mats['r_codebook'])}개, 기준판정 {len(mats['line_judgment'])}줄, x{mats['xlsx_sha8']}"
+             + (f", 추가 {add.get('problems')} a{add.get('sha8')}" if add else "") + ")")

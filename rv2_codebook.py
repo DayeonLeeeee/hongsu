@@ -11,6 +11,10 @@ hongsu-rv2-1.2: codebook_version을 하드코딩("R-v2")하지 않고 엑셀 00_
   - 문항별 허용 코드 = 01시트 주_R코드 + 06시트 wrong일_때에 등장하는 코드 (키트 allowed_codes()와 동일).
 
 엑셀 경로: 환경변수 RV2_XLSX (기본 materials/dataset_rv2.xlsx)
+
+현장 추가 문항 (2026-12): materials/field_additions.json (환경변수 RV2_ADDITIONS, 빈 값이면 끔)
+  - 교수님 엑셀은 고치지 않고, 읽은 뒤 문항(01)과 기준 판정(06)을 덧붙인다. 엑셀에 같은 problem_id가 있으면 엑셀이 우선.
+  - 지금은 수업안(12/1)의 신설 문항 INV-R-G1. 그림 자리(figures)는 파일이 오면 hongsu/static/problems/에 넣는다.
 """
 import hashlib
 import os
@@ -19,6 +23,8 @@ from typing import Any, Dict, Optional
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 XLSX_PATH = os.environ.get("RV2_XLSX", os.path.join(BASE_DIR, "materials", "dataset_rv2.xlsx"))
+ADDITIONS_PATH = os.environ.get("RV2_ADDITIONS", os.path.join(BASE_DIR, "materials", "field_additions.json"))
+FIGURE_DIR = os.path.join(BASE_DIR, "hongsu", "static", "problems")   # /static/problems/<file>
 
 SHEETS = {
     "problems": "01_PROBLEMS",
@@ -83,7 +89,42 @@ def load(path: Optional[str] = None) -> dict:
     wb.close()
     mats["xlsx_sha8"] = digest          # 재현성: 어떤 엑셀로 채점했는지
     mats["xlsx_path"] = path
+    _apply_additions(mats)
     return mats
+
+
+def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
+    """현장 추가 문항을 덧붙인다. 엑셀에 이미 있는 problem_id는 건너뛴다."""
+    import json
+    path = ADDITIONS_PATH if path is None else path
+    mats["figures"] = {}
+    mats["additions"] = None
+    if not path or not os.path.exists(path):
+        return
+    with open(path, "rb") as f:
+        raw = f.read()
+    add = json.loads(raw.decode("utf-8"))
+    have = {p["problem_id"] for p in mats["problems"]}
+    new = [p for p in add.get("problems", []) if p.get("problem_id") and p["problem_id"] not in have]
+    ids = {p["problem_id"] for p in new}
+    mats["problems"] = mats["problems"] + [{k: _cell(v) for k, v in p.items()} for p in new]
+    mats["line_judgment"] = mats["line_judgment"] + [{k: _cell(v) for k, v in r.items()}
+                                                     for r in add.get("line_judgment", []) if r.get("problem_id") in ids]
+    mats["figures"] = {pid: fig for pid, fig in (add.get("figures") or {}).items() if pid in ids}
+    mats["additions"] = {"path": path, "sha8": hashlib.sha256(raw).hexdigest()[:8], "problems": sorted(ids)}
+
+
+def figures_for(problem_id: str) -> list:
+    """문항 그림 자리. 파일이 hongsu/static/problems/에 있으면 url을 채우고, 없으면 None(자리만)."""
+    fig = get().get("figures", {}).get(problem_id)
+    if not fig:
+        return []
+    out = []
+    for it in fig.get("items", []):
+        exists = os.path.exists(os.path.join(FIGURE_DIR, it["file"]))
+        out.append({"label": it.get("label", ""), "file": it["file"], "description": it.get("description", ""),
+                    "url": f"/static/problems/{it['file']}" if exists else None})
+    return out
 
 
 def get() -> dict:
@@ -139,5 +180,7 @@ def problems_for_server_db() -> list:
             "chapter": "함수와 그래프",
             "score": 100,
             "rubric": [], "model_answer": "", "feedback_example": "", "grading_rules": "",
+            # 그림 자리. 프론트 figures({label, path})와 형식이 달라 연결 전까지 다른 이름으로 둔다.
+            "figure_slots": figures_for(p["problem_id"]),
         })
     return out

@@ -149,8 +149,11 @@ PROMPT_FINGERPRINT = {
 
 def _prompt_fingerprint():
     mats = rv2_codebook.get()
+    added = set((mats.get("additions") or {}).get("problems", []))   # 현장 추가 문항(INV-R-G1)은 엑셀 문항 지문에서 뺀다
     h = hashlib.sha256()
     for pr in mats["problems"]:
+        if pr["problem_id"] in added:
+            continue
         for mode in ("with_codebook", "grade_only"):
             b = p_rv2.build_prompt(mats, pr["problem_id"], mode)
             schema = json.dumps(p_rv2.tool_schema(mode), ensure_ascii=False, sort_keys=True)
@@ -310,3 +313,52 @@ def test_code_candidates_normalized():
     out = rv2_grader.normalize_result({"code_candidates": '[{"code": "r5", "reason": "x"}, "R1", {"code": ""}]'})
     assert out["code_candidates"] == [{"code": "R5", "reason": "x"}, {"code": "R1"}]
     assert "code_candidates" not in rv2_grader.normalize_result({})
+
+
+# ─── 현장 추가 문항 (materials/field_additions.json, 수업안 12/1 신설 INV-R-G1) ───
+
+def test_field_additions_add_g1_without_touching_kit(tmp_path, monkeypatch):
+    import rv2_codebook
+    base = rv2_codebook.load(rv2_codebook.XLSX_PATH)
+    assert "INV-R-G1" in {p["problem_id"] for p in base["problems"]}
+    assert rv2_codebook.allowed_codes("INV-R-G1") == ["R4"] and len(rv2_codebook.lines_for("INV-R-G1")) == 5
+    # 엑셀 문항은 그대로: 추가를 끈 것과 G1 말고는 같다
+    monkeypatch.setattr(rv2_codebook, "ADDITIONS_PATH", "")
+    plain = rv2_codebook.load(rv2_codebook.XLSX_PATH)
+    assert plain["additions"] is None and plain["figures"] == {}
+    assert [p for p in base["problems"] if p["problem_id"] != "INV-R-G1"] == plain["problems"]
+    assert [r for r in base["line_judgment"] if r["problem_id"] != "INV-R-G1"] == plain["line_judgment"]
+    assert base["xlsx_sha8"] == plain["xlsx_sha8"]
+
+
+def test_field_additions_never_override_excel(tmp_path):
+    import json
+    import rv2_codebook
+    mats = rv2_codebook.load(rv2_codebook.XLSX_PATH)
+    mats["problems"] = [p for p in mats["problems"] if p["problem_id"] != "INV-R-G1"]
+    f = tmp_path / "add.json"
+    f.write_text(json.dumps({"problems": [{"problem_id": "INV-R-01", "문항": "덮어쓰기 시도"}],
+                             "line_judgment": [{"problem_id": "INV-R-01", "line_no": "9", "기준_풀이": "x", "wrong일_때": "R9"}]},
+                            ensure_ascii=False), encoding="utf-8")
+    n_lines = len(mats["line_judgment"])
+    rv2_codebook._apply_additions(mats, str(f))
+    p01 = [p for p in mats["problems"] if p["problem_id"] == "INV-R-01"]
+    assert len(p01) == 1 and p01[0]["문항"] != "덮어쓰기 시도" and len(mats["line_judgment"]) == n_lines
+
+
+def test_g1_figure_slots_fill_when_files_arrive(tmp_path, monkeypatch):
+    import rv2_codebook
+    monkeypatch.setattr(rv2_codebook, "FIGURE_DIR", str(tmp_path))
+    figs = rv2_codebook.figures_for("INV-R-G1")
+    assert [f["label"] for f in figs] == ["ㄱ", "ㄴ", "ㄷ", "ㄹ"] and all(f["url"] is None for f in figs)
+    (tmp_path / "INV-R-G1_a.png").write_bytes(b"\x89PNG")
+    figs = rv2_codebook.figures_for("INV-R-G1")
+    assert figs[0]["url"] == "/static/problems/INV-R-G1_a.png" and figs[1]["url"] is None
+    assert rv2_codebook.figures_for("INV-R-01") == []
+
+
+def test_g1_slots_not_sent_as_front_figures():
+    """프론트 figures({label, path})와 연결하기 전까지 서버는 figure_slots로만 준다."""
+    import rv2_codebook
+    g1 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-G1"][0]
+    assert "figures" not in g1 and len(g1["figure_slots"]) == 4
