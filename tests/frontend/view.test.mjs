@@ -215,7 +215,8 @@ test('solutionModal: number, problem with figures, solution lines, extra line, n
   const r = core.solutionModal(p5, 6, m);
   assert.deepEqual([r.title, r.statement, r.alt], ['문항 7', '문제 다섯', true]);
   assert.deepEqual([...r.lines], ['a', 'b']);
-  const g1 = core.solutionModal(core.MOCK_PROBLEMS.find(q => q.id === 'INV-R-G1'), 7, m);
+  const g1p = { id: 'INV-R-G1', statement: '그래프 넷', figures: [{ label: 'ㄱ', path: 'M0 0' }, { label: 'ㄴ', path: 'M0 0' }, { label: 'ㄷ', path: 'M0 0' }, { label: 'ㄹ', path: 'M0 0' }] };
+  const g1 = core.solutionModal(g1p, 7, m);
   assert.equal(g1.figures.length, 4);
   assert.equal(g1.alt, false);
   assert.deepEqual(Object.keys(r).sort(), ['alt', 'figures', 'lines', 'statement', 'title']);

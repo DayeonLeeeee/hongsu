@@ -332,29 +332,24 @@ var HongsuCore = (function () {
     // INV-R-08은 이번 적용에서 뺀다(자료에서는 지우지 않음). INV-R-G1이 새 8번째 문항이다.
     LESSON_SEQUENCE: ['INV-R-01','INV-R-04','INV-R-03','INV-R-06','INV-R-07','INV-R-02','INV-R-05','INV-R-G1','INV-R-09','INV-R-10']
   };
-  var SCENARIOS = ['correct', 'correct-but-wrong-line', 'wrong-correct', 'wrong-wrong',
-                   'review', 'incomplete', 'fail-once'];
 
   var AFTER_MODES = ['next', 'result', 'solution'];
   var UNJUDGED_MODES = ['same', 'explain'];
 
   function parseFlags(search) {
     var params = new URLSearchParams(search || '');
-    var mock = params.get('mock');
     return {
-      mock: SCENARIOS.indexOf(mock) >= 0 ? mock : null,
       reset: params.get('reset') === '1',
       dev: params.get('dev') === '1',
       after2: AFTER_MODES.indexOf(params.get('after2')) >= 0 ? params.get('after2') : null,
       sol: params.get('sol') === '1',
-      demo: params.get('demo') === '1',
       unjudged: UNJUDGED_MODES.indexOf(params.get('unjudged')) >= 0 ? params.get('unjudged') : null
     };
   }
 
-  // 시안용 주소 덮어쓰기: ?mock 이나 ?dev=1 이 있을 때만 적용한다(현장 주소에서는 아무 일도 하지 않는다).
+  // 시안용 주소 덮어쓰기: ?dev=1 이 있을 때만 적용한다(현장 주소에서는 아무 일도 하지 않는다).
   function applyDevOverrides(flags, cfg) {
-    if (!flags || !(flags.mock || flags.dev)) return false;
+    if (!flags || !flags.dev) return false;
     if (flags.after2) cfg.AFTER_SECOND = flags.after2;
     if (flags.sol) cfg.ENABLE_SOLUTION = true;
     if (flags.unjudged) cfg.UNJUDGED_VIEW = flags.unjudged;
@@ -559,7 +554,7 @@ var HongsuCore = (function () {
     return { items: items, missing: missing };
   }
 
-  // key를 주지 않으면 기본 키(hongsu.progress / hongsu.events)를 쓴다. ?mock= 은 앱에서 별도 키를 넘긴다.
+  // key를 주지 않으면 기본 키(hongsu.progress / hongsu.events)를 쓴다.
   function loadProgress(storage, key) {
     try {
       var raw = storage.getItem(key || PROGRESS_KEY);
@@ -640,157 +635,8 @@ var HongsuCore = (function () {
     } catch (e) { return 'skipped'; }
   }
 
-  // INV-R-G1 그림 ㄱ~ㄹ. 교수님이 보내실 INV-R-G1_a~d.png(각 867x867)가 오면 바꿀 자리표시 그림이다.
-  // path는 viewBox 0 0 100 100 안의 곡선 하나(식은 넣지 않는다).
-  var G1_FIGURES = [
-    { label: 'ㄱ', path: 'M18 82 L82 18' },
-    { label: 'ㄴ', path: 'M24 20 Q50 100 76 20' },
-    { label: 'ㄷ', path: 'M14 86 C46 86 54 14 86 14' },
-    { label: 'ㄹ', path: 'M18 22 L50 78 L82 22' }
-  ];
-
-  var MOCK_PROBLEMS = [
-    {"id": "INV-R-01", "title": "역함수 1번 (난도 하)", "statement": "집합 X={1,2,3,4,5}에 대하여 f:X→X가 f(1)=3, f(2)=5, f(3)=1, f(4)=2, f(5)=4이다. f⁻¹(1)+f⁻¹(4)의 값을 구하는 과정을 한 줄에 한 단계씩 쓰시오.", "correct_answer": "8", "unit": "역함수", "type": "서술형"},
-    {"id": "INV-R-02", "title": "역함수 2번 (난도 중하)", "statement": "f(x)=ax+3의 역함수가 f⁻¹(x)=bx+c이고 f⁻¹(1)=−1/2일 때, a+4b+4c의 값을 구하는 과정을 쓰시오.", "correct_answer": "2 (x, y를 교환하지 않고 원래 변수로 옳게 푼 경우도 정답)", "unit": "역함수", "type": "서술형"},
-    {"id": "INV-R-03", "title": "역함수 3번 (난도 중)", "statement": "f(x)=x²−2x(정의역 실수 전체)의 역함수를 ①~⑥으로 구한 학생 풀이를 제시하고, 처음 잘못된 곳과 이유를 묻는다.", "correct_answer": "① (⑥을 지적하고 '한 x에 두 y 대응'을 올바르게 설명한 경우도 정답, 둘 다 지적하면 J2)", "unit": "역함수", "type": "서술형"},
-    {"id": "INV-R-04", "title": "역함수 4번 (난도 중)", "statement": "f(x)=3x+2에서 학생이 f⁻¹(8)=1/f(8)=1/26이라 답했다. (1) f⁻¹을 무엇으로 읽었는가 (2) 옳은 값을 구하는 과정을 쓰시오.", "correct_answer": "(1) f의 역수 1/f로 읽음 (2) 2", "unit": "역함수", "type": "서술형"},
-    {"id": "INV-R-05", "title": "역함수 5번 (난도 중)", "statement": "f(x)=x²+1의 역함수가 존재하도록 정의역을 서로 다른 두 가지로 제한하고, 각각의 역함수와 정의역·치역을 쓰시오. 두 역함수가 왜 다른지도 쓰시오.", "correct_answer": "가) x≥0 → √(x−1), 정의역 [1,∞), 치역 [0,∞)  나) x≤0 → −√(x−1), 정의역 [1,∞), 치역 (−∞,0] (제한은 x≥0, x≤0 외에도 역함수가 존재하는 임의의 제한, 예: x≥2, 허용)", "unit": "역함수", "type": "서술형"},
-    {"id": "INV-R-06", "title": "역함수 6번 (난도 중)", "statement": "X={x|x≥a}, Y={y|y≥3}에 대하여 X에서 Y로의 함수 f(x)=⅓x+4의 역함수가 f⁻¹(x)=3x+b (x≥3)일 때, a+b의 값을 구하는 과정을 쓰시오.", "correct_answer": "−15", "unit": "역함수", "type": "서술형"},
-    {"id": "INV-R-07", "title": "역함수 7번 (난도 중상)", "statement": "f(x)=a|x+2|−4x가 실수 전체에서 실수 전체로의 일대일대응이 되도록 하는 정수 a의 개수를 구하는 과정을 쓰시오.", "correct_answer": "7", "unit": "역함수", "type": "서술형"},
-    {"id": "INV-R-08", "title": "역함수 8번 (난도 중상)", "statement": "f(x)=−x²+1 (x≤0)의 역함수를 구하고, 역함수의 정의역과 치역을 쓰시오.", "correct_answer": "f⁻¹(x)=−√(1−x), 정의역 (−∞,1], 치역 (−∞,0]", "unit": "역함수", "type": "서술형"},
-    {"id": "INV-R-09", "title": "역함수 9번 (난도 상)", "statement": "f(x)=x²−5x+8 (x≥3)에 대하여 y=f(x)와 y=f⁻¹(x)의 그래프가 만나는 점의 좌표를 구하고, y=x와의 교점으로 바꾸어 풀어도 되는 이유를 쓰시오.", "correct_answer": "(4, 4) / 이유: x가 커질수록 f(x)도 커지므로", "unit": "역함수", "type": "서술형"},
-    {"id": "INV-R-10", "title": "역함수 10번 (난도 상)", "statement": "「y=f(x)와 y=f⁻¹(x)의 교점은 항상 y=x 위에 있다」가 옳은가? 옳지 않다면 반례를 찾는 과정을 쓰시오.", "correct_answer": "항상 옳지는 않다. 반례 f(x)=1−x, 교점 (0,1) (유효 반례는 f(x)=1−x 외에도 교점이 y=x 밖에 생기는 임의의 함수, 예: f(x)=3−x, f(x)=−x, 허용)", "unit": "역함수", "type": "서술형"}
-    ,{"id": "INV-R-G1", "title": "역함수 신설 (난도 중)", "statement": "아래 네 함수의 그래프 ㄱ~ㄹ 가운데 역함수가 존재하는 것을 모두 고르고, 그렇게 판단한 과정을 한 줄에 한 단계씩 쓰시오. (네 함수의 정의역과 공역은 모두 실수 전체이다.)", "correct_answer": "ㄱ, ㄷ", "unit": "역함수", "type": "서술형", "figures": G1_FIGURES}
-  ];
-
-  var MOCK_LINES = [
-    'y=ax+3에서 x와 y를 바꾸면 x=ay+3', 'y=(x−3)/a', 'b=1/a, c=−3/a',
-    'f⁻¹(1)=−2/a=−1/2 이므로 a=−4', 'b=−1/4, c=3/4', 'a+4b+4c=−4−1+3=−2'
-  ];
-
-  // 문항별 기준 풀이(시연용 OCR·채점 문장의 바탕). 앱이 model_solutions.json을 읽어 넣는다.
-  var MODEL = {};
-  function setModelSolutions(m) { MODEL = (m && typeof m === 'object') ? m : {}; }
-  var G1_LINES = ['x축에 평행한 직선을 그어 본다','ㄱ은 어떤 높이에서도 한 점에서만 만난다','ㄴ과 ㄹ은 두 점에서 만나는 높이가 있다','ㄷ은 계속 올라가므로 한 점에서만 만난다','따라서 ㄱ, ㄷ'];
-  function modelLines(pid) {
-    if (pid === 'INV-R-G1' && !(MODEL[pid] && MODEL[pid].length)) return G1_LINES.slice(); return (MODEL[pid] && MODEL[pid].length) ? MODEL[pid].slice() : MOCK_LINES.slice(); }
-
-  // 시연 계획: a1·a2는 1·2차 결과. 'pass' 또는 {code}(code가 null이면 코드 없는 오류)
-  var DEMO_PLAN = {
-    'INV-R-01': { a1: 'pass' },
-    'INV-R-04': { a1: { code: 'R10' }, a2: 'pass' },
-    'INV-R-03': { a1: { code: 'R5' }, a2: 'pass' },
-    'INV-R-06': { a1: { code: 'R3' }, a2: { code: 'R3' } },
-    'INV-R-07': { a1: 'pass' },
-    'INV-R-02': { a1: { code: null }, a2: 'pass' },
-    'INV-R-05': { a1: { code: 'R11' }, a2: 'pass' },
-    'INV-R-G1': { a1: { code: 'R4' }, a2: 'pass' },
-    'INV-R-09': { a1: 'pass' },
-    'INV-R-10': { a1: 'pass' }
-  };
-  function demoStep(pid, attempt) { var pl = DEMO_PLAN[pid]; return pl ? (pl[attempt >= 2 ? 'a2' : 'a1'] || 'pass') : 'pass'; }
-  function demoWrongIdx(len) { return Math.min(3, Math.max(1, len - 2)); }
-  function mutate(t) {
-    var m = String(t).replace(/\d/, function (d) { return String((+d + 1) % 10); });
-    return m === t ? t + ' + 1' : m;
-  }
-
-  function mockGrade(opts, n) {
-    var wrong = !!opts.wrong;
-    var texts = opts.texts || MOCK_LINES;
-    var wIdx = opts.wrongIdx === undefined ? 3 : opts.wrongIdx;
-    var wCode = 'code' in opts ? opts.code : 'R5';
-    var steps = texts.map(function (t, i) {
-      var st = 'ok', code = null, expl = '', dep = null, quote = null;
-      if (wrong && i === wIdx) {
-        st = 'wrong'; code = wCode; quote = t;
-        expl = opts.texts ? '' : '−2/a=−1/2 를 풀면 a=4 입니다. 부호를 잘못 계산해 a=−4 로 적었습니다.';
-      } else if (wrong && i > wIdx) { st = 'depends'; dep = wIdx + 1; }
-      return { index: i + 1, text: t, status: st, explanation: expl, depends_on_line_id: dep, code: code, quote: quote };
-    });
-    var lines = steps.map(function (s) {
-      return { no: s.index, student_text: s.text, judgment: s.status, reason: s.explanation, matched_criterion: s.index,
-               code: s.code, quote: s.quote, depends_on: s.depends_on_line_id === null ? [] : [s.depends_on_line_id] };
-    });
-    var correct = opts.correct === undefined ? !wrong : opts.correct;
-    return {
-      status: 200,
-      json: {
-        success: true, answer_id: 'mock-ans-' + n, request_id: 'mock-req-' + n,
-        problem_id: opts.pid || 'INV-R-02', student_id: 'mock', attempt_count: opts.attempt || n, mode: 'mock',
-        input_status: 'confirmed', lines: lines,
-        main_error_code: wrong ? wCode : null,
-        justification_level: wrong ? 'J1' : 'J3',
-        math_result_correct: correct,
-        outcome: opts.review ? 'review' : (opts.incomplete ? 'incomplete' : 'graded'),
-        review_sources: opts.review ? ['model'] : [],
-        review_needed: !!opts.review,
-        review_reason: opts.review ? 'mock: 판단 보류' : '',
-        response_complete: opts.incomplete ? false : true,
-        missing_criteria: opts.incomplete ? [3] : [],
-        validation_issues: [], error: null,
-        is_correct: correct, steps: steps, reveal_answer: false,
-        feedback: { feedback: '', detailed_feedback: '', next_focus: [] }
-      }
-    };
-  }
-
-  function mockResponse(scenario, path, body, counters) {
-    if (path === '/admin/problems') {
-      return { status: 200, json: { success: true, problems: MOCK_PROBLEMS.map(function (p) { return Object.assign({}, p); }), total: MOCK_PROBLEMS.length } };
-    }
-    if (path === '/ocr') {
-      if (scenario === 'demo') {
-        var dl = modelLines(body && body.problem_id);
-        var dw = demoStep(body && body.problem_id, body && body.attempt);
-        if (dw !== 'pass') { var di = demoWrongIdx(dl.length); dl[di] = mutate(dl[di]); }
-        return { status: 200, json: { success: true, steps: dl.map(function (t, i) { return { index: i + 1, text: t }; }),
-                                      mathpix_raw: dl.join('\n'), timestamp: new Date().toISOString() } };
-      }
-      return { status: 200, json: { success: true, steps: MOCK_LINES.map(function (t, i) { return { index: i + 1, text: t }; }),
-                                    mathpix_raw: MOCK_LINES.join('\n'), timestamp: new Date().toISOString() } };
-    }
-    if (path === '/refine') {
-      return { status: 200, json: { success: true, corrected_text: MOCK_LINES.join('\n'), changes: [], timestamp: new Date().toISOString() } };
-    }
-    if (path === '/master_solution') {
-      return { status: 404, json: { success: false, error: '모범답안이 등록되지 않았습니다' } };
-    }
-    if (path === '/results') {
-      return { status: 200, json: { success: true, result_id: 'mock-result-' + ((counters && counters.grade) || 0) } };
-    }
-    if (path === '/grade') {
-      counters.grade = (counters.grade || 0) + 1;
-      var n = counters.grade;
-      if (scenario === 'demo') {
-        var gp = body && body.problem_id, ga = (body && body.attempt_count) || 1;
-        var gt = ((body && body.solution_steps) || []).map(function (x) { return x.text; });
-        if (!gt.length) gt = modelLines(gp);
-        var gs = demoStep(gp, ga);
-        var gopts = { texts: gt, pid: gp, attempt: ga };
-        if (gs === 'pass') return mockGrade(gopts, n);
-        gopts.wrong = true; gopts.correct = false; gopts.code = gs.code; gopts.wrongIdx = demoWrongIdx(gt.length);
-        return mockGrade(gopts, n);
-      }
-      switch (scenario) {
-        case 'correct': return mockGrade({}, n);
-        case 'correct-but-wrong-line':
-          return n === 1 ? mockGrade({ wrong: true, correct: true }, n) : mockGrade({}, n);
-        case 'wrong-correct': return n === 1 ? mockGrade({ wrong: true, correct: false }, n) : mockGrade({}, n);
-        case 'wrong-wrong': return mockGrade({ wrong: true, correct: false }, n);
-        case 'review': return n === 1 ? mockGrade({ review: true, correct: null }, n) : mockGrade({}, n);
-        case 'incomplete': return n === 1 ? mockGrade({ incomplete: true }, n) : mockGrade({}, n);
-        case 'fail-once':
-          if (n === 1) return { status: 502, json: { success: false, error: 'mock: 채점 서버 응답 없음' } };
-          return n === 2 ? mockGrade({ wrong: true, correct: false }, n) : mockGrade({}, n);
-        default: return mockGrade({}, n);
-      }
-    }
-    return { status: 404, json: { success: false, error: 'mock: 알 수 없는 경로 ' + path } };
-  }
-
-  return { MOCK_PROBLEMS: MOCK_PROBLEMS, mockResponse: mockResponse, CONFIG: CONFIG, studentView: studentView, scrubDiagnostics: scrubDiagnostics, studentAnswer: studentAnswer, parseFlags: parseFlags, SCENARIOS: SCENARIOS,
-           classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution, afterGradeStep: afterGradeStep, questionFor: questionFor, firstWrongCode: firstWrongCode, verdictMark: verdictMark, solutionModal: solutionModal, unjudgedKind: unjudgedKind, solutionLines: solutionLines, G1_FIGURES: G1_FIGURES, gradeCodes: gradeCodes, lineMapping: lineMapping, verdictText: verdictText, setModelSolutions: setModelSolutions, applyDevOverrides: applyDevOverrides, summarizeEdits: summarizeEdits,
+  return { CONFIG: CONFIG, studentView: studentView, scrubDiagnostics: scrubDiagnostics, studentAnswer: studentAnswer, parseFlags: parseFlags,
+           classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution, afterGradeStep: afterGradeStep, questionFor: questionFor, firstWrongCode: firstWrongCode, verdictMark: verdictMark, solutionModal: solutionModal, unjudgedKind: unjudgedKind, solutionLines: solutionLines, gradeCodes: gradeCodes, lineMapping: lineMapping, verdictText: verdictText, applyDevOverrides: applyDevOverrides, summarizeEdits: summarizeEdits,
            normalizeStudentId: normalizeStudentId, resolveSequence: resolveSequence, loadProgress: loadProgress,
            saveProgress: saveProgress, clearProgress: clearProgress, resumeTarget: resumeTarget, makeEvent: makeEvent,
            appendLocalEvent: appendLocalEvent, readLocalEvents: readLocalEvents, postEvent: postEvent };
@@ -1010,11 +856,10 @@ var HongsuCore = (function () {
 const API = '';  // 같은 서버
 const CFG = HongsuCore.CONFIG;
 const UNITS = ['전체','함수','역함수','합성함수','유리함수','무리함수'];
-const MOCK_DELAY = { '/ocr': 700, '/grade': 1200 };
 const RESET_CONFIRM = '선생님용: 이 태블릿의 진행 기록을 지우고 처음 화면으로 돌아갈까요?';
 const DOWNLOAD_CONFIRM = '선생님용: 이 태블릿의 기록 파일을 먼저 내려받을까요?';
 
-// 앱 상태 한 곳. gradeCounters는 ?mock= 일 때 가짜 채점 횟수(콘솔에서 app.gradeCounters.grade로 확인).
+// 앱 상태 한 곳.
 const app = {
   flags: HongsuCore.parseFlags(location.search),
   studentId: null,   // 시작 화면에서 받은 연구 ID (정리된 값)
@@ -1025,7 +870,6 @@ const app = {
   phase: 'start',    // start | problem | grading | result | done
   lastGrade: null,
   busy: false,
-  gradeCounters: {},
   session: 0,        // 교사용 초기화 때 +1: 초기화 전에 보낸 요청의 늦은 응답을 버린다
   waveDrawnFor: null, // 물결 밑줄을 이미 그린 채점 결과
   // 한 문항 안에서만 쓰는 작업 값
@@ -1044,8 +888,7 @@ const app = {
   unit: '전체',      // 개발용 목록 필터
 };
 
-if (app.flags.demo && !app.flags.mock) app.flags.mock = 'demo';  // ?demo=1 은 시연용 mock 엔진(mock 저장 키)
-HongsuCore.applyDevOverrides(app.flags, CFG);  // ?mock / ?dev=1 일 때만 시안용 after2·sol 적용
+HongsuCore.applyDevOverrides(app.flags, CFG);  // ?dev=1 일 때만 시안용 after2·sol 적용
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
@@ -1054,20 +897,12 @@ function esc(s) {
 
 function currentProblem() { return app.items[app.seqIndex] || null; }
 
-// ?mock= 이면 현장 기록과 섞이지 않도록 별도 키에 저장한다(기본 키는 core 기본값).
-const STORE = app.flags.mock
-  ? { progress: 'hongsu.mock.progress', events: 'hongsu.mock.events', queue: 'hongsu.mock.queue', results: 'hongsu.mock.results' }
-  : { progress: undefined, events: undefined, queue: 'hongsu.queue', results: 'hongsu.results' };
+// 저장 키 (progress·events는 core 기본값)
+const STORE = { progress: undefined, events: undefined, queue: 'hongsu.queue', results: 'hongsu.results' };
 
-// ─── API: ?mock= 이면 파일 안 샘플로 응답 ───
+// ─── API: 같은 서버 ───
 async function apiFetch(path, opts) {
-  if (!app.flags.mock) return fetch(API + path, opts);
-  const route = path.split('?')[0];
-  let body = null;
-  try { body = opts && opts.body ? JSON.parse(opts.body) : null; } catch (e) { body = null; }
-  const r = HongsuCore.mockResponse(app.flags.mock, route, body, app.gradeCounters);
-  if (MOCK_DELAY[route]) await new Promise(res => setTimeout(res, MOCK_DELAY[route]));
-  return { ok: r.status < 400, status: r.status, json: async () => r.json };
+  return fetch(API + path, opts);
 }
 
 // ─── 진행 상태 · 이벤트 ───
@@ -1082,7 +917,6 @@ function persist(phase) {
 
 function sendEvent(type, ctx) {
   const ev = HongsuCore.makeEvent(type, ctx, new Date().toISOString());
-  if (app.flags.mock) ev.mock = app.flags.mock;
   HongsuCore.appendLocalEvent(localStorage, ev, STORE.events);
   HongsuCore.postEvent(apiFetch, CFG.EVENTS_ENDPOINT, ev);  // 404·네트워크 오류는 조용히 넘어간다
 }
@@ -1129,7 +963,7 @@ function go(screen) {
 // ─── 판: 진행 눈금 · 문항 표기 · 큰 번호 · 지문 ───
 // firstAppearance=true 이면 문항 화면의 큰 번호만 감자체로(문항이 처음 뜰 때만).
 // 다른 화면(인식 확인·채점 중·결과·해설)의 판은 언제나 Pretendard 800 번호로 그린다.
-// 문항의 그림(figures): 2x2 격자. path는 core가 가진 자리표시 곡선이고 모두 esc()를 거친다.
+// 문항의 그림(figures): 2x2 격자. 서버가 figures([{label, path}])를 줄 때만 그린다. 모두 esc()를 거친다.
 function figuresHtml(problem) {
   const f = problem && Array.isArray(problem.figures) ? problem.figures : [];
   if (!f.length) return '';
@@ -1285,7 +1119,6 @@ function teacherReset() {
   app.session++;
   ocrToken++;
   clearInterval(gradingTimer);
-  app.gradeCounters.grade = 0;
   app.queue = { jobs: [] };
   app.results = {};
   clearTimeout(bgTimer);
@@ -1367,8 +1200,8 @@ function openProblem(seqIndex, attempt, opts) {
   app.ocrOriginal = [];
   app.rows = [];
   app.photoB64 = null;
-  // 새 문항이 뜰 때(재시도·다시 쓰기 아님) 가짜 채점 횟수를 0으로: ?mock= 시나리오가 문항마다 다시 적용된다.
-  if (opts && opts.firstAppearance) { app.gradeCounters.grade = 0; app.hintUsed = false; }
+  // 새 문항이 뜰 때(재시도·다시 쓰기 아님) 힌트 사용 여부를 지운다.
+  if (opts && opts.firstAppearance) { app.hintUsed = false; }
   strokes = [];
   if (drawCtx) clearCanvasPixels();
   renderBoard(currentProblem(), seqIndex, app.items.length, attempt, { firstAppearance: !!(opts && opts.firstAppearance) });
@@ -1649,7 +1482,7 @@ async function doOcr() {
     const resp = await apiFetch('/ocr', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      // student_id·problem_id·attempt: 서버가 원본 이미지를 ocr_images에 남길 때 쓴다(시연·mock에서는 힌트로도 쓴다)
+      // student_id·problem_id·attempt: 서버가 원본 이미지를 ocr_images에 남길 때 쓴다
       body: JSON.stringify({ image: app.photoB64, mime_type: 'image/jpeg', student_id: app.studentId,
         problem_id: (currentProblem() || {}).id, attempt: app.attempt }),
     });
@@ -2170,7 +2003,6 @@ async function loadStatic() {
       if (r.ok) { const j = await r.json(); if (j && typeof j === 'object') app[key] = j; }
     } catch (e) { /* 비워 둔다 */ }
   }
-  HongsuCore.setModelSolutions(app.model);
 }
 
 async function init() {
@@ -2197,7 +2029,7 @@ async function init() {
   // ?reset=1 은 문항을 불러온 뒤 처리한다: 진행 기록이 있으면 reset 이벤트에 문항 ID가 남는다.
   let resetDone = false;
   if (app.flags.reset) {
-    // 새로고침할 때 다시 묻지 않도록 reset만 주소에서 뺀다(mock 등 나머지는 둔다)
+    // 새로고침할 때 다시 묻지 않도록 reset만 주소에서 뺀다(나머지는 둔다)
     const u = new URL(location.href);
     u.searchParams.delete('reset');
     history.replaceState(null, '', u.pathname + u.search + u.hash);
