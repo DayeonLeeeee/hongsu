@@ -27,7 +27,8 @@ def health() -> ResponseReturnValue:
             "rv2_model": rv2_grader.RV2_MODEL, "tool_choice": rv2_grader.RV2_TOOL_CHOICE,
             "temperature": rv2_grader.RV2_TEMPERATURE,
             "xlsx_sha8": m.get("xlsx_sha8"), "codebook_version": m.get("codebook_version"),
-            "rv2_problems": len(m.get("problems", []))}
+            "rv2_problems": len(m.get("problems", [])),
+            "additions_sha8": (m.get("additions") or {}).get("sha8")}   # 현장 추가 문항(materials/field_additions.json)
     if request.args.get("deep") not in ("1", "true", "yes"):
         return jsonify(body)
 
@@ -37,8 +38,11 @@ def health() -> ResponseReturnValue:
         checks["db"] = db.check()
         if checks["db"]["ok"] and storage.pending_count():
             storage.flush_pending()            # DB가 돌아왔으면 못 넣었던 행을 넣는다
+        if checks["db"]["ok"] and storage.event_pending_count():
+            storage.flush_event_pending()
         checks["db"]["pending"] = storage.pending_count()
-        if checks["db"]["pending"]:
+        checks["db"]["events_pending"] = storage.event_pending_count()
+        if checks["db"]["pending"] or checks["db"]["events_pending"]:
             checks["db"]["ok"] = False         # 보류 행이 남아 있으면 정상이 아님
     elif sb is None:
         checks["supabase"] = {"ok": False, "error": "클라이언트 없음 (SUPABASE_URL/KEY 확인)"}
