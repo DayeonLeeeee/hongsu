@@ -10,6 +10,7 @@
   python experiments/run.py 1-4                        설명문형 5건 변환본 채점 + 비교 (API 비용)
   python experiments/run.py 1-8 [--grade]              손글씨 OCR 엔진 비교 (OCR API 비용)
   python experiments/run.py v31                        코드북 R v3.1 자료로 expert·holdout·변환 답안 채점 + v3.1 라벨로 집계 (API 비용)
+  python experiments/run.py v31 --c1 narrow --problem INV-R-03   C-1 수정안(1.10)으로 3번 문항만 채점·집계
 
 macOS에서는 python 대신 python3를 쓴다. 보고서는 experiments/out/ 아래에 쌓인다.
 API 비용이 드는 명령은 호출 수를 보여 주고 확인을 받는다 (--yes로 건너뜀).
@@ -448,6 +449,10 @@ def cmd_v31(a):
         build_dataset_v31.build()
         say("materials/dataset_rv31.xlsx 만듦 (바뀐 칸: 엑셀 CHANGES_v3.1 시트)")
     os.environ["RV2_XLSX"] = V31_XLSX      # run_batch.py가 이 자료로 프롬프트를 만든다
+    if a.c1 == "narrow":                   # 프롬프트 1.10: C-1 수정안 (prompts/rv2.py)
+        os.environ["RV2_C1"] = "narrow"
+    else:
+        os.environ.pop("RV2_C1", None)
     sets = []
     for name, (code_col, first_col) in V31_COLS.items():
         p = os.path.join(ANSWERS, name)
@@ -459,8 +464,20 @@ def cmd_v31(a):
             stop(f"answers/{name}에 v3.1 라벨 열이 없음: {miss}")
         sets.append((name, p, code_col, first_col))
     s = stamp()
+    tag = f"_{a.problem}" if a.problem else ""
     for name, p, code_col, first_col in sets:
         stem = os.path.splitext(name)[0]
+        if a.problem:   # 한 문항만: 그 문항 행만 뽑은 사본으로 채점·집계 (원본 answers/는 그대로)
+            rows = [r for r in read_csv(p) if r.get("problem_id") == a.problem]
+            if not rows:
+                continue
+            sub = os.path.join(RESULTS, "_subset", name)
+            os.makedirs(os.path.dirname(sub), exist_ok=True)
+            with open(sub, "w", encoding="utf-8-sig", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+                w.writeheader()
+                w.writerows(rows)
+            p = sub
         filled = [r for r in read_csv(p) if (r.get("학생_답안") or "").strip()]
         if a.reuse:
             files = sorted(glob.glob(os.path.join(RESULTS, f"stage3_{stem}_*R-v3.1_*.jsonl")), key=os.path.getmtime)
@@ -470,7 +487,7 @@ def cmd_v31(a):
             confirm(len(filled) * 3, f"v3.1 {stem} {len(filled)}건 × 3회", a.yes)
             new = run_batch(p)
         argv = ["--results", new, "--answers", p, "--code-col", code_col] + (["--first-col", first_col] if first_col else [])
-        report(argv, f"v31_{stem}_{result_ver(new)}_{s}")
+        report(argv, f"v31_{stem}{tag}_{result_ver(new)}_{s}")
     say("\n결과 파일 이름에 'R-v3.1'이 들어간다. 라벨은 v3.1 열(교수님 22건 판정 반영), 원래·통일 열은 그대로.")
 
 
@@ -499,6 +516,9 @@ def main(argv=None):
     ap.add_argument("--reuse", action="store_true", help="1-1b·1-4·v31: 새로 채점하지 않고 results/의 최신 결과로 분석만")
     ap.add_argument("--before-13", action="store_true", help="1-4: 변환 전 비교 대상을 1.3 expert 결과로")
     ap.add_argument("--grade", action="store_true", help="1-8: 채점 영향까지 (채점 비용)")
+    ap.add_argument("--c1", choices=["original", "narrow"], default="original",
+                    help="v31: C-1 문구. narrow = 수정안(프롬프트 1.10), 기본은 원문(1.9)")
+    ap.add_argument("--problem", default="", help="v31: 이 문항(problem_id)만 채점·집계. 예: INV-R-03")
     ap.add_argument("--engines", default="gemini,mathpix,claude,azure", help="1-8: 비교할 OCR 엔진")
     a = ap.parse_args(argv)
     os.environ.setdefault("PYTHONUTF8", "1")

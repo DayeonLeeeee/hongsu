@@ -144,6 +144,7 @@ PROMPT_FINGERPRINT = {
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.6-xdfcadb76": "edf92c57f143a7fb",  # 1.6: 1.3 + violated_criterion (stopped_midway 없음)
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.7-xdfcadb76": "edf92c57f143a7fb",  # 1.7: dataset_rv2로는 1.6과 같은 문구 (R-v3.1 자료 지원만 추가)
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.8-xdfcadb76": "8144a76338e50d94",  # 1.8: 교수님 11/26 — 4번 누락 코드 문장·main_error_code 괄호 삭제, code_candidates
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.9-xdfcadb76": "c3c2c24628b988a0",  # 1.9: justification_reason 칸
 }
 
 
@@ -362,3 +363,27 @@ def test_g1_slots_not_sent_as_front_figures():
     import rv2_codebook
     g1 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-G1"][0]
     assert "figures" not in g1 and len(g1["figure_slots"]) == 4
+
+
+def test_c1_narrow_variant(monkeypatch):
+    """RV2_C1=narrow 이면 1.10: C-1만 좁힌 문구로 바뀌고 나머지 프롬프트는 1.9와 같다."""
+    import importlib
+    from prompts import rv2 as base
+    import rv2_codebook
+    mats = rv2_codebook.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "materials", "dataset_rv31.xlsx"))
+    p19 = base.build_prompt(mats, "INV-R-03")["user_template"]
+    monkeypatch.setenv("RV2_C1", "narrow")
+    nar = importlib.reload(base)
+    try:
+        assert nar.PORT_VERSION == "hongsu-rv2-1.10"
+        p110 = nar.build_prompt(mats, "INV-R-03")["user_template"]
+        assert "실제로 쓴 경우에만 R5" in p110 and "인지하지 못한 채 통과·부정하면 R5" not in p110
+        assert "결론만 쓰고 이유를 쓰지 않은 답안은 판정 규칙 13에 따라" in p110
+        assert "인지하지 못한 채 통과·부정하면 R5" in p19
+        old = nar.V12_CODE_RULES.split("C-2")[0]; new = nar.V12_CODE_RULES_C1_NARROW.split("C-2")[0]
+        assert p110.replace(new, old) == p19
+        assert "justification_reason" in nar.tool_schema("with_codebook")["input_schema"]["required"]
+    finally:
+        monkeypatch.delenv("RV2_C1")
+        importlib.reload(base)
+
