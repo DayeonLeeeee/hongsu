@@ -1,16 +1,20 @@
 # coding: utf-8
 """풀이 OCR(/ocr)과 자연어 수정(/refine). 학생이 OCR 결과를 확인·수정하는 단계."""
+import base64
+import hashlib
 import json
+import uuid
 
 from flask import Blueprint, jsonify
 from flask.typing import ResponseReturnValue
 
 import usage_cost
-from hongsu import clients
+import rv2_grader
+from hongsu import clients, storage
 from hongsu import ocr as ocr_service
 from hongsu.config import MATHPIX_APP_ID, MATHPIX_APP_KEY, MAX_ANSWER_CHARS, MODEL_GEMINI, MODEL_HAIKU
-from hongsu.guard import BadInput, get_str, json_body, rate_limited
-from hongsu.logging_setup import log
+from hongsu.guard import BadInput, get_int, get_str, json_body, rate_limited
+from hongsu.logging_setup import current_request_id, log
 from hongsu.utils import make_image_block, normalize_plain, now_iso, parse_tool_use
 from prompts import refine as p_refine
 
@@ -46,14 +50,31 @@ TOOL_REFINE_TEXT = {
 def ocr_endpoint() -> ResponseReturnValue:
     """
     학생 풀이 OCR: Mathpix + Gemini Flash 병렬 실행 → 단계별 평문 텍스트 반환.
+    줄별 텍스트(steps)는 Gemini 결과다. Mathpix 결과는 mathpix_raw로 함께 돌려준다.
     문제는 관리자가 텍스트로 등록하므로 OCR 대상 아님.
+    입력: image(base64), mime_type, 선택 student_id·problem_id·attempt (원본 이미지 기록용)
+    원본 이미지와 인식 결과는 ocr_images 테이블에 저장한다(교수님 요청). 응답의 ocr_id로 찾는다.
     """
+    data = json_body()
+    image_b64 = get_str(data, "image")
+    mime_type = get_str(data, "mime_type", "image/jpeg", max_len=50)
+    if not image_b64:
+        raise BadInput("image: base64 이미지가 필요함")
     try:
-        data = json_body()
-        image_b64 = get_str(data, "image")
-        mime_type = get_str(data, "mime_type", "image/jpeg", max_len=50)
-        if not image_b64:
-            raise BadInput("image: base64 이미지가 필요함")
+        image_bytes = base64.b64decode(image_b64)
+    except (ValueError, TypeError):
+        raise BadInput("image: base64가 아님")
+    attempt = data.get("attempt")
+    rec = {
+        "ocr_id": uuid.uuid4().hex,
+        "student_id": get_str(data, "student_id", max_len=100) or None,
+        "problem_id": get_str(data, "problem_id", max_len=50) or None,
+        "attempt": None if attempt is None else get_int(data, "attempt", 0, 0, 1000),
+        "mime_type": mime_type, "image": image_bytes, "image_bytes": len(image_bytes),
+        "image_sha256": hashlib.sha256(image_bytes).hexdigest(),
+        "request_id": current_request_id(), "git_commit": rv2_grader.code_commit(),
+    }
+    try:
 
         log.info(f"[OCR 요청] 이미지={len(image_b64)//1024}KB")
 
@@ -82,19 +103,23 @@ def ocr_endpoint() -> ResponseReturnValue:
             {"index": s.get("index", i + 1), "text": normalize_plain(s.get("text", ""))}
             for i, s in enumerate(steps)
         ]
+        rec.update(gemini_steps=steps, mathpix_raw=mathpix_result, cost_usd=ocr_cost)
+        saved = storage.save_ocr(rec)
         return jsonify({
             "success": True,
             "steps": steps,
             "mathpix_raw": mathpix_result,
             "cost_usd": ocr_cost,
+            "ocr_id": rec["ocr_id"],
+            "image_saved": saved,
             "timestamp": now_iso(),
         })
 
-    except BadInput:
-        raise
     except Exception as e:
         log.exception("[OCR 에러]")
-        return jsonify({"success": False, "error": str(e)}), 500
+        rec["error"] = f"{type(e).__name__}: {e}"[:500]
+        storage.save_ocr(rec)   # 인식이 실패해도 원본 이미지는 남긴다
+        return jsonify({"success": False, "error": str(e), "ocr_id": rec["ocr_id"]}), 500
 
 
 @bp.route("/refine", methods=["POST"])

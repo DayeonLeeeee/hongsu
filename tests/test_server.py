@@ -70,6 +70,7 @@ def env(monkeypatch):
     from hongsu import storage
     storage._pending.clear()   # DB 보류 행도 테스트마다 비운다
     storage._event_pending.clear()
+    storage._ocr_pending.clear()
     return SimpleNamespace(client=hongsu_server.app.test_client(), app=hongsu_server.app, claude=fake)
 
 
@@ -564,3 +565,80 @@ def test_justification_reason_is_returned_and_saved(env, monkeypatch):
     assert d["justification_reason"] == res["justification_reason"]
     assert saved[0]["justification_reason"] == res["justification_reason"]
     assert "justification_reason" in db.RV2_COLUMNS
+
+
+# ─── 손글씨 원본 이미지 (ocr_images) ───
+PNG = base64.b64encode(b"\x89PNG\r\n\x1a\nfake-handwriting").decode()
+
+
+def test_ocr_saves_original_image_with_results(env, monkeypatch):
+    import hashlib
+    import hongsu.db as db
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    saved = []
+    monkeypatch.setattr(db, "insert_ocr", lambda row: saved.append(row))
+    d = env.client.post("/ocr", json={"image": PNG, "mime_type": "image/jpeg", "student_id": "S01",
+                                      "problem_id": "INV-R-01", "attempt": 2}).get_json()
+    assert d["success"] and d["image_saved"] is True and d["ocr_id"] == saved[0]["ocr_id"]
+    row = saved[0]
+    assert row["image"] == base64.b64decode(PNG) and row["image_bytes"] == len(row["image"])
+    assert row["image_sha256"] == hashlib.sha256(row["image"]).hexdigest()
+    assert (row["student_id"], row["problem_id"], row["attempt"]) == ("S01", "INV-R-01", 2)
+    assert row["gemini_steps"] == d["steps"] and "mathpix_raw" in row
+    assert set(row) <= set(db.OCR_COLUMNS)
+
+
+def test_ocr_image_kept_when_recognition_fails(env, monkeypatch):
+    import hongsu.db as db
+    from hongsu import ocr as ocr_service
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    saved = []
+    monkeypatch.setattr(db, "insert_ocr", lambda row: saved.append(row))
+
+    def boom(*a, **k):
+        raise RuntimeError("engine down")
+    monkeypatch.setattr(ocr_service, "submit_with_context", boom)
+    r = env.client.post("/ocr", json={"image": PNG})
+    assert r.status_code == 500 and saved and saved[0]["error"].startswith("RuntimeError")
+    assert saved[0]["image"] == base64.b64decode(PNG) and r.get_json()["ocr_id"] == saved[0]["ocr_id"]
+
+
+def test_ocr_image_held_while_db_down(env, monkeypatch):
+    import hongsu.db as db
+    from hongsu import storage
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    saved, down = [], {"v": True}
+
+    def insert(row):
+        if down["v"]:
+            raise ConnectionError("db down")
+        saved.append(row["ocr_id"])
+    monkeypatch.setattr(db, "insert_ocr", insert)
+    monkeypatch.setattr(db, "check", lambda: {"ok": not down["v"], "backend": "postgres"})
+    ids = [env.client.post("/ocr", json={"image": PNG}).get_json()["ocr_id"] for _ in range(2)]
+    assert storage.ocr_pending_count() == 2
+    assert env.client.get("/health?deep=1").get_json()["checks"]["db"]["ocr_pending"] == 2
+    down["v"] = False
+    h = env.client.get("/health?deep=1").get_json()["checks"]["db"]
+    assert h["ok"] is True and h["ocr_pending"] == 0 and saved == ids
+
+
+def test_ocr_rejects_non_base64(env):
+    assert env.client.post("/ocr", json={"image": "a"}).status_code == 400
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="실제 PostgreSQL이 있을 때만 (TEST_DATABASE_URL)")
+def test_postgres_ocr_image_roundtrip(env, monkeypatch):
+    """이미지 바이트가 bytea로 그대로 들어가고 다시 꺼내도 같은지."""
+    import psycopg
+    import hongsu.db as db
+    url = os.environ["TEST_DATABASE_URL"]
+    with psycopg.connect(url) as conn:
+        conn.execute("DROP TABLE IF EXISTS ocr_images")
+    monkeypatch.setattr(db, "DATABASE_URL", url)
+    monkeypatch.setattr(db, "_ocr_ready", False)
+    d = env.client.post("/ocr", json={"image": PNG, "student_id": "S01", "problem_id": "INV-R-01", "attempt": 1}).get_json()
+    assert d["image_saved"] is True
+    with psycopg.connect(url) as conn:
+        img, steps = conn.execute("SELECT image, gemini_steps FROM ocr_images WHERE ocr_id = %s", [d["ocr_id"]]).fetchone()
+    assert bytes(img) == base64.b64decode(PNG) and steps == d["steps"]

@@ -1649,10 +1649,12 @@ async function doOcr() {
     const resp = await apiFetch('/ocr', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(Object.assign({ image: app.photoB64, mime_type: 'image/jpeg' },
-        app.flags.mock ? { problem_id: (currentProblem() || {}).id, attempt: app.attempt } : {})),  // 시연·mock 전용 힌트
+      // student_id·problem_id·attempt: 서버가 원본 이미지를 ocr_images에 남길 때 쓴다(시연·mock에서는 힌트로도 쓴다)
+      body: JSON.stringify({ image: app.photoB64, mime_type: 'image/jpeg', student_id: app.studentId,
+        problem_id: (currentProblem() || {}).id, attempt: app.attempt }),
     });
     const d = await resp.json();
+    if (token === ocrToken) app.ocrId = (d && d.ocr_id) || null;
     if (resp.ok && d.success && d.steps) steps = d.steps;
   } catch (e) {
     steps = [];
@@ -1794,7 +1796,7 @@ async function startGrading() {
   if (app.editsLoggedFor !== key) {
     app.editsLoggedFor = key;
     try {
-      logEvent('lines_edited', { extra: { ocr_original: edits.ocr_original, submitted: edits.submitted,
+      logEvent('lines_edited', { extra: { ocr_id: app.ocrId || null, ocr_original: edits.ocr_original, submitted: edits.submitted,
         added: edits.added, deleted: edits.deleted, edited: edits.edited } });
     } catch (e) { /* 연구 기록은 흐름을 막지 않는다 */ }
   }

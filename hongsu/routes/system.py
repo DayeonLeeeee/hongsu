@@ -40,9 +40,12 @@ def health() -> ResponseReturnValue:
             storage.flush_pending()            # DB가 돌아왔으면 못 넣었던 행을 넣는다
         if checks["db"]["ok"] and storage.event_pending_count():
             storage.flush_event_pending()
+        if checks["db"]["ok"] and storage.ocr_pending_count():
+            storage.flush_ocr_pending()
         checks["db"]["pending"] = storage.pending_count()
         checks["db"]["events_pending"] = storage.event_pending_count()
-        if checks["db"]["pending"] or checks["db"]["events_pending"]:
+        checks["db"]["ocr_pending"] = storage.ocr_pending_count()
+        if checks["db"]["pending"] or checks["db"]["events_pending"] or checks["db"]["ocr_pending"]:
             checks["db"]["ok"] = False         # 보류 행이 남아 있으면 정상이 아님
     elif sb is None:
         checks["supabase"] = {"ok": False, "error": "클라이언트 없음 (SUPABASE_URL/KEY 확인)"}

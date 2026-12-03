@@ -133,6 +133,58 @@ def save_event(row: dict) -> bool:
         return False
 
 
+# ─── 손글씨 원본 이미지 (ocr_images) ───
+# 이미지가 커서 보류 개수를 작게 잡는다. 로그에는 이미지 없이 메타데이터만 남긴다.
+_ocr_pending: "deque[dict]" = deque(maxlen=200)
+_ocr_lock = threading.Lock()
+
+
+def ocr_pending_count() -> int:
+    return len(_ocr_pending)
+
+
+def _ocr_meta(row: dict) -> str:
+    return json.dumps({k: v for k, v in row.items() if k != "image"}, ensure_ascii=False, default=str)
+
+
+def flush_ocr_pending() -> int:
+    done = 0
+    with _ocr_lock:
+        while _ocr_pending:
+            try:
+                db.insert_ocr(_ocr_pending[0])
+            except Exception as e:
+                log.warning(f"[DB] 보류 이미지 다시 넣기 실패 (남은 {len(_ocr_pending)}건): {type(e).__name__}: {e}")
+                break
+            _ocr_pending.popleft()
+            done += 1
+    if done:
+        log.info(f"[DB] 보류 이미지 {done}건 저장 완료 (남은 {len(_ocr_pending)}건)")
+    return done
+
+
+def save_ocr(row: dict) -> bool:
+    """손글씨 이미지 1건과 인식 결과 저장. 저장했으면 True. 실패해도 OCR 응답은 나간다.
+    DATABASE_URL이 없으면 저장하지 않고 로그에 메타데이터만 남긴다."""
+    if not db.enabled():
+        log.warning("[OCR 이미지] DB 없음, 이미지 저장 안 함: %s", _ocr_meta(row))
+        return False
+    if _ocr_pending:
+        flush_ocr_pending()
+    try:
+        if _ocr_pending:
+            raise RuntimeError("앞선 보류 이미지가 남아 있음")
+        db.insert_ocr(row)
+        return True
+    except Exception as e:
+        if len(_ocr_pending) == _ocr_pending.maxlen:
+            log.error("[OCR 이미지 유실] 보류 한도 초과로 가장 오래된 이미지를 버림: %s", _ocr_meta(_ocr_pending[0]))
+        _ocr_pending.append(row)
+        log.error(f"[DB] ocr_images 저장 실패 → 보류 {len(_ocr_pending)}건: {type(e).__name__}: {e}")
+        log.error("[OCR 이미지 보류 행] %s", _ocr_meta(row))
+        return False
+
+
 def save_rv2_to_supabase(r: dict) -> None:
     sb = clients.get_supabase()
     if not sb:
