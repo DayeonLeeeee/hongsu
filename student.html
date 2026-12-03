@@ -206,7 +206,13 @@ button{cursor:pointer;background:none;border:0}
 .msg{margin-top:36px}
 .msg-body > p{font-size:24px;line-height:1.6;font-weight:700;color:var(--ink);word-break:keep-all}
 .msg-body > p.q{margin-top:14px;font-size:20px;line-height:1.6;font-weight:500;color:var(--ink);word-break:keep-all}
-.hint-btn{display:block;height:56px;margin-top:20px;font-size:19px}
+.hint-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:20px}
+.hint-card{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:1.5px solid var(--ink-soft);border-radius:12px;font-size:16px;font-weight:500;color:var(--ink-soft)}
+.hint-btn{display:inline-flex;align-items:center;gap:8px;height:56px;font-size:19px}
+.hint-btn svg{width:18px;height:18px;stroke:currentColor;stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.hint-title{font-size:30px;font-weight:800;margin-bottom:20px}
+.msg-body > p.hint-q1{font-size:18px;line-height:1.6;font-weight:400;color:var(--ink-soft);word-break:keep-all}
+.msg-body > p.hint-q2{margin-top:14px;font-size:24px;font-weight:700;line-height:1.55;color:var(--ink);word-break:keep-all}
 .msg-body small{display:block;margin-top:6px;font-size:17px;font-weight:400;color:var(--ink-soft)}
 .focus{list-style:none;margin-top:16px;display:flex;flex-direction:column;gap:8px}
 .focus li{position:relative;padding-left:18px;font-size:18px;line-height:1.6;color:var(--ink);word-break:keep-all}
@@ -314,7 +320,8 @@ var HongsuCore = (function () {
     MAX_ATTEMPTS: 2,
     AFTER_SECOND: 'next',       // 2차 채점 뒤: 'next' 바로 다음 문항 | 'result' 결과 화면 | 'solution' 모범답안만
     ENABLE_SOLUTION: false,     // false: 해설 버튼·화면 없음
-    HINT_LABEL: '어떻게 하면 될까요?',  // 2차 질문을 여는 버튼 글자(한 줄로 바꿀 수 있다)
+    HINT_CARD_LABEL: '힌트 한 번 더',   // 1차 결과 화면의 작은 카드 글자(누르는 것이 아니다)
+    HINT_LABEL: '무엇을 해야 할까요?',  // 힌트 화면(2차 질문)으로 가는 버튼 글자(한 줄로 바꿀 수 있다)
     UNJUDGED_VIEW: 'same',      // 기권·미완 1차 화면: 'same'(일반 재시도와 같게) | 'explain'(경우를 나누어 안내)
     SHOW_AFFECTED_NOTE: true,   // true: 흐린 줄 밑에 '앞 줄 때문에 아직 보지 않았어요'를 작게 보여 줌
     MAX_LINES: 20,              // 인식 확인 화면의 줄 수 상한
@@ -572,6 +579,7 @@ var HongsuCore = (function () {
     if (!p) return { screen: 'start', seq_index: 0, attempt: 1 };
     if (p.phase === 'done') return { screen: 'end', seq_index: p.seq_index, attempt: p.attempt };
     if (p.phase === 'finishing') return { screen: 'pending', seq_index: p.seq_index, attempt: p.attempt };
+    if (p.phase === 'hint' && p.last_grade) return { screen: 'hint', seq_index: p.seq_index, attempt: p.attempt };
     if (p.phase === 'solution' && p.last_grade) return { screen: 'solution', seq_index: p.seq_index, attempt: p.attempt };
     if (p.phase === 'result' && p.last_grade) return { screen: 'result', seq_index: p.seq_index, attempt: p.attempt };
     return { screen: 'problem', seq_index: p.seq_index, attempt: p.attempt };
@@ -948,6 +956,15 @@ var HongsuCore = (function () {
   </div>
 </div>
 
+<!-- ══════ 힌트 ══════ -->
+<div id="s-hint" class="screen">
+  <section class="board compact board-host" aria-label="문제"></section>
+  <section class="note" aria-label="힌트"><div id="hint-body"></div></section>
+  <div class="action">
+    <button class="btn" id="hint-continue" type="button" onclick="startRetry()"></button>
+  </div>
+</div>
+
 <!-- ══════ 해설 ══════ -->
 <div id="s-solution" class="screen">
   <section class="board compact board-host" aria-label="문제"></section>
@@ -1059,7 +1076,7 @@ function persist(phase) {
   if (!CFG.FIELD_MODE) return;  // 개발용 화면은 복구하지 않는다
   HongsuCore.saveProgress(localStorage, {
     student_id: app.studentId, seq_index: app.seqIndex, attempt: app.attempt,
-    phase: phase, hint_used: app.hintUsed, last_grade: (phase === 'result' || phase === 'solution') ? app.lastGrade : null,
+    phase: phase, hint_used: app.hintUsed, last_grade: (phase === 'result' || phase === 'solution' || phase === 'hint') ? app.lastGrade : null,
   }, STORE.progress);
 }
 
@@ -1219,7 +1236,7 @@ function validProgress(p) {
   const n = app.items.length;
   if (!Number.isInteger(p.seq_index) || p.seq_index < 0 || p.seq_index > n - 1) return null;
   if (!Number.isInteger(p.attempt) || p.attempt < 1 || p.attempt > CFG.MAX_ATTEMPTS) return null;
-  if (p.phase === 'result' && (!p.last_grade || typeof p.last_grade !== 'object')) return null;
+  if ((p.phase === 'result' || p.phase === 'hint') && (!p.last_grade || typeof p.last_grade !== 'object')) return null;
   return p;
 }
 
@@ -1239,6 +1256,13 @@ function resume() {
     app.lastGrade = p.last_grade;
     app.phase = 'solution';
     showSolution(true);
+    return;
+  }
+  if (t.screen === 'hint') {
+    app.lastGrade = p.last_grade;
+    app.hintUsed = true;
+    app.phase = 'hint';
+    showHint();
     return;
   }
   if (t.screen === 'result') {
@@ -1897,6 +1921,7 @@ function showPending() {
 
 // ─── 결과 ───
 const ICON_CHECK = '<svg class="ok" viewBox="0 0 24 24" role="img" aria-label="맞은 줄"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const ICON_NEXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 const ICON_CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 
 // 코드를 지운 자리에 남는 '보세요 .' 같은 빈칸을 정리한다.
@@ -1939,8 +1964,8 @@ function showResult() {
   if (v.message || v.question || v.hint || focus.length || detail) html += `<div class="msg"><div class="msg-body">
     <p>${esc(CFG.SHOW_DIAGNOSTICS === true ? v.message : tidy(v.message))}</p>
     ${v.question ? `<p class="q">${esc(v.question)}</p>` : ''}
-    ${v.hint && app.hintUsed ? `<p class="q" id="hint-text">${esc(v.hint)}</p>` : ''}
-    ${v.hint && !app.hintUsed ? '<button class="btn-line hint-btn" id="hint-btn" type="button" onclick="useHint()">' + esc(CFG.HINT_LABEL) + '</button>' : ''}
+    ${v.hint && !app.hintUsed ? `<div class="hint-row"><span class="hint-card">${esc(CFG.HINT_CARD_LABEL)}</span>
+      <button class="btn-line hint-btn" id="hint-btn" type="button" onclick="openHint()">${esc(CFG.HINT_LABEL)}${ICON_NEXT}</button></div>` : ''}
     ${focus.length ? '<ul class="focus">' + focus.map(f => `<li>${esc(f)}</li>`).join('') + '</ul>' : ''}
     ${detail ? `<details class="more"><summary>자세히 보기${ICON_CHEVRON}</summary><p>${esc(detail)}</p></details>` : ''}
   </div></div>`;
@@ -1963,25 +1988,42 @@ function showResult() {
   go('result');
 }
 
-// 힌트 버튼(CFG.HINT_LABEL): 2차 질문을 보여 준다. 한 번만, 해설은 없다. 누른 사실은 기록하고 진행 상태에도 남긴다.
-function useHint() {
-  if (app.hintUsed || !app.lastGrade || app.attempt >= CFG.MAX_ATTEMPTS) return;
+// 힌트 화면: 버튼을 누르면 새 화면으로 간다(자리에서 펼치지 않는다). 한 번만, 해설은 없다. 연 사실은 기록하고 진행 상태에도 남긴다.
+function openHint() {
+  if (app.busy || !app.lastGrade || app.attempt >= CFG.MAX_ATTEMPTS || !resultView().hint) return;
   app.hintUsed = true;
   try { logEvent('hint_used', { extra: { code: HongsuCore.firstWrongCode(app.lastGrade) } }); } catch (e) { /* 기록은 흐름을 막지 않는다 */ }
-  persist('result');
-  showResult();
-  const t = document.getElementById('hint-text');
-  if (t) t.scrollIntoView({ block: 'nearest' });
+  persist('hint');
+  showHint();
+}
+
+function showHint() {
+  const v = resultView();
+  redrawBoard(`${app.attempt}차 시도 결과`);
+  const lines = '<ol class="lines result-lines" aria-label="내 풀이 판정">' + v.lines.map(l => {
+    const cls = l.status === 'wrong' ? 'wrong' : l.status === 'depends' ? 'dep' : '';
+    const side = l.status === 'wrong' ? `<span class="tag">${esc(l.note)}</span>`
+      : (l.status === 'depends' && l.note) ? `<span class="aff">${esc(l.note)}</span>` : '';
+    return `<li class="${cls}"><span class="n">${l.n}</span><span class="t">${esc(l.text)}</span>${side}</li>`;
+  }).join('') + '</ol>';
+  document.getElementById('hint-body').innerHTML = `<h2 class="hint-title">힌트</h2>${lines}
+    <div class="msg"><div class="msg-body"><p class="hint-q1">${esc(v.question)}</p><p class="hint-q2">${esc(v.hint)}</p></div></div>`;
+  document.getElementById('hint-continue').innerHTML = ICON_PEN + '고쳐 풀기';
+  go('hint');
+}
+
+// 고쳐 풀기: 차수 +1, 필기 초기화(결과 화면과 힌트 화면이 같이 쓴다)
+function startRetry() {
+  app.lastGrade = null;
+  openProblem(app.seqIndex, Math.min(app.attempt + 1, CFG.MAX_ATTEMPTS), { firstAppearance: false });
+  logEvent('problem_start');
 }
 
 function resultPrimary() {
   if (app.busy || !app.lastGrade) return;
   const action = document.getElementById('result-primary').dataset.action;
   if (action === 'retry') {
-    // 고쳐 풀기: 차수 +1, 필기 초기화
-    app.lastGrade = null;
-    openProblem(app.seqIndex, Math.min(app.attempt + 1, CFG.MAX_ATTEMPTS), { firstAppearance: false });
-    logEvent('problem_start');
+    startRetry();
   } else if (action === 'rewrite') {
     // 백지·판독 불가: 시도로 세지 않고 같은 차수로 다시 쓴다
     app.lastGrade = null;

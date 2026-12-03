@@ -65,3 +65,10 @@ test('resumeTarget restores the solution-only screen', () => {
 test('resumeTarget finishing -> pending', () => {
   assert.equal(C.resumeTarget({ phase: 'finishing', seq_index: 8, attempt: 2, last_grade: null }).screen, 'pending');
 });
+
+test('resumeTarget restores the hint screen only with a saved grade', () => {
+  const g = { answer_id: 'a' };
+  assert.deepEqual({ ...C.resumeTarget({ phase: 'hint', seq_index: 3, attempt: 1, last_grade: g }) }, { screen: 'hint', seq_index: 3, attempt: 1 });
+  assert.equal(C.resumeTarget({ phase: 'hint', seq_index: 3, attempt: 1, last_grade: null }).screen, 'problem');
+  assert.equal(C.resumeTarget({ phase: 'problem', seq_index: 3, attempt: 2, last_grade: null }).screen, 'problem');
+});
