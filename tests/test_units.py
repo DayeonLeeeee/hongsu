@@ -333,3 +333,19 @@ def test_c1_narrow_variant(monkeypatch):
     finally:
         monkeypatch.delenv("RV2_C1")
         importlib.reload(base)
+
+
+def test_c1_narrow2_variant(monkeypatch):
+    """RV2_C1=narrow2 이면 1.11: A안에 규칙 13 뒷문장 단서만 더해진다."""
+    import importlib
+    from prompts import rv2 as base
+    monkeypatch.setenv("RV2_C1", "narrow2")
+    m = importlib.reload(base)
+    try:
+        assert m.PORT_VERSION == "hongsu-rv2-1.11"
+        assert "결론만 쓰고 이유를 쓰지 않은 답안은 판정 규칙 13에 따라" in m.V12_CODE_RULES_C1_NARROW2
+        assert m.V12_CODE_RULES_C1_NARROW2.replace(m.V12_CODE_RULES_C1_NARROW2.split("(판정 규칙 13).")[1].split("C-2")[0], "\n") \
+            .startswith(m.V12_CODE_RULES_C1_NARROW.split("C-2")[0].rstrip())
+    finally:
+        monkeypatch.delenv("RV2_C1")
+        importlib.reload(base)
