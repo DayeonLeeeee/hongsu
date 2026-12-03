@@ -180,6 +180,7 @@ def problems_for_server_db() -> list:
             "chapter": "함수와 그래프",
             "score": 100,
             "rubric": [], "model_answer": "", "feedback_example": "", "grading_rules": "",
-            "figures": figures_for(p["problem_id"]),
+            # 그림 자리. 프론트 figures({label, path})와 형식이 달라 연결 전까지 다른 이름으로 둔다.
+            "figure_slots": figures_for(p["problem_id"]),
         })
     return out

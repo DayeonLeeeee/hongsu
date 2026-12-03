@@ -355,3 +355,10 @@ def test_g1_figure_slots_fill_when_files_arrive(tmp_path, monkeypatch):
     figs = rv2_codebook.figures_for("INV-R-G1")
     assert figs[0]["url"] == "/static/problems/INV-R-G1_a.png" and figs[1]["url"] is None
     assert rv2_codebook.figures_for("INV-R-01") == []
+
+
+def test_g1_slots_not_sent_as_front_figures():
+    """프론트 figures({label, path})와 연결하기 전까지 서버는 figure_slots로만 준다."""
+    import rv2_codebook
+    g1 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-G1"][0]
+    assert "figures" not in g1 and len(g1["figure_slots"]) == 4
