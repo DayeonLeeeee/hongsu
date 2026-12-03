@@ -549,3 +549,18 @@ def test_postgres_lesson_events_roundtrip(env, monkeypatch):
         rows = conn.execute("SELECT event, attempt, problem_id, payload FROM lesson_events ORDER BY id").fetchall()
     assert rows[0][0] == "lines_edited" and rows[0][1] == 1 and rows[0][3]["submitted"] == ["f(3)=1", "답 3"]
     assert rows[1][:3] == ("lesson_start", None, None)
+
+
+def test_justification_reason_is_returned_and_saved(env, monkeypatch):
+    """프롬프트 1.9~: J 판정 근거를 응답과 rv2_gradings.justification_reason에 남긴다."""
+    import hongsu.db as db
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    saved = []
+    monkeypatch.setattr(db, "insert_rv2", lambda row: saved.append(row))
+    res = good()
+    res["justification_reason"] = "f(1)=3을 읽기만 하고 조건 설명이 없어 J0"
+    env.claude.result = res
+    d = env.client.post("/grade", json={"problem_id": "INV-R-01", "solution_text": ANSWER}).get_json()
+    assert d["justification_reason"] == res["justification_reason"]
+    assert saved[0]["justification_reason"] == res["justification_reason"]
+    assert "justification_reason" in db.RV2_COLUMNS

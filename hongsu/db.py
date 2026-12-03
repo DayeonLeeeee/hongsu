@@ -24,6 +24,7 @@ RV2_COLUMNS = {
     "tool_choice": "text", "response_models": "jsonb", "extraction": "jsonb", "first_issues": "jsonb",
     "reveal_answer": "boolean", "feedback": "jsonb", "git_commit": "text", "cost_usd": "numeric",
     "code_candidates": "jsonb",   # 프롬프트 1.8~ 복수 코드 후보 (교수님 11/26)
+    "justification_reason": "text",   # 프롬프트 1.9~ J 판정 근거 한 문장
 }
 
 _DDL = ["CREATE TABLE IF NOT EXISTS rv2_gradings ("
