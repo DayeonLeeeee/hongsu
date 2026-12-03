@@ -387,3 +387,18 @@ def test_c1_narrow_variant(monkeypatch):
         monkeypatch.delenv("RV2_C1")
         importlib.reload(base)
 
+
+
+def test_field_additions_drop_r4_hold_mark_and_mark_08_unused(monkeypatch):
+    """수업안: G1이 들어가면 R4 '1차 보류' 표시를 지우고, INV-R-08은 지우지 않고 '쓰지 않음'으로 표시한다."""
+    import rv2_codebook
+    base = rv2_codebook.load(rv2_codebook.XLSX_PATH)
+    r4 = [r for r in base["r_codebook"] if r["code"] == "R4"][0]
+    assert "보류" not in r4["name"] and base["additions"]["codebook_patched"] == ["R4"]
+    monkeypatch.setattr(rv2_codebook, "ADDITIONS_PATH", "")
+    plain = rv2_codebook.load(rv2_codebook.XLSX_PATH)
+    others = lambda m: [r for r in m["r_codebook"] if r["code"] != "R4"]   # noqa: E731
+    assert others(base) == others(plain)                                    # R4 말고는 엑셀 그대로
+    monkeypatch.undo()
+    use = {p["id"]: p["field_use"] for p in rv2_codebook.problems_for_server_db()}
+    assert use["INV-R-08"] is False and use["INV-R-G1"] is True and sum(use.values()) == 10

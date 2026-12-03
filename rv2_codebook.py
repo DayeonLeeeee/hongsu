@@ -98,6 +98,7 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
     import json
     path = ADDITIONS_PATH if path is None else path
     mats["figures"] = {}
+    mats["field_excluded"] = []
     mats["additions"] = None
     if not path or not os.path.exists(path):
         return
@@ -111,7 +112,19 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
     mats["line_judgment"] = mats["line_judgment"] + [{k: _cell(v) for k, v in r.items()}
                                                      for r in add.get("line_judgment", []) if r.get("problem_id") in ids]
     mats["figures"] = {pid: fig for pid, fig in (add.get("figures") or {}).items() if pid in ids}
-    mats["additions"] = {"path": path, "sha8": hashlib.sha256(raw).hexdigest()[:8], "problems": sorted(ids)}
+    # 코드북 칸 바꾸기 (수업안: G1이 들어가면 R4의 '1차 보류' 표시를 지운다). 엑셀에 있는 코드의 칸만 바꾼다.
+    patched = []
+    for pt in (add.get("codebook_patches") or {}).get("r_codebook", []):
+        for r in mats["r_codebook"]:
+            if r.get("code") == pt.get("code"):
+                for k, v in pt.items():
+                    if k != "code" and k in r:
+                        r[k] = _cell(v)
+                patched.append(pt["code"])
+    excluded = sorted(set((add.get("field_excluded") or {}).get("problems", [])))
+    mats["field_excluded"] = excluded
+    mats["additions"] = {"path": path, "sha8": hashlib.sha256(raw).hexdigest()[:8], "problems": sorted(ids),
+                         "codebook_patched": patched, "field_excluded": excluded}
 
 
 def figures_for(problem_id: str) -> list:
@@ -182,5 +195,7 @@ def problems_for_server_db() -> list:
             "rubric": [], "model_answer": "", "feedback_example": "", "grading_rules": "",
             # 그림 자리. 프론트 figures({label, path})와 형식이 달라 연결 전까지 다른 이름으로 둔다.
             "figure_slots": figures_for(p["problem_id"]),
+            # 수업안: 이번 현장 적용에서 뺀 문항은 지우지 않고 '쓰지 않음'으로 표시 (화면 순서는 student.html LESSON_SEQUENCE)
+            "field_use": p["problem_id"] not in get().get("field_excluded", []),
         })
     return out
