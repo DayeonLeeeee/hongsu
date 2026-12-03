@@ -12,6 +12,8 @@ test('CONFIG defaults', () => {
   assert.equal(core.CONFIG.ENABLE_SOLUTION, false);
   assert.equal(core.CONFIG.SHOW_AFFECTED_NOTE, true);
   assert.equal(core.CONFIG.BG_RETRIES, 3);
+  assert.equal(core.CONFIG.HINT_LABEL, '어떻게 하면 될까요?');
+  assert.equal(core.CONFIG.UNJUDGED_VIEW, 'same');
   assert.equal(core.CONFIG.MAX_LINES, 20);
   assert.equal(core.CONFIG.UNDO_MS, 8000);
   assert.equal(core.CONFIG.EVENTS_ENDPOINT, '/lesson_events');
@@ -20,9 +22,9 @@ test('CONFIG defaults', () => {
 });
 
 test('parseFlags', () => {
-  assert.deepEqual({ ...core.parseFlags('?mock=wrong-correct') }, { mock: 'wrong-correct', reset: false, dev: false, after2: null, sol: false, demo: false });
-  assert.deepEqual({ ...core.parseFlags('?reset=1') }, { mock: null, reset: true, dev: false, after2: null, sol: false, demo: false });
-  assert.deepEqual({ ...core.parseFlags('') }, { mock: null, reset: false, dev: false, after2: null, sol: false, demo: false });
+  assert.deepEqual({ ...core.parseFlags('?mock=wrong-correct') }, { mock: 'wrong-correct', reset: false, dev: false, after2: null, sol: false, demo: false, unjudged: null });
+  assert.deepEqual({ ...core.parseFlags('?reset=1') }, { mock: null, reset: true, dev: false, after2: null, sol: false, demo: false, unjudged: null });
+  assert.deepEqual({ ...core.parseFlags('') }, { mock: null, reset: false, dev: false, after2: null, sol: false, demo: false, unjudged: null });
   assert.equal(core.parseFlags('?dev=1').dev, true);
   assert.equal(core.parseFlags('?mock=correct').dev, false);
   assert.equal(core.parseFlags('?mock=correct').mock, 'correct');
@@ -56,4 +58,14 @@ test('parseFlags demo', () => {
   assert.equal(core.parseFlags('?demo=0').demo, false);
   assert.equal(core.parseFlags('?demo=1').mock, null);
   assert.equal(core.parseFlags('?mock=correct').demo, false);
+});
+
+test('unjudged override is dev-only', () => {
+  assert.equal(core.parseFlags('?unjudged=explain').unjudged, 'explain');
+  assert.equal(core.parseFlags('?unjudged=bogus').unjudged, null);
+  const c = { UNJUDGED_VIEW: 'same' };
+  assert.equal(core.applyDevOverrides(core.parseFlags('?unjudged=explain'), c), false);
+  assert.equal(c.UNJUDGED_VIEW, 'same');
+  core.applyDevOverrides(core.parseFlags('?mock=incomplete&unjudged=explain'), c);
+  assert.equal(c.UNJUDGED_VIEW, 'explain');
 });

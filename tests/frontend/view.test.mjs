@@ -178,3 +178,45 @@ test('gradeCodes, lineMapping, verdictText', () => {
   assert.equal(core.verdictText('pass'), '맞았어요');
   assert.equal(core.verdictText('retry'), '다시 볼 곳이 있었어요');
 });
+
+const unj = (o) => g({ math_result_correct: null, steps: [{ status: 'ok', text: 'a' }], ...o });
+test('unjudged: 안A same keeps the ordinary retry screen', () => {
+  for (const gr of [unj({ response_complete: false }), unj({ review_needed: true }), unj({ stopped_midway: true })]) {
+    const v = core.studentView(gr, 1, { UNJUDGED_VIEW: 'same' });
+    assert.deepEqual([v.headline, v.message, v.primaryLabel], ['다시 시도해볼까요?', '풀이를 처음부터 다시 살펴보고 고쳐 써 보세요.', '']);
+  }
+});
+test('unjudged: 안B explain separates 미완 and 기권, no codes', () => {
+  const c = { UNJUDGED_VIEW: 'explain' };
+  for (const gr of [unj({ response_complete: false }), unj({ stopped_midway: true, review_needed: true })]) {
+    const v = core.studentView(gr, 1, c);
+    assert.equal(v.headline, '다시 시도해볼까요?');
+    assert.equal(v.message, '풀이가 중간에서 멈춘 것 같아요. 이어서 끝까지 써 보세요.');
+    assert.equal(v.primaryLabel, '이어서 쓰기');
+    assert.equal(v.unjudged, 'incomplete');
+  }
+  const a = core.studentView(unj({ review_needed: true, feedback: { feedback: '서버 말' } }), 1, c);
+  assert.equal(a.message, 'AI가 이 풀이를 판단하지 못했어요. 한 줄에 한 단계씩 다시 써 보세요.');
+  assert.equal(a.primaryLabel, '다시 쓰기');
+  assert.equal(a.unjudged, 'abstain');
+});
+test('unjudged: a flagged wrong line keeps the normal retry screen in both modes', () => {
+  for (const mode of ['same', 'explain']) {
+    const v = core.studentView({ ...retryG, review_needed: true, response_complete: false }, 1, { UNJUDGED_VIEW: mode });
+    assert.equal(v.unjudged, null);
+    assert.equal(v.message, '2번째 줄을 다시 살펴보고 고쳐 써 보세요.');
+    assert.equal(v.primaryLabel, '');
+  }
+  assert.equal(core.studentView(unj({ review_needed: true }), 2, { UNJUDGED_VIEW: 'explain' }).unjudged, null);
+});
+test('solutionModal: number, problem with figures, solution lines, extra line, no student text', () => {
+  const m = { 'INV-R-05': ['a', 'b'], 'INV-R-G1': ['x'] };
+  const p5 = { id: 'INV-R-05', statement: '문제 다섯', figures: [] };
+  const r = core.solutionModal(p5, 6, m);
+  assert.deepEqual([r.title, r.statement, r.alt], ['문항 7', '문제 다섯', true]);
+  assert.deepEqual([...r.lines], ['a', 'b']);
+  const g1 = core.solutionModal(core.MOCK_PROBLEMS.find(q => q.id === 'INV-R-G1'), 7, m);
+  assert.equal(g1.figures.length, 4);
+  assert.equal(g1.alt, false);
+  assert.deepEqual(Object.keys(r).sort(), ['alt', 'figures', 'lines', 'statement', 'title']);
+});
