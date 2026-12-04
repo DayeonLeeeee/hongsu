@@ -75,7 +75,7 @@ if RV2_TOOL_CHOICE not in ("tool", "auto"):
     RV2_TOOL_CHOICE = _defaults["tool_choice"]
 
 # 채점 동작(정제·검증·재시도 로직) 버전. 프롬프트가 같아도 이 값이 다르면 결과를 직접 비교하지 않는다.
-GRADER_VERSION = "rv2-grader-1.8"   # 1.8: code_candidates 형식 정리, 1.4: 미완 답안의 R3를 검증에서 거른다, 1.5: error_criterion 정수 정리, 1.6: stopped_midway 불리언 정리, 1.7: violated_criterion 정수 정리 (CHANGELOG)
+GRADER_VERSION = "rv2-grader-1.9"   # 1.9: other_code_candidates(다른 R코드 오개념) 형식 정리·문항 코드 제외, 1.8: code_candidates 형식 정리, 1.4: 미완 답안의 R3를 검증에서 거른다, 1.5: error_criterion 정수 정리, 1.6: stopped_midway 불리언 정리, 1.7: violated_criterion 정수 정리 (CHANGELOG)
 
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 
@@ -169,6 +169,18 @@ def normalize_result(parsed: dict) -> dict:
             if isinstance(c, dict) and str(c.get("code") or "").strip():
                 out.append({**c, "code": str(c["code"]).strip().upper()})
         parsed["code_candidates"] = out
+    if "other_code_candidates" in parsed:  # 1.9: 다른 R코드 오개념 (프롬프트 1.11, 기록용). 형식만 정리
+        oc = _maybe_json(parsed.get("other_code_candidates"))
+        if not isinstance(oc, list):
+            oc = [] if oc in (None, "", "null") else [oc]
+        out = []
+        for c in oc:
+            c = _maybe_json(c)
+            if isinstance(c, str) and c.strip():
+                c = {"code": c}
+            if isinstance(c, dict) and re.fullmatch(r"R\d+", str(c.get("code") or "").strip().upper()):
+                out.append({**c, "code": str(c["code"]).strip().upper(), "line": _to_int(c.get("line"))})
+        parsed["other_code_candidates"] = out
     return parsed
 
 
@@ -489,6 +501,10 @@ def diagnose(client: Any, problem_id: str, answer_text: str, mode: str = "with_c
                 issues = issues2
         if clean is None:
             rec["error"] = "결과 블록 없음 (재시도 후에도): " + "; ".join(issues)
+        if clean is not None and "other_code_candidates" in clean:
+            # 문항 코드는 주 코드·code_candidates 자리이므로 '다른 R코드' 칸에서는 뺀다 (재시도 사유로 삼지 않음)
+            clean["other_code_candidates"] = [c for c in clean["other_code_candidates"]
+                                              if c["code"] not in built["allowed_codes"]]
         rec["result"] = clean
         rec["validation_issues"] = issues
     except Exception as e:

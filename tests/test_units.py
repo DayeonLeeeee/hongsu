@@ -146,6 +146,7 @@ PROMPT_FINGERPRINT = {
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.8-xdfcadb76": "8144a76338e50d94",  # 1.8: 교수님 11/26 — 4번 누락 코드 문장·main_error_code 괄호 삭제, code_candidates
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.9-xdfcadb76": "c3c2c24628b988a0",  # 1.9: justification_reason 칸
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76": "2f318f687cd13797",  # 1.10: C-1 수정안 (12/4 기본값)
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.11-xdfcadb76": "14b84a48bbf0b50a",  # 1.11: 다른 R코드 오개념 칸 (12/5)
 }
 
 
@@ -377,6 +378,7 @@ def test_c1_narrow_variant(monkeypatch):
     assert orig.PORT_VERSION == "hongsu-rv2-1.9"
     p19 = orig.build_prompt(mats, "INV-R-03")["user_template"]
     monkeypatch.delenv("RV2_C1")
+    monkeypatch.setenv("RV2_OTHER_CODES", "off")   # 1.10 그대로 비교 (1.11의 다른 R코드 칸은 아래 테스트)
     nar = importlib.reload(base)
     try:
         assert nar.PORT_VERSION == "hongsu-rv2-1.10"
@@ -388,7 +390,44 @@ def test_c1_narrow_variant(monkeypatch):
         assert p110.replace(new, old) == p19
         assert "justification_reason" in nar.tool_schema("with_codebook")["input_schema"]["required"]
     finally:
+        monkeypatch.delenv("RV2_OTHER_CODES")
         importlib.reload(base)
+
+
+def test_other_codes_block_is_record_only(monkeypatch):
+    """1.11 (기본): 문항 밖 R코드 정의와 other_code_candidates 칸만 더해지고, 1.10의 나머지 프롬프트는 그대로다."""
+    import importlib
+    from prompts import rv2 as base
+    import rv2_codebook
+    mats = rv2_codebook.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "materials", "dataset_rv31.xlsx"))
+    monkeypatch.setenv("RV2_OTHER_CODES", "off")
+    off = importlib.reload(base)
+    p110 = off.build_prompt(mats, "INV-R-01")["user_template"]
+    monkeypatch.delenv("RV2_OTHER_CODES")
+    on = importlib.reload(base)
+    try:
+        assert on.PORT_VERSION == "hongsu-rv2-1.11"
+        b = on.build_prompt(mats, "INV-R-01")
+        p111 = b["user_template"]
+        block = p111[p111.index("<다른 R코드 오개념 (기록용)>"):p111.index("</다른 R코드 오개념 (기록용)>")]
+        assert "R10. 역함수 표기를 역수로 읽음" in block and "R8." not in block   # 문항 코드(R8)는 빠진다
+        assert b["allowed_codes"] == ["R8"]                                       # 주 코드 범위는 그대로
+        stripped = p111.replace(block + "</다른 R코드 오개념 (기록용)>\n\n", "")
+        line = stripped[stripped.index(',\n "other_code_candidates"'):stripped.index("[])\n}") + 3]
+        assert stripped.replace(line, "") == p110
+        req = on.tool_schema("with_codebook")["input_schema"]["required"]
+        assert "other_code_candidates" in req
+    finally:
+        importlib.reload(base)
+
+
+def test_other_code_candidates_are_normalized_and_exclude_problem_codes():
+    from tests.test_rv2_sanitize import FakeClient, _tool_block
+    res = good()
+    res["other_code_candidates"] = [{"code": "r10", "line": "2", "reason": "f⁻¹을 1/f로 읽음"}, "R8", {"code": "X"}]
+    rec = g.diagnose(FakeClient([[_tool_block(res)]]), PID, ANSWER, model="claude-opus-5-5")
+    assert rec["result"]["other_code_candidates"] == [{"code": "R10", "line": 2, "reason": "f⁻¹을 1/f로 읽음"}]
+    assert rec["validation_issues"] == []   # 다른 R코드 칸은 재시도 사유가 아니다
 
 
 
