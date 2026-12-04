@@ -171,6 +171,22 @@ test('end screen marks and extra line for INV-R-05 / INV-R-10', () => {
   assert.equal(core.solutionLines('INV-R-02', m).alt, false);
   assert.equal(core.solutionLines('INV-R-05', {}).alt, false);
 });
+test('end screen: 기권·미완 final answers get a separate – mark, not ×', () => {
+  assert.equal(core.verdictMark('unjudged'), '–');
+  assert.equal(core.verdictText('unjudged'), '채점하지 못했어요');
+  assert.equal(core.resultKind(g({ response_complete: false, math_result_correct: null, steps: [{ status: 'ok', text: 'a' }] })), 'unjudged');
+  assert.equal(core.resultKind(g({ review_needed: true, math_result_correct: null, steps: [{ status: 'ok', text: 'a' }] })), 'unjudged');
+  assert.equal(core.resultKind(retryG), 'retry');   // 틀린 줄이 있으면 ×
+  assert.equal(core.resultKind(g({})), 'pass');
+});
+test('J-review-only review_needed never blocks pass nor shows the abstain screen (12/4 용오 3)', () => {
+  const gr = g({ review_needed: true, review_sources: ['j_review'] });
+  assert.equal(core.reviewBlocks(gr), false);
+  assert.equal(core.classifyResult(gr), 'pass');
+  assert.equal(core.unjudgedKind(gr), null);
+  assert.equal(core.reviewBlocks({ review_needed: true, review_sources: ['model'] }), true);
+  assert.equal(core.reviewBlocks({ review_needed: true }), true);
+});
 test('gradeCodes, lineMapping, verdictText', () => {
   const gr = { steps: retryG.steps, lines: [{ no: 1, matched_criterion: 1, code: null }, { no: 2, matched_criterion: 2, code: 'R5' }] };
   assert.deepEqual(J(core.gradeCodes(gr)), ['R5']);
@@ -196,7 +212,7 @@ test('unjudged: 안B explain separates 미완 and 기권, no codes', () => {
     assert.equal(v.unjudged, 'incomplete');
   }
   const a = core.studentView(unj({ review_needed: true, feedback: { feedback: '서버 말' } }), 1, c);
-  assert.equal(a.message, 'AI가 이 풀이를 판단하지 못했어요. 한 줄에 한 단계씩 다시 써 보세요.');
+  assert.equal(a.message, '풀이를 정확히 읽지 못했어요. 한 줄에 한 단계씩 다시 써 보세요.');
   assert.equal(a.primaryLabel, '다시 쓰기');
   assert.equal(a.unjudged, 'abstain');
 });

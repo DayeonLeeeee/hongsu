@@ -83,13 +83,13 @@ test('mock /grade lines carry matched_criterion and a code on wrong lines', () =
   assert.ok(r.lines.every(l => Number.isInteger(l.matched_criterion)));
   assert.equal(r.lines[3].code, 'R5');
 });
-const DEMO = { 'INV-R-04': ['a', 'b', 'c', 'd', 'e', 'f'] };
+const DEMO = { 'INV-R-04': ['a', 'b', 'c', 'd', 'e', 'f'], 'INV-R-03': ['a', 'b', 'c', 'd', 'e', 'f'] };
 test('demo: ocr follows the problem; wrong plan alters exactly one line', () => {
   C.setModelSolutions(DEMO);
-  const a1 = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-04', attempt: 1 }, {}).json.steps.map(s => s.text);
-  assert.equal(a1.filter((t, i) => t !== DEMO['INV-R-04'][i]).length, 1);
-  const a2 = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-04', attempt: 2 }, {}).json.steps.map(s => s.text);
-  assert.deepEqual(a2, DEMO['INV-R-04']);
+  const a1 = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-03', attempt: 1 }, {}).json.steps.map(s => s.text);
+  assert.equal(a1.filter((t, i) => t !== DEMO['INV-R-03'][i]).length, 1);
+  const a2 = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-03', attempt: 2 }, {}).json.steps.map(s => s.text);
+  assert.deepEqual(a2, DEMO['INV-R-03']);
   const pass = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-01', attempt: 1 }, {}).json.steps;
   assert.ok(pass.length >= 1);
   C.setModelSolutions({});
@@ -108,6 +108,19 @@ test('demo grade plan per problem uses the real main codes', () => {
   assert.equal(wrongCode(grade('INV-R-02', 1)), null);
   for (const pid of ['INV-R-04', 'INV-R-03', 'INV-R-05', 'INV-R-G1', 'INV-R-02']) assert.equal(C.classifyResult(grade(pid, 2)), 'pass', pid);
   assert.equal(C.classifyResult(grade('INV-R-06', 2)), 'retry');
+});
+test('demo INV-R-04: the wrong answer is a real R10 answer and the wrong line carries R10 (12/4 용오 1)', () => {
+  C.setModelSolutions(DEMO);
+  const ocr = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-04', attempt: 1 }, {}).json.steps.map(s => s.text);
+  assert.deepEqual([...ocr], ['f⁻¹(8) = 1/f(8)', 'f(8) = 3×8 + 2 = 26', 'f⁻¹(8) = 1/26']);
+  const g = C.mockResponse('demo', '/grade', { problem_id: 'INV-R-04', attempt_count: 1, solution_steps: ocr.map((t, i) => ({ index: i + 1, text: t })) }, {}).json;
+  const w = g.steps.filter(s => s.status === 'wrong');
+  assert.equal(w.length, 1);
+  assert.equal(w[0].text, 'f⁻¹(8) = 1/f(8)');
+  assert.equal(w[0].code, 'R10');
+  const ocr2 = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-04', attempt: 2 }, {}).json.steps.map(s => s.text);
+  assert.deepEqual(ocr2, DEMO['INV-R-04']);
+  C.setModelSolutions({});
 });
 test('INV-R-G1 has four figures and the statement/answer from the lesson plan', () => {
   const g1 = C.MOCK_PROBLEMS.find(p => p.id === 'INV-R-G1');
