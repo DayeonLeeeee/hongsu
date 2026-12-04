@@ -26,6 +26,7 @@ EXPECTED_ROUTES = {
     "POST /admin/rv2/reload", "POST /master_solution",
     "POST /results", "GET /results", "GET /results/<rid>", "GET /stats/error_distribution",
     "GET /results/export", "GET /health", "GET /admin/usage", "GET /admin", "GET /student", "GET /manifest.json",
+    "POST /lesson_events",   # 2026-12 추가 (학생 화면 수업 이벤트)
 }
 
 
@@ -68,6 +69,8 @@ def env(monkeypatch):
     usage_cost.reset()
     from hongsu import storage
     storage._pending.clear()   # DB 보류 행도 테스트마다 비운다
+    storage._event_pending.clear()
+    storage._ocr_pending.clear()
     return SimpleNamespace(client=hongsu_server.app.test_client(), app=hongsu_server.app, claude=fake)
 
 
@@ -467,3 +470,178 @@ def test_failed_db_saves_are_kept_and_retried_in_order(env, monkeypatch):
     assert h["ok"] is True and h["pending"] == 0 and saved == ids
     new = env.client.post("/grade", json={"problem_id": "INV-R-01", "solution_text": ""}).get_json()["answer_id"]
     assert saved == ids + [new]
+
+
+# ─── /lesson_events (학생 화면 수업 이벤트) ───
+HINT_EVENT = {"student_id": "S01", "problem_id": "INV-R-03", "attempt": 1, "event": "hint_used",
+              "answer_id": "a1", "ts": "2026-12-08T01:02:03.000Z", "client": "student.html@field-1", "code": "R5"}
+
+
+def test_lesson_event_saved_with_full_payload(env, monkeypatch):
+    import hongsu.db as db
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    saved = []
+    monkeypatch.setattr(db, "insert_event", lambda row: saved.append(row))
+    r = env.client.post("/lesson_events", json=HINT_EVENT)
+    assert r.status_code == 200 and r.get_json()["saved"] is True
+    row = saved[0]
+    assert (row["student_id"], row["problem_id"], row["attempt"], row["event"], row["client_ts"]) == \
+        ("S01", "INV-R-03", 1, "hint_used", "2026-12-08T01:02:03.000Z")
+    assert row["payload"]["code"] == "R5" and row["mock"] is None   # extra 키는 payload에 그대로
+    env.client.post("/lesson_events", json=dict(HINT_EVENT, event="grade_shown", result_status="abstain"))
+    env.client.post("/lesson_events", json=dict(HINT_EVENT, event="problem_start", attempt=2, retry_reason="incomplete"))
+    assert (saved[1]["result_status"], saved[2]["retry_reason"]) == ("abstain", "incomplete")
+    assert set(row) <= set(db.EVENT_COLUMNS)
+
+
+def test_lesson_event_rejects_bad_input(env):
+    c = env.client
+    assert c.post("/lesson_events", json={"student_id": "S01"}).status_code == 400            # event 없음
+    assert c.post("/lesson_events", json={"event": "Hint Used!"}).status_code == 400         # 형식
+    assert c.post("/lesson_events", json={"event": "hint_used", "attempt": "x"}).status_code == 400
+    big = dict(HINT_EVENT, submitted=["x" * 70000])
+    assert c.post("/lesson_events", json=big).status_code == 400                            # 본문 상한
+    assert c.post("/lesson_events", data="nope").status_code == 400
+
+
+def test_lesson_event_without_db_is_logged_not_failed(env, monkeypatch):
+    import hongsu.db as db
+    monkeypatch.setattr(db, "DATABASE_URL", "")
+    r = env.client.post("/lesson_events", json=HINT_EVENT)
+    assert r.status_code == 200 and r.get_json() == {"success": True, "saved": False,
+                                                    "request_id": r.get_json()["request_id"]}
+
+
+def test_failed_event_saves_are_kept_and_retried_in_order(env, monkeypatch):
+    import hongsu.db as db
+    from hongsu import storage
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    saved, down = [], {"v": True}
+
+    def insert(row):
+        if down["v"]:
+            raise ConnectionError("db down")
+        saved.append(row["event"])
+    monkeypatch.setattr(db, "insert_event", insert)
+    monkeypatch.setattr(db, "check", lambda: {"ok": not down["v"], "backend": "postgres"})
+    for ev in ("problem_start", "grade_shown", "hint_used"):
+        assert env.client.post("/lesson_events", json=dict(HINT_EVENT, event=ev)).get_json()["saved"] is False
+    assert saved == [] and storage.event_pending_count() == 3
+    h = env.client.get("/health?deep=1").get_json()["checks"]["db"]
+    assert h["ok"] is False and h["events_pending"] == 3
+    down["v"] = False
+    h = env.client.get("/health?deep=1").get_json()["checks"]["db"]
+    assert h["ok"] is True and h["events_pending"] == 0 and saved == ["problem_start", "grade_shown", "hint_used"]
+    env.client.post("/lesson_events", json=dict(HINT_EVENT, event="problem_done"))
+    assert saved[-1] == "problem_done"
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="실제 PostgreSQL이 있을 때만 (TEST_DATABASE_URL)")
+def test_postgres_lesson_events_roundtrip(env, monkeypatch):
+    """빈 DB에 lesson_events를 만들고, 본문(한글·배열 포함)이 payload에 그대로 들어가는지."""
+    import psycopg
+    import hongsu.db as db
+    url = os.environ["TEST_DATABASE_URL"]
+    with psycopg.connect(url) as conn:
+        conn.execute("DROP TABLE IF EXISTS lesson_events")
+    monkeypatch.setattr(db, "DATABASE_URL", url)
+    monkeypatch.setattr(db, "_events_ready", False)
+    ev = dict(HINT_EVENT, event="lines_edited", ocr_original=["f(1)=3", "답 3"], submitted=["f(3)=1", "답 3"])
+    assert env.client.post("/lesson_events", json=ev).get_json()["saved"] is True
+    env.client.post("/lesson_events", json={"event": "lesson_start", "student_id": "S01"})   # 문항·차수 없는 이벤트
+    with psycopg.connect(url) as conn:
+        rows = conn.execute("SELECT event, attempt, problem_id, payload FROM lesson_events ORDER BY id").fetchall()
+    assert rows[0][0] == "lines_edited" and rows[0][1] == 1 and rows[0][3]["submitted"] == ["f(3)=1", "답 3"]
+    assert rows[1][:3] == ("lesson_start", None, None)
+
+
+def test_justification_reason_is_returned_and_saved(env, monkeypatch):
+    """프롬프트 1.9~: J 판정 근거를 응답과 rv2_gradings.justification_reason에 남긴다."""
+    import hongsu.db as db
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    saved = []
+    monkeypatch.setattr(db, "insert_rv2", lambda row: saved.append(row))
+    res = good()
+    res["justification_reason"] = "f(1)=3을 읽기만 하고 조건 설명이 없어 J0"
+    env.claude.result = res
+    d = env.client.post("/grade", json={"problem_id": "INV-R-01", "solution_text": ANSWER}).get_json()
+    assert d["justification_reason"] == res["justification_reason"]
+    assert saved[0]["justification_reason"] == res["justification_reason"]
+    assert "justification_reason" in db.RV2_COLUMNS
+
+
+# ─── 손글씨 원본 이미지 (ocr_images) ───
+PNG = base64.b64encode(b"\x89PNG\r\n\x1a\nfake-handwriting").decode()
+
+
+def test_ocr_saves_original_image_with_results(env, monkeypatch):
+    import hashlib
+    import hongsu.db as db
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    saved = []
+    monkeypatch.setattr(db, "insert_ocr", lambda row: saved.append(row))
+    d = env.client.post("/ocr", json={"image": PNG, "mime_type": "image/jpeg", "student_id": "S01",
+                                      "problem_id": "INV-R-01", "attempt": 2}).get_json()
+    assert d["success"] and d["image_saved"] is True and d["ocr_id"] == saved[0]["ocr_id"]
+    row = saved[0]
+    assert row["image"] == base64.b64decode(PNG) and row["image_bytes"] == len(row["image"])
+    assert row["image_sha256"] == hashlib.sha256(row["image"]).hexdigest()
+    assert (row["student_id"], row["problem_id"], row["attempt"]) == ("S01", "INV-R-01", 2)
+    assert row["gemini_steps"] == d["steps"] and "mathpix_raw" in row
+    assert set(row) <= set(db.OCR_COLUMNS)
+
+
+def test_ocr_image_kept_when_recognition_fails(env, monkeypatch):
+    import hongsu.db as db
+    from hongsu import ocr as ocr_service
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    saved = []
+    monkeypatch.setattr(db, "insert_ocr", lambda row: saved.append(row))
+
+    def boom(*a, **k):
+        raise RuntimeError("engine down")
+    monkeypatch.setattr(ocr_service, "submit_with_context", boom)
+    r = env.client.post("/ocr", json={"image": PNG})
+    assert r.status_code == 500 and saved and saved[0]["error"].startswith("RuntimeError")
+    assert saved[0]["image"] == base64.b64decode(PNG) and r.get_json()["ocr_id"] == saved[0]["ocr_id"]
+
+
+def test_ocr_image_held_while_db_down(env, monkeypatch):
+    import hongsu.db as db
+    from hongsu import storage
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    saved, down = [], {"v": True}
+
+    def insert(row):
+        if down["v"]:
+            raise ConnectionError("db down")
+        saved.append(row["ocr_id"])
+    monkeypatch.setattr(db, "insert_ocr", insert)
+    monkeypatch.setattr(db, "check", lambda: {"ok": not down["v"], "backend": "postgres"})
+    ids = [env.client.post("/ocr", json={"image": PNG}).get_json()["ocr_id"] for _ in range(2)]
+    assert storage.ocr_pending_count() == 2
+    assert env.client.get("/health?deep=1").get_json()["checks"]["db"]["ocr_pending"] == 2
+    down["v"] = False
+    h = env.client.get("/health?deep=1").get_json()["checks"]["db"]
+    assert h["ok"] is True and h["ocr_pending"] == 0 and saved == ids
+
+
+def test_ocr_rejects_non_base64(env):
+    assert env.client.post("/ocr", json={"image": "a"}).status_code == 400
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="실제 PostgreSQL이 있을 때만 (TEST_DATABASE_URL)")
+def test_postgres_ocr_image_roundtrip(env, monkeypatch):
+    """이미지 바이트가 bytea로 그대로 들어가고 다시 꺼내도 같은지."""
+    import psycopg
+    import hongsu.db as db
+    url = os.environ["TEST_DATABASE_URL"]
+    with psycopg.connect(url) as conn:
+        conn.execute("DROP TABLE IF EXISTS ocr_images")
+    monkeypatch.setattr(db, "DATABASE_URL", url)
+    monkeypatch.setattr(db, "_ocr_ready", False)
+    d = env.client.post("/ocr", json={"image": PNG, "student_id": "S01", "problem_id": "INV-R-01", "attempt": 1}).get_json()
+    assert d["image_saved"] is True
+    with psycopg.connect(url) as conn:
+        img, steps = conn.execute("SELECT image, gemini_steps FROM ocr_images WHERE ocr_id = %s", [d["ocr_id"]]).fetchone()
+    assert bytes(img) == base64.b64decode(PNG) and steps == d["steps"]

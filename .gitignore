@@ -14,3 +14,6 @@ answers/.kit_path
 experiments/regression/run_*.jsonl
 experiments/regression/report_*.md
 .coverage
+
+# 키가 든 환경변수 파일
+.env

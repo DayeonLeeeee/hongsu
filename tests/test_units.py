@@ -144,13 +144,18 @@ PROMPT_FINGERPRINT = {
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.6-xdfcadb76": "edf92c57f143a7fb",  # 1.6: 1.3 + violated_criterion (stopped_midway 없음)
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.7-xdfcadb76": "edf92c57f143a7fb",  # 1.7: dataset_rv2로는 1.6과 같은 문구 (R-v3.1 자료 지원만 추가)
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.8-xdfcadb76": "8144a76338e50d94",  # 1.8: 교수님 11/26 — 4번 누락 코드 문장·main_error_code 괄호 삭제, code_candidates
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.9-xdfcadb76": "c3c2c24628b988a0",  # 1.9: justification_reason 칸
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76": "2f318f687cd13797",  # 1.10: C-1 수정안 (12/4 기본값)
 }
 
 
 def _prompt_fingerprint():
     mats = rv2_codebook.get()
+    added = set((mats.get("additions") or {}).get("problems", []))   # 현장 추가 문항(INV-R-G1)은 엑셀 문항 지문에서 뺀다
     h = hashlib.sha256()
     for pr in mats["problems"]:
+        if pr["problem_id"] in added:
+            continue
         for mode in ("with_codebook", "grade_only"):
             b = p_rv2.build_prompt(mats, pr["problem_id"], mode)
             schema = json.dumps(p_rv2.tool_schema(mode), ensure_ascii=False, sort_keys=True)
@@ -310,3 +315,93 @@ def test_code_candidates_normalized():
     out = rv2_grader.normalize_result({"code_candidates": '[{"code": "r5", "reason": "x"}, "R1", {"code": ""}]'})
     assert out["code_candidates"] == [{"code": "R5", "reason": "x"}, {"code": "R1"}]
     assert "code_candidates" not in rv2_grader.normalize_result({})
+
+
+# ─── 현장 추가 문항 (materials/field_additions.json, 수업안 12/1 신설 INV-R-G1) ───
+
+def test_field_additions_add_g1_without_touching_kit(tmp_path, monkeypatch):
+    import rv2_codebook
+    base = rv2_codebook.load(rv2_codebook.XLSX_PATH)
+    assert "INV-R-G1" in {p["problem_id"] for p in base["problems"]}
+    assert rv2_codebook.allowed_codes("INV-R-G1") == ["R4"] and len(rv2_codebook.lines_for("INV-R-G1")) == 5
+    # 엑셀 문항은 그대로: 추가를 끈 것과 G1 말고는 같다
+    monkeypatch.setattr(rv2_codebook, "ADDITIONS_PATH", "")
+    plain = rv2_codebook.load(rv2_codebook.XLSX_PATH)
+    assert plain["additions"] is None and plain["figures"] == {}
+    assert [p for p in base["problems"] if p["problem_id"] != "INV-R-G1"] == plain["problems"]
+    assert [r for r in base["line_judgment"] if r["problem_id"] != "INV-R-G1"] == plain["line_judgment"]
+    assert base["xlsx_sha8"] == plain["xlsx_sha8"]
+
+
+def test_field_additions_never_override_excel(tmp_path):
+    import json
+    import rv2_codebook
+    mats = rv2_codebook.load(rv2_codebook.XLSX_PATH)
+    mats["problems"] = [p for p in mats["problems"] if p["problem_id"] != "INV-R-G1"]
+    f = tmp_path / "add.json"
+    f.write_text(json.dumps({"problems": [{"problem_id": "INV-R-01", "문항": "덮어쓰기 시도"}],
+                             "line_judgment": [{"problem_id": "INV-R-01", "line_no": "9", "기준_풀이": "x", "wrong일_때": "R9"}]},
+                            ensure_ascii=False), encoding="utf-8")
+    n_lines = len(mats["line_judgment"])
+    rv2_codebook._apply_additions(mats, str(f))
+    p01 = [p for p in mats["problems"] if p["problem_id"] == "INV-R-01"]
+    assert len(p01) == 1 and p01[0]["문항"] != "덮어쓰기 시도" and len(mats["line_judgment"]) == n_lines
+
+
+def test_g1_figure_slots_fill_when_files_arrive(tmp_path, monkeypatch):
+    import rv2_codebook
+    monkeypatch.setattr(rv2_codebook, "FIGURE_DIR", str(tmp_path))
+    figs = rv2_codebook.figures_for("INV-R-G1")
+    assert [f["label"] for f in figs] == ["ㄱ", "ㄴ", "ㄷ", "ㄹ"] and all(f["url"] is None for f in figs)
+    (tmp_path / "INV-R-G1_a.png").write_bytes(b"\x89PNG")
+    figs = rv2_codebook.figures_for("INV-R-G1")
+    assert figs[0]["url"] == "/static/problems/INV-R-G1_a.png" and figs[1]["url"] is None
+    assert rv2_codebook.figures_for("INV-R-01") == []
+
+
+def test_g1_slots_not_sent_as_front_figures():
+    """프론트 figures({label, path})와 연결하기 전까지 서버는 figure_slots로만 준다."""
+    import rv2_codebook
+    g1 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-G1"][0]
+    assert "figures" not in g1 and len(g1["figure_slots"]) == 4
+
+
+def test_c1_narrow_variant(monkeypatch):
+    """기본은 1.10(C-1 수정안, 12/4 반영). RV2_C1=original 이면 1.9: C-1만 원문이고 나머지 프롬프트는 같다."""
+    import importlib
+    from prompts import rv2 as base
+    import rv2_codebook
+    mats = rv2_codebook.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "materials", "dataset_rv31.xlsx"))
+    monkeypatch.setenv("RV2_C1", "original")
+    orig = importlib.reload(base)
+    assert orig.PORT_VERSION == "hongsu-rv2-1.9"
+    p19 = orig.build_prompt(mats, "INV-R-03")["user_template"]
+    monkeypatch.delenv("RV2_C1")
+    nar = importlib.reload(base)
+    try:
+        assert nar.PORT_VERSION == "hongsu-rv2-1.10"
+        p110 = nar.build_prompt(mats, "INV-R-03")["user_template"]
+        assert "실제로 쓴 경우에만 R5" in p110 and "인지하지 못한 채 통과·부정하면 R5" not in p110
+        assert "결론만 쓰고 이유를 쓰지 않은 답안은 판정 규칙 13에 따라" in p110
+        assert "인지하지 못한 채 통과·부정하면 R5" in p19
+        old = nar.V12_CODE_RULES.split("C-2")[0]; new = nar.V12_CODE_RULES_C1_NARROW.split("C-2")[0]
+        assert p110.replace(new, old) == p19
+        assert "justification_reason" in nar.tool_schema("with_codebook")["input_schema"]["required"]
+    finally:
+        importlib.reload(base)
+
+
+
+def test_field_additions_drop_r4_hold_mark_and_mark_08_unused(monkeypatch):
+    """수업안: G1이 들어가면 R4 '1차 보류' 표시를 지우고, INV-R-08은 지우지 않고 '쓰지 않음'으로 표시한다."""
+    import rv2_codebook
+    base = rv2_codebook.load(rv2_codebook.XLSX_PATH)
+    r4 = [r for r in base["r_codebook"] if r["code"] == "R4"][0]
+    assert "보류" not in r4["name"] and base["additions"]["codebook_patched"] == ["R4"]
+    monkeypatch.setattr(rv2_codebook, "ADDITIONS_PATH", "")
+    plain = rv2_codebook.load(rv2_codebook.XLSX_PATH)
+    others = lambda m: [r for r in m["r_codebook"] if r["code"] != "R4"]   # noqa: E731
+    assert others(base) == others(plain)                                    # R4 말고는 엑셀 그대로
+    monkeypatch.undo()
+    use = {p["id"]: p["field_use"] for p in rv2_codebook.problems_for_server_db()}
+    assert use["INV-R-08"] is False and use["INV-R-G1"] is True and sum(use.values()) == 10

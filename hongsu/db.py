@@ -24,6 +24,7 @@ RV2_COLUMNS = {
     "tool_choice": "text", "response_models": "jsonb", "extraction": "jsonb", "first_issues": "jsonb",
     "reveal_answer": "boolean", "feedback": "jsonb", "git_commit": "text", "cost_usd": "numeric",
     "code_candidates": "jsonb",   # 프롬프트 1.8~ 복수 코드 후보 (교수님 11/26)
+    "justification_reason": "text",   # 프롬프트 1.9~ J 판정 근거 한 문장
 }
 
 _DDL = ["CREATE TABLE IF NOT EXISTS rv2_gradings ("
@@ -35,7 +36,46 @@ _DDL += ["CREATE INDEX IF NOT EXISTS rv2_gradings_problem_idx ON rv2_gradings (p
          "CREATE INDEX IF NOT EXISTS rv2_gradings_student_idx ON rv2_gradings (student_id)",
          "CREATE INDEX IF NOT EXISTS rv2_gradings_created_idx ON rv2_gradings (created_at)"]
 
+# lesson_events: 학생 화면(student.html)이 보내는 수업 이벤트 (/lesson_events).
+# 자주 찾는 값만 컬럼으로 빼고, 프론트가 보낸 본문 전체는 payload(jsonb)에 그대로 둔다
+# (hint_used, lines_edited의 ocr_original·submitted, grade_shown의 line_mapping 등).
+EVENT_COLUMNS = {
+    "student_id": "text", "problem_id": "text", "attempt": "integer", "event": "text",
+    "answer_id": "text", "client_ts": "text", "client": "text", "mock": "text",
+    "payload": "jsonb", "request_id": "text", "git_commit": "text",
+    # 12/4: 일반 재시도와 미완·기권 재시도를 구분하는 상태값 (화면이 보냄)
+    "result_status": "text",   # grade_shown·grade_done: pass | retry | incomplete | abstain | rewrite
+    "retry_reason": "text",    # 2차 problem_start: 왜 다시 푸는지 (retry | incomplete | abstain)
+}
+
+_DDL_EVENTS = ["CREATE TABLE IF NOT EXISTS lesson_events ("
+               "id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
+               "created_at timestamptz NOT NULL DEFAULT now(), "
+               + ", ".join(f"{c} {t}" for c, t in EVENT_COLUMNS.items()) + ")"]
+_DDL_EVENTS += [f"ALTER TABLE lesson_events ADD COLUMN IF NOT EXISTS {c} {t}" for c, t in EVENT_COLUMNS.items()]
+_DDL_EVENTS += ["CREATE INDEX IF NOT EXISTS lesson_events_student_idx ON lesson_events (student_id)",
+                "CREATE INDEX IF NOT EXISTS lesson_events_event_idx ON lesson_events (event)",
+                "CREATE INDEX IF NOT EXISTS lesson_events_created_idx ON lesson_events (created_at)"]
+
+# ocr_images: /ocr에 들어온 손글씨 원본 이미지와 인식 결과 (교수님 요청: 원본 이미지 보관). 이미지는 bytea.
+OCR_COLUMNS = {
+    "ocr_id": "text", "student_id": "text", "problem_id": "text", "attempt": "integer",
+    "mime_type": "text", "image": "bytea", "image_bytes": "integer", "image_sha256": "text",
+    "gemini_steps": "jsonb", "mathpix_raw": "text", "cost_usd": "numeric", "error": "text",
+    "request_id": "text", "git_commit": "text",
+}
+
+_DDL_OCR = ["CREATE TABLE IF NOT EXISTS ocr_images ("
+            "id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
+            "created_at timestamptz NOT NULL DEFAULT now(), "
+            + ", ".join(f"{c} {t}" for c, t in OCR_COLUMNS.items()) + ")"]
+_DDL_OCR += [f"ALTER TABLE ocr_images ADD COLUMN IF NOT EXISTS {c} {t}" for c, t in OCR_COLUMNS.items()]
+_DDL_OCR += ["CREATE UNIQUE INDEX IF NOT EXISTS ocr_images_ocr_id_idx ON ocr_images (ocr_id)",
+             "CREATE INDEX IF NOT EXISTS ocr_images_student_idx ON ocr_images (student_id, problem_id, attempt)"]
+
 _ready = False
+_events_ready = False
+_ocr_ready = False
 _lock = threading.Lock()
 
 
@@ -82,6 +122,60 @@ def insert_rv2(row: dict) -> None:
            f"VALUES ({', '.join(['%s'] * len(cols))})")
     with _connect() as conn:
         conn.execute(sql, [_value(c, row[c]) for c in cols])
+
+
+def ensure_events_table() -> None:
+    """lesson_events 테이블·컬럼·인덱스를 맞춘다 (프로세스당 한 번)."""
+    global _events_ready
+    if _events_ready:
+        return
+    with _lock:
+        if _events_ready:
+            return
+        with _connect() as conn:
+            for stmt in _DDL_EVENTS:
+                conn.execute(stmt)
+        _events_ready = True
+        log.info("[DB] lesson_events 테이블 확인 완료")
+
+
+def insert_event(row: dict) -> None:
+    """lesson_events에 1행. 모르는 키는 버린다. 실패하면 예외를 그대로 올린다."""
+    from psycopg.types.json import Jsonb
+    ensure_events_table()
+    cols = [c for c in EVENT_COLUMNS if c in row]
+    vals = [Jsonb(row[c]) if EVENT_COLUMNS[c] == "jsonb" and row[c] is not None else row[c] for c in cols]
+    sql = (f"INSERT INTO lesson_events ({', '.join(cols)}) "
+           f"VALUES ({', '.join(['%s'] * len(cols))})")
+    with _connect() as conn:
+        conn.execute(sql, vals)
+
+
+def ensure_ocr_table() -> None:
+    """ocr_images 테이블·컬럼·인덱스를 맞춘다 (프로세스당 한 번)."""
+    global _ocr_ready
+    if _ocr_ready:
+        return
+    with _lock:
+        if _ocr_ready:
+            return
+        with _connect() as conn:
+            for stmt in _DDL_OCR:
+                conn.execute(stmt)
+        _ocr_ready = True
+        log.info("[DB] ocr_images 테이블 확인 완료")
+
+
+def insert_ocr(row: dict) -> None:
+    """ocr_images에 1행. 모르는 키는 버린다. 실패하면 예외를 그대로 올린다."""
+    from psycopg.types.json import Jsonb
+    ensure_ocr_table()
+    cols = [c for c in OCR_COLUMNS if c in row]
+    vals = [Jsonb(row[c]) if OCR_COLUMNS[c] == "jsonb" and row[c] is not None else row[c] for c in cols]
+    sql = (f"INSERT INTO ocr_images ({', '.join(cols)}) "
+           f"VALUES ({', '.join(['%s'] * len(cols))})")
+    with _connect() as conn:
+        conn.execute(sql, vals)
 
 
 def usage_by_day(days: int = 14) -> list:

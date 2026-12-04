@@ -103,6 +103,7 @@ def grade_rv2_endpoint() -> ResponseReturnValue:
             "lines": res.get("lines", []),
             "main_error_code": res.get("main_error_code"),
             "justification_level": res.get("justification_level"),
+            "justification_reason": res.get("justification_reason"),   # 프롬프트 1.9~ J 판정 근거
             "math_result_correct": res.get("math_result_correct"),
             "outcome": outcome,                  # graded / review / incomplete / not_attempted / unreadable / error
             "review_sources": review_sources,    # review로 간 이유: model(기권) / validation / max_tokens / error

@@ -33,12 +33,16 @@ prompt_builder.py — R v2 자료(materials.json)에서 문항별 채점 프롬�
     # p["system"], p["user_template"], p["version"], p["allowed_codes"]
     # 실제 호출 시 p["user_template"]의 {STUDENT_ANSWER} 를 답안으로 치환
 """
+import os
 import re
 
 
 CODEBOOK_VERSION = "R-v2"             # 엑셀에 버전이 없을 때만 쓰는 기본값 (실제 값은 mats["codebook_version"])
 BUILDER_VERSION = "kit-1.2-20261022"  # v1.2: 33건 개발셋 교정 패치 (J 6규칙, C-1~C-5)
-PORT_VERSION = "hongsu-rv2-1.8"       # hongsu 이식본 버전 (1.2: R-v3 규칙 11·12 대응, 1.3: 출력 형식 규칙 추가 — 판정 기준 변경 없음, 1.4: 줄별 어긴 기준 칸(11/11 합의 2), 1.5: stopped_midway 칸(합의 3), 1.6: 1.3 + 어긴 기준 칸을 코드북 v3.1 이름 violated_criterion으로 — stopped_midway 뺌, 1.7: R-v3.1 자료(dataset_rv31.xlsx)를 읽을 수 있게 — 코드 주의 항목, 미완 처리 참조 이름. dataset_rv2.xlsx로 만든 프롬프트는 1.6과 같음, 1.8: 교수님 11/26 — 판정 절차 4번 '누락이 오류이면 main_error_code' 문장과 main_error_code 설명의 누락 기준 괄호 삭제, code_candidates 칸 추가)
+_PORT_BASE = "hongsu-rv2-1.9"       # hongsu 이식본 버전 (1.2: R-v3 규칙 11·12 대응, 1.3: 출력 형식 규칙 추가 — 판정 기준 변경 없음, 1.4: 줄별 어긴 기준 칸(11/11 합의 2), 1.5: stopped_midway 칸(합의 3), 1.6: 1.3 + 어긴 기준 칸을 코드북 v3.1 이름 violated_criterion으로 — stopped_midway 뺌, 1.7: R-v3.1 자료(dataset_rv31.xlsx)를 읽을 수 있게 — 코드 주의 항목, 미완 처리 참조 이름. dataset_rv2.xlsx로 만든 프롬프트는 1.6과 같음, 1.8: 교수님 11/26 — 판정 절차 4번 '누락이 오류이면 main_error_code' 문장과 main_error_code 설명의 누락 기준 괄호 삭제, code_candidates 칸 추가, 1.9: 출력에 justification_reason(J 판정 근거) 칸 추가 — 판정 규칙은 그대로, 1.10: 1.9 + C-1 문구를 R5 정의에 맞게 좁힘(11/30 회의 결정, 12/4 이용오 교수님 반영 결정 — 기본값))
+# C-1: 기본은 1.10(수정안). 비교용으로 RV2_C1=original 이면 1.9(C-1 원문). experiments/run.py v31 --c1 이 설정한다.
+C1_NARROW = os.environ.get("RV2_C1", "").strip().lower() != "original"
+PORT_VERSION = "hongsu-rv2-1.10" if C1_NARROW else _PORT_BASE
 
 # v1.2 패치 — 33건 개발셋(전문가 라벨)으로 교정된 추가 판정 규칙.
 # 주의: 사후 적합된 규칙이므로 홀드아웃(신규 합성답안)에서 검증 전까지는 잠정.
@@ -56,6 +60,18 @@ C-4 (대안 정답): 문항 정답에 괄호로 명시된 대안 결론도 정�
 C-5 (복수 후보): 한 줄에 코드가 둘 이상 성립하면 기준 판정표 해당 줄의 규칙을
     main으로 하고 나머지는 code_candidates에 병기한다.
 </추가 판정 규칙 v1.2>"""
+
+# 1.10 — 11/30 회의 결정 "C-1 문구를 R 정의에 맞게 좁힘"(규칙 13은 그대로). 수정안: 코드북 v3.1 R5 정의·제외와
+#        판정 규칙 13 뒷문장(이유 없는 오류 찾기 답안)에 맞춤. 교수님 확인 전.
+V12_CODE_RULES_C1_NARROW = V12_CODE_RULES.replace(
+    """C-1 (R1/R5 경계): '한 입력에 두 값' 문제를 인지하고 다루다가 틀리면 R1,
+    역함수 존재 조건 자체를 인지하지 못한 채 통과·부정하면 R5.""",
+    """C-1 (R1/R5 경계): '한 입력에 두 값' 문제를 인지하고 다루다가 틀리면 R1,
+    역함수 존재 조건을 잘못 일반화한 진술(예: "함수니까 역함수가 있다")을 실제로 쓴 경우에만 R5.
+    그런 진술 없이 통과시킨 답안에는 R5를 추론으로 붙이지 않는다(판정 규칙 13).
+    단, 오류 찾기 문항에서 결론만 쓰고 이유를 쓰지 않은 답안은 판정 규칙 13에 따라
+    기준 답 줄의 코드를 붙이고 J0으로 기록한다.""")
+assert V12_CODE_RULES_C1_NARROW != V12_CODE_RULES
 
 V12_J_RULES = """J 판정 세부 규칙 (v1.2):
 1. 조건·이유를 명시했거나, 옳은 수학적 전개가 문항 목표의 조건을 완결되게 담으면 J2
@@ -164,6 +180,7 @@ SCHEMA_WITH_CODEBOOK = """{
             "reason": "판정 근거 한 문장", "depends_on": 원인 줄 번호 또는 null}],
  "main_error_code": "첫 독립 wrong 줄의 R코드, 없으면 null",
  "justification_level": "J0|J1|J2|not_applicable",
+ "justification_reason": "J를 그렇게 판정한 근거 한 문장",
  "math_result_correct": true,
  "input_status": "confirmed|not_attempted|unreadable",
  "review_needed": false,
@@ -222,6 +239,8 @@ def tool_schema(mode: str) -> dict:
         props.update({
             "main_error_code": {"type": ["string", "null"], "description": "첫 독립 wrong 줄의 R코드, 없으면 null"},
             "justification_level": {"type": "string", "enum": ["J0", "J1", "J2", "not_applicable"]},
+            # 1.9 — J 판정 근거 (J 불일치 확인용, 판정 규칙은 그대로)
+            "justification_reason": {"type": "string", "description": "J를 그렇게 판정한 근거 한 문장"},
             "review_needed": {"type": "boolean"},
             "review_reason": {"type": "string"},
             "response_complete": {"type": "boolean",
@@ -235,7 +254,7 @@ def tool_schema(mode: str) -> dict:
                                           "required": ["code"]},
                                 "description": "main_error_code 줄에 함께 성립한 다른 코드 후보와 근거, 없으면 []"},
         })
-        required += ["main_error_code", "justification_level", "review_needed",
+        required += ["main_error_code", "justification_level", "justification_reason", "review_needed",
                      "response_complete", "missing_criteria", "code_candidates"]
     else:
         props["notes"] = {"type": "string"}
@@ -274,7 +293,7 @@ def build_prompt(mats: dict, problem_id: str, mode: str = "with_codebook") -> di
     parts.append("<줄별 기준 판정표>\n" + _criteria_block(mats, problem_id, with_codes) + "\n</줄별 기준 판정표>")
     parts.append("<판정 규칙>\n" + _rules_block(mats, with_codes) + "\n</판정 규칙>")
     if with_codes:
-        parts.append(V12_CODE_RULES)
+        parts.append(V12_CODE_RULES_C1_NARROW if C1_NARROW else V12_CODE_RULES)
 
     steps = [
         "1) 학생 답안을 줄로 나눈다 (학생의 번호 매김 또는 줄바꿈을 따른다)",
