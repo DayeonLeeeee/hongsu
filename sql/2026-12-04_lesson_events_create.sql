@@ -15,6 +15,8 @@ CREATE TABLE IF NOT EXISTS lesson_events (
   client text,         -- 예: student.html@field-1
   mock text,           -- ?mock= 시험 경로이면 그 이름 (현장 기록과 구분)
   payload jsonb,       -- 프론트가 보낸 본문 전체 (hint_used, ocr_original, submitted, line_mapping 등)
+  result_status text,  -- grade_shown·grade_done: pass | retry(틀린 줄) | incomplete(미완) | abstain(기권) | rewrite(백지·판독 불가)
+  retry_reason text,   -- 2차 problem_start: 왜 다시 푸는지 (retry | incomplete | abstain)
   request_id text,
   git_commit text
 );

@@ -488,6 +488,9 @@ def test_lesson_event_saved_with_full_payload(env, monkeypatch):
     assert (row["student_id"], row["problem_id"], row["attempt"], row["event"], row["client_ts"]) == \
         ("S01", "INV-R-03", 1, "hint_used", "2026-12-08T01:02:03.000Z")
     assert row["payload"]["code"] == "R5" and row["mock"] is None   # extra 키는 payload에 그대로
+    env.client.post("/lesson_events", json=dict(HINT_EVENT, event="grade_shown", result_status="abstain"))
+    env.client.post("/lesson_events", json=dict(HINT_EVENT, event="problem_start", attempt=2, retry_reason="incomplete"))
+    assert (saved[1]["result_status"], saved[2]["retry_reason"]) == ("abstain", "incomplete")
     assert set(row) <= set(db.EVENT_COLUMNS)
 
 

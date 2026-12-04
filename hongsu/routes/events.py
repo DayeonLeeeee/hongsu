@@ -43,6 +43,8 @@ def lesson_event() -> ResponseReturnValue:
         "client_ts": get_str(data, "ts", max_len=40) or None,
         "client": get_str(data, "client", max_len=100) or None,
         "mock": get_str(data, "mock", max_len=40) or None,
+        "result_status": get_str(data, "result_status", max_len=20) or None,
+        "retry_reason": get_str(data, "retry_reason", max_len=20) or None,
         "payload": data,
         "request_id": current_request_id(),
         "git_commit": rv2_grader.code_commit(),

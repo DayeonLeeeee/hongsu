@@ -43,6 +43,9 @@ EVENT_COLUMNS = {
     "student_id": "text", "problem_id": "text", "attempt": "integer", "event": "text",
     "answer_id": "text", "client_ts": "text", "client": "text", "mock": "text",
     "payload": "jsonb", "request_id": "text", "git_commit": "text",
+    # 12/4: 일반 재시도와 미완·기권 재시도를 구분하는 상태값 (화면이 보냄)
+    "result_status": "text",   # grade_shown·grade_done: pass | retry | incomplete | abstain | rewrite
+    "retry_reason": "text",    # 2차 problem_start: 왜 다시 푸는지 (retry | incomplete | abstain)
 }
 
 _DDL_EVENTS = ["CREATE TABLE IF NOT EXISTS lesson_events ("

@@ -196,7 +196,7 @@ test('unjudged: 안B explain separates 미완 and 기권, no codes', () => {
     assert.equal(v.unjudged, 'incomplete');
   }
   const a = core.studentView(unj({ review_needed: true, feedback: { feedback: '서버 말' } }), 1, c);
-  assert.equal(a.message, 'AI가 이 풀이를 판단하지 못했어요. 한 줄에 한 단계씩 다시 써 보세요.');
+  assert.equal(a.message, '풀이를 정확히 읽지 못했어요. 한 줄에 한 단계씩 다시 써 보세요.');
   assert.equal(a.primaryLabel, '다시 쓰기');
   assert.equal(a.unjudged, 'abstain');
 });

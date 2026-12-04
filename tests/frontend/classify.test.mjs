@@ -19,6 +19,19 @@ test('retry cases', () => {
   ];
   for (const c of cases) assert.equal(core.classifyResult(c), 'retry');
 });
+test('review_needed alone (e.g. J) does not force a retry: answer and wrong lines decide (12/4)', () => {
+  assert.equal(core.classifyResult(g({ review_needed: true, review_reason: 'J1·J2 경계' })), 'pass');
+  assert.equal(core.classifyResult(g({ review_needed: true, steps: [{ status: 'wrong' }] })), 'retry');
+  assert.equal(core.classifyResult(g({ review_needed: true, math_result_correct: false })), 'retry');
+});
+test('resultStatus separates ordinary retry from 미완·기권 for the record', () => {
+  assert.equal(core.resultStatus(g({})), 'pass');
+  assert.equal(core.resultStatus(g({ review_needed: true })), 'pass');
+  assert.equal(core.resultStatus(g({ steps: [{ status: 'wrong' }] })), 'retry');
+  assert.equal(core.resultStatus(g({ math_result_correct: null, response_complete: false })), 'incomplete');
+  assert.equal(core.resultStatus(g({ math_result_correct: null, review_needed: true })), 'abstain');
+  assert.equal(core.resultStatus(g({ input_status: 'unreadable' })), 'rewrite');
+});
 test('rewrite cases', () => {
   assert.equal(core.classifyResult(g({ input_status: 'not_attempted' })), 'rewrite');
   assert.equal(core.classifyResult(g({ input_status: 'unreadable' })), 'rewrite');
