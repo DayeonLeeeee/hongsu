@@ -190,11 +190,16 @@ button{cursor:pointer;background:none;border:0}
 .cq-toggle{grid-column:2;grid-row:1 / span 2;display:flex;align-items:center;gap:6px;font-size:16px;font-weight:700;color:var(--chalk-dim);padding:2px 0}
 .cq-toggle svg{width:18px;height:18px;stroke:currentColor;stroke-width:2.2;fill:none;transition:transform .2s ease-out}
 .cq.expanded .cq-toggle svg{transform:rotate(180deg)}
-/* 필기 칸: 종이 비율 그대로(늘이지 않음), 아래로 길게. 손가락 하나=쓰기, 두 손가락=위아래로 넘기기.
-   S Pen을 쓰면 펜=쓰기, 손가락=넘기기(브라우저 스크롤). */
-.draw-area{flex:1;overflow-x:hidden;overflow-y:auto;touch-action:none;cursor:crosshair;position:relative;overscroll-behavior:contain}
-.draw-area.pen-mode{touch-action:pan-y}
+/* 필기 칸: 종이 비율 그대로(늘이지 않음), 아래로 길게. 쓰는 중에 종이가 밀리지 않도록 손으로는 넘기지 않고,
+   오른쪽 아래 '위로·아래로' 버튼으로만 넘긴다(12/6: 쓰다가 손바닥·손가락에 너무 쉽게 내려감). */
+.draw-wrap{flex:1;position:relative;min-height:0;display:flex}
+.draw-area{flex:1;overflow-x:hidden;overflow-y:hidden;touch-action:none;cursor:crosshair;position:relative;overscroll-behavior:contain}
 .draw-area canvas{display:block}
+.page-nav{position:absolute;right:16px;bottom:16px;display:flex;flex-direction:column;gap:10px;z-index:5}
+.page-nav button{width:72px;height:64px;border-radius:14px;border:1.5px solid var(--rule);background:rgba(255,255,255,.92);
+  font-size:16px;font-weight:700;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.page-nav button svg{width:22px;height:22px;stroke:currentColor;stroke-width:2.4;fill:none}
+.page-nav button:disabled{opacity:.35}
 .canvas-toolbar .tb-hint{font-size:14px;color:var(--ink-soft);margin-right:4px}
 
 .action-row{display:flex;gap:16px}
@@ -822,7 +827,7 @@ var HongsuCore = (function () {
   <div class="canvas-toolbar">
     <button class="tb tb-done" type="button" onclick="closeCanvas()">완료</button>
     <div class="gap"></div>
-    <span class="tb-hint" id="tb-hint">두 손가락으로 밀면 아래로 넘어가요</span>
+    <span class="tb-hint" id="tb-hint">칸이 모자라면 오른쪽 아래 '아래로'를 눌러요</span>
     <button class="tb" id="tb-pen" type="button" onclick="setTool('pen')">펜</button>
     <button class="tb" id="tb-eraser" type="button" onclick="setTool('eraser')">지우개</button>
     <span class="div" aria-hidden="true"></span>
@@ -837,8 +842,14 @@ var HongsuCore = (function () {
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
   </button>
   <details class="cref" id="canvas-ref" hidden><summary id="canvas-ref-sum">1차 풀이 보기</summary><div id="canvas-ref-body"></div></details>
-  <div class="draw-area">
-    <canvas id="draw-canvas"></canvas>
+  <div class="draw-wrap">
+    <div class="draw-area">
+      <canvas id="draw-canvas"></canvas>
+    </div>
+    <div class="page-nav">
+      <button type="button" id="page-up" onclick="turnPage(-1)" aria-label="종이 위로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>위로</button>
+      <button type="button" id="page-down" onclick="turnPage(1)" aria-label="종이 아래로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>아래로</button>
+    </div>
   </div>
 </div>
 
@@ -1436,7 +1447,7 @@ function openProblem(seqIndex, attempt, opts) {
     strokes = [];
     if (drawCtx) clearCanvasPixels();
     const area = document.querySelector('#s-canvas .draw-area');
-    if (area) area.scrollTop = 0;   // 새 문항은 종이 맨 위부터
+    if (area) { area.scrollTop = 0; updatePageNav(); }   // 새 문항은 종이 맨 위부터
   }
   renderBoard(currentProblem(), seqIndex, app.items.length, attempt, { firstAppearance: !!(opts && opts.firstAppearance) });
   document.getElementById('btn-photo').hidden = CFG.FIELD_MODE;
@@ -1576,7 +1587,21 @@ function fitCanvas() {
   if (!strokes.length) { const g = RULE_GAP; pickRuleGap(); if (g !== RULE_GAP) clearCanvasPixels(); }
   c.style.width = w + 'px';
   c.style.height = Math.round(w * CANVAS_H / CANVAS_W) + 'px';
-  area.classList.toggle('pen-mode', hasSPen());
+  updatePageNav();
+}
+
+// 종이 넘기기: 보이는 높이의 70%씩(앞 줄 몇 개가 겹쳐 보여 이어 쓰기 쉽게)
+function turnPage(dir) {
+  const area = document.querySelector('#s-canvas .draw-area');
+  area.scrollTo({ top: area.scrollTop + dir * Math.round(area.clientHeight * 0.7), behavior: 'smooth' });
+  setTimeout(updatePageNav, 350);
+  try { logEvent('page_turn', { extra: { dir: dir > 0 ? 'down' : 'up' } }); } catch (e) { /* 기록은 흐름을 막지 않는다 */ }
+}
+function updatePageNav() {
+  const area = document.querySelector('#s-canvas .draw-area');
+  if (!area) return;
+  document.getElementById('page-up').disabled = area.scrollTop <= 2;
+  document.getElementById('page-down').disabled = area.scrollTop + area.clientHeight >= area.scrollHeight - 2;
 }
 
 function setTool(tool) {
@@ -1598,8 +1623,8 @@ function getCanvasPos(e) {
   };
 }
 
-// 손가락: 하나는 쓰기, 둘 이상은 넘기기. 두 번째 손가락이 닿으면 첫 손가락으로 막 시작한 선은 지운다
-// (엄지·검지를 같이 대고 밀 때 직선이 줄줄 생기던 문제). 쓰는 중에는 한 포인터만 받는다.
+// 손가락: 하나는 쓰기. 두 손가락 이상이 닿으면 아무것도 하지 않고, 첫 손가락으로 막 시작한 선은 지운다
+// (엄지·검지를 같이 대고 밀 때 직선이 줄줄 생기던 문제). 손으로는 종이를 넘기지 않는다(버튼으로만). 한 포인터만 받는다.
 const touches = new Map();   // pointerId -> {x, y}
 let gesture = null;          // 두 손가락 넘기기 중: { y: 이전 평균 y }
 let drawPointer = null;
@@ -1647,13 +1672,7 @@ function onPointerMove(e) {
   if (e.pointerType === 'touch' && hasSPen()) return;
   if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (gesture) {
-      e.preventDefault();
-      const y = touchAvgY();
-      document.querySelector('#s-canvas .draw-area').scrollTop -= (y - gesture.y);
-      gesture.y = y;
-      return;
-    }
+    if (gesture) { e.preventDefault(); return; }
   }
   if (!isDrawing || e.pointerId !== drawPointer) return;
   e.preventDefault();
@@ -1692,10 +1711,6 @@ function hasSPen() {
 document.addEventListener('pointerdown', e => {
   if (e.pointerType === 'pen' && !window._spenDetected) {
     window._spenDetected = true;
-    const area = document.querySelector('#s-canvas .draw-area');
-    if (area) area.classList.add('pen-mode');   // 펜으로 쓰고 손가락으로 넘긴다
-    const hint = document.getElementById('tb-hint');
-    if (hint) hint.textContent = '손가락으로 밀면 아래로 넘어가요';
   }
 }, { capture: true });
 
