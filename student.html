@@ -1468,7 +1468,7 @@ function openProblem(seqIndex, attempt, opts) {
 function retryRefHtml() {
   const r = app.retryRef;
   const lines = '<ol class="lines result-lines" aria-label="1차 풀이">' + r.lines.map(l =>
-    `<li class="${l.wrong ? 'wrong' : ''}"><span class="n">${l.n}</span><span class="t">${esc(l.text)}</span>${l.wrong ? '<span class="tag">다시 볼 줄</span>' : ''}</li>`).join('') + '</ol>';
+    `<li class="${l.wrong ? 'wrong' : ''}"><span class="n">${l.n}</span><span class="t">${esc(prettyMath(l.text))}</span>${l.wrong ? '<span class="tag">다시 볼 줄</span>' : ''}</li>`).join('') + '</ol>';
   return `<h3 class="ref-title">1차 풀이</h3>${lines}${r.text ? `<p class="ref-q">${esc(r.text)}</p>` : ''}`;
 }
 function renderRetryRef() {
@@ -1517,7 +1517,8 @@ function initCanvas() {
   const c = document.getElementById('draw-canvas');
   c.width = CANVAS_W;
   c.height = CANVAS_H;
-  drawCtx = c.getContext('2d');
+  // desynchronized: 펜 끝과 획 사이의 지연을 줄인다(지원하지 않는 브라우저는 무시)
+  drawCtx = c.getContext('2d', { desynchronized: true });
   clearCanvasPixels();
 
   c.addEventListener('pointerdown', onPointerDown, { passive: false });
@@ -1657,6 +1658,35 @@ function setTool(tool) {
 }
 
 const ERASER_W = 40;   // 지우개 굵기(캔버스 단위)
+// 펜 굵기: 누르는 힘과 상관없이 화면에서 늘 같은 굵기(약 2.6px). 힘을 빼면 획이 가늘어져 흐리고 들쭉날쭉하던 문제(12/6)
+const PEN_SCREEN_PX = 2.6;
+function penWidth() {
+  const k = document.getElementById('draw-canvas').getBoundingClientRect().width / CANVAS_W || 0.5;
+  return Math.min(8, Math.max(3, PEN_SCREEN_PX / k));
+}
+// 점과 점 사이를 곧은 선 대신 부드러운 곡선(가운데점을 잇는 2차 곡선)으로 잇는다
+function drawSmoothTo(ctx, st, p) {
+  const pts = st.points, n = pts.length;
+  if (n < 2) return;
+  const a = pts[n - 2];
+  const mid = { x: (a.x + p.x) / 2, y: (a.y + p.y) / 2 };
+  const from = st._mid || a;
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.quadraticCurveTo(a.x, a.y, mid.x, mid.y);
+  ctx.stroke();
+  st._mid = mid;
+}
+function finishSmooth(ctx, st) {
+  const pts = st.points, n = pts.length;
+  if (n === 1) {   // 점 하나: 톡 찍은 점도 보이게
+    ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y, st.width / 2, 0, Math.PI * 2);
+    if (st.tool === 'eraser') ctx.fill(); else { ctx.fillStyle = PEN_INK; ctx.fill(); }
+    return;
+  }
+  const from = st._mid || pts[n - 2], last = pts[n - 1];
+  ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(last.x, last.y); ctx.stroke();
+}
 function moveEraserRing(e) {
   const ring = document.getElementById('eraser-ring');
   if (currentTool !== 'eraser' || (e.pointerType === 'touch' && hasSPen())) { ring.style.display = 'none'; return; }
@@ -1710,7 +1740,7 @@ function onPointerDown(e) {
   drawPointer = e.pointerId;
   isDrawing = true;
   const pos = getCanvasPos(e);
-  const width = currentTool === 'eraser' ? ERASER_W : Math.max(2, 6 * pos.pressure);
+  const width = currentTool === 'eraser' ? ERASER_W : penWidth();
   currentStroke = { points: [pos], tool: currentTool, width, pointerType: e.pointerType };
   drawCtx.beginPath();
   drawCtx.moveTo(pos.x, pos.y);
@@ -1733,15 +1763,15 @@ function onPointerMove(e) {
   }
   if (!isDrawing || e.pointerId !== drawPointer) return;
   e.preventDefault();
-  const pos = getCanvasPos(e);
-  currentStroke.points.push(pos);
-  if (currentTool === 'pen') {
-    drawCtx.lineWidth = Math.max(2, 6 * pos.pressure);
+  // 화면 한 번 그릴 사이에 들어온 펜 점들까지 모두 쓴다(빨리 쓸 때 획이 각지지 않게)
+  const evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+  for (const ev of evs) {
+    const pos = getCanvasPos(ev);
+    const last = currentStroke.points[currentStroke.points.length - 1];
+    if (Math.abs(pos.x - last.x) + Math.abs(pos.y - last.y) < 0.8) continue;   // 거의 같은 점은 건너뛴다
+    currentStroke.points.push(pos);
+    drawSmoothTo(drawCtx, currentStroke, pos);
   }
-  drawCtx.lineTo(pos.x, pos.y);
-  drawCtx.stroke();
-  drawCtx.beginPath();
-  drawCtx.moveTo(pos.x, pos.y);
 }
 
 function onPointerUp(e) {
@@ -1752,10 +1782,12 @@ function onPointerUp(e) {
   if (!isDrawing || (e && e.pointerId !== drawPointer)) return;
   isDrawing = false;
   drawPointer = null;
-  drawCtx.globalCompositeOperation = 'source-over';
   if (currentStroke && currentStroke.points.length > 0) {
+    finishSmooth(drawCtx, currentStroke);
+    delete currentStroke._mid;
     strokes.push(currentStroke);
   }
+  drawCtx.globalCompositeOperation = 'source-over';
   currentStroke = null;
 }
 
@@ -1812,10 +1844,9 @@ function redrawAll() {
       drawCtx.globalCompositeOperation = 'source-over';
       drawCtx.strokeStyle = PEN_INK;
     }
-    s.points.forEach((p, i) => {
-      if (i === 0) { drawCtx.moveTo(p.x, p.y); }
-      else { drawCtx.lineTo(p.x, p.y); drawCtx.stroke(); drawCtx.beginPath(); drawCtx.moveTo(p.x, p.y); }
-    });
+    const st = { points: [], width: s.width, tool: s.tool };
+    s.points.forEach(p => { st.points.push(p); drawSmoothTo(drawCtx, st, p); });
+    finishSmooth(drawCtx, st);
   });
   drawCtx.globalCompositeOperation = 'source-over';
 }
@@ -1960,14 +1991,20 @@ function updateGradeState() {
 
 function autosize(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
 
+// 보기용 표기: 인식 결과의 f^(-1)을 화면에서만 f⁻¹로 보여 준다(12/6). 채점·기록에 들어가는 글은 원래 그대로.
+// 고친 줄도 화면의 ⁻¹을 다시 ^(-1)로 되돌려 저장한다(원래 글에 ^(-1)이 있던 줄만).
+function prettyMath(t) { return String(t == null ? '' : t).replace(/\^\(-1\)/g, '⁻¹'); }
+function rawMath(t) { return String(t).replace(/⁻¹/g, '^(-1)'); }
+
 function renderRows() {
   // 줄이 아예 없어지지 않게: 최소 한 줄은 늘 남긴다(OCR이 빈 결과여도 빈 줄 하나).
   if (!app.rows.length) app.rows.push({ k: ++app.rowSeq, orig: null, text: '' });
+  app.rows.forEach(r => { if (r.pf === undefined) r.pf = prettyMath(r.text) !== r.text; });
   const onlyOne = app.rows.length <= 1;
   document.getElementById('ocr-result').innerHTML = app.rows.map((r, i) => `
     <li data-k="${r.k}"><span class="n">${i + 1}</span>
       <textarea class="line-input" rows="1" inputmode="text" enterkeyhint="done" autocomplete="off" autocapitalize="off"
-        autocorrect="off" spellcheck="false" aria-label="${i + 1}번째 줄">${esc(r.text)}</textarea>
+        autocorrect="off" spellcheck="false" aria-label="${i + 1}번째 줄">${esc(prettyMath(r.text))}</textarea>
       <button class="line-del" type="button" aria-label="${i + 1}번째 줄 삭제"${onlyOne ? ' disabled' : ''}>삭제</button></li>`).join('');
   document.querySelectorAll('#ocr-result .line-input').forEach(autosize);
   updateGradeState();
@@ -2027,7 +2064,7 @@ document.getElementById('ocr-result').addEventListener('input', e => {
   if (/[\r\n]/.test(ta.value)) ta.value = ta.value.replace(/[\r\n]+/g, ' ');
   const i = rowIndexOf(ta);
   if (i < 0) return;
-  app.rows[i].text = ta.value;
+  app.rows[i].text = app.rows[i].pf ? rawMath(ta.value) : ta.value;
   clearUndo();
   autosize(ta);
   updateGradeState();
@@ -2291,8 +2328,8 @@ function showResult() {
       else if (l.status === 'ok' && showChecks) side = ICON_CHECK;
       const ex = l.explanation ? `<span class="ex">${esc(l.explanation)}</span>` : '';
       const wave = l.status === 'wrong'
-        ? `<span class="wave${drawWave ? ' draw' : ''}" aria-hidden="true">${esc(l.text)}</span>` : '';
-      return `<li class="${cls}"><span class="n">${l.n}</span><span class="t">${esc(l.text)}${wave}</span>${side}${ex}</li>`;
+        ? `<span class="wave${drawWave ? ' draw' : ''}" aria-hidden="true">${esc(prettyMath(l.text))}</span>` : '';
+      return `<li class="${cls}"><span class="n">${l.n}</span><span class="t">${esc(prettyMath(l.text))}${wave}</span>${side}${ex}</li>`;
     }).join('') + '</ol>';
   }
 
