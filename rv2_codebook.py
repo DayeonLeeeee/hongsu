@@ -140,6 +140,30 @@ def figures_for(problem_id: str) -> list:
     return out
 
 
+def figure_view(problem_id: str) -> dict:
+    """학생 화면용 그림. 파일이 있는 것만 url로 준다.
+    image: 묶음 한 장(교과서 2×2, 기호 포함), figures: 낱장 [{label, url}], source: 그림 아래 출처 문구."""
+    fig = get().get("figures", {}).get(problem_id)
+    if not fig:
+        return {"image": None, "figures": [], "source": ""}
+    all_file = fig.get("all")
+    image = f"/static/problems/{all_file}" if all_file and os.path.exists(os.path.join(FIGURE_DIR, all_file)) else None
+    items = [{"label": f["label"], "url": f["url"]} for f in figures_for(problem_id) if f["url"]]
+    return {"image": image, "figures": items, "source": fig.get("source", "") if (image or items) else ""}
+
+
+def _front_figures(problem_id: str) -> dict:
+    v = figure_view(problem_id)
+    out = {}
+    if v["image"]:
+        out["figure_image"] = v["image"]
+    if v["figures"]:
+        out["figures"] = v["figures"]
+    if v["source"]:
+        out["figure_source"] = v["source"]
+    return out
+
+
 def get() -> dict:
     global _mats
     if _mats is None:
@@ -193,8 +217,9 @@ def problems_for_server_db() -> list:
             "chapter": "함수와 그래프",
             "score": 100,
             "rubric": [], "model_answer": "", "feedback_example": "", "grading_rules": "",
-            # 그림 자리. 프론트 figures({label, path})와 형식이 달라 연결 전까지 다른 이름으로 둔다.
+            # 그림 자리(관리용: 파일 이름·설명·url). 학생 화면용은 아래 figure_image / figures / figure_source.
             "figure_slots": figures_for(p["problem_id"]),
+            **_front_figures(p["problem_id"]),
             # 수업안: 이번 현장 적용에서 뺀 문항은 지우지 않고 '쓰지 않음'으로 표시 (화면 순서는 student.html LESSON_SEQUENCE)
             "field_use": p["problem_id"] not in get().get("field_excluded", []),
         })

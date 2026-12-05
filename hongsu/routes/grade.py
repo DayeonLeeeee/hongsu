@@ -115,6 +115,7 @@ def grade_rv2_endpoint() -> ResponseReturnValue:
             "completion_status": {True: "incomplete", False: "complete"}.get(res.get("stopped_midway")),
             "missing_criteria": res.get("missing_criteria", []),      # 대응 풀이가 없는 기준 번호 (코드 아님, 피드백용)
             "code_candidates": res.get("code_candidates", []),        # 복수 코드 후보 (프롬프트 1.8~, DB code_candidates 컬럼)
+            "other_code_candidates": res.get("other_code_candidates", []),   # 다른 R코드 오개념 (1.11~, 기록용, 학생 화면에는 안 씀)
             "validation_issues": rec.get("validation_issues", []),
             "error": rec.get("error"),
             # ── 재현성 필드 (README 규칙 5) ──

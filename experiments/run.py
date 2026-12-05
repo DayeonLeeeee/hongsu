@@ -439,7 +439,8 @@ def cmd_1_4(a):
 
 V31_XLSX = os.path.join(ROOT, "materials", "dataset_rv31.xlsx")
 V31_COLS = {"expert_33.csv": ("전문가_코드_v31", "전문가_첫오류_v31"), "holdout45.csv": ("확정_주_v31", "첫오류_v31"),
-            "converted_5.csv": ("전문가_코드_v31", "")}
+            "converted_5.csv": ("전문가_코드_v31", ""),
+            "g1_3.csv": ("전문가_코드_v31", "")}   # 12/5: 수업안 신설 문항 G1 대표 오답 3건 (answers/에 따로 둠)
 
 
 def cmd_v31(a):
@@ -450,6 +451,7 @@ def cmd_v31(a):
         say("materials/dataset_rv31.xlsx 만듦 (바뀐 칸: 엑셀 CHANGES_v3.1 시트)")
     os.environ["RV2_XLSX"] = V31_XLSX      # run_batch.py가 이 자료로 프롬프트를 만든다
     os.environ["RV2_C1"] = a.c1            # narrow(기본) = 1.10 C-1 수정안, original = 1.9 (prompts/rv2.py)
+    os.environ["RV2_OTHER_CODES"] = a.other_codes   # off(기본) = 1.10, on = 1.11 다른 R코드 오개념 칸
     sets = []
     for name, (code_col, first_col) in V31_COLS.items():
         p = os.path.join(ANSWERS, name)
@@ -515,6 +517,8 @@ def main(argv=None):
     ap.add_argument("--grade", action="store_true", help="1-8: 채점 영향까지 (채점 비용)")
     ap.add_argument("--c1", choices=["original", "narrow"], default="narrow",
                     help="v31: C-1 문구. narrow(기본) = 수정안(프롬프트 1.10, 12/4 반영 결정), original = 원문(1.9)")
+    ap.add_argument("--other-codes", choices=["on", "off"], default="off",
+                    help="v31: 다른 R코드 오개념 기록 칸. on(기본) = 프롬프트 1.11, off = 1.10 (--c1 narrow일 때)")
     ap.add_argument("--problem", default="", help="v31: 이 문항(problem_id)만 채점·집계. 예: INV-R-03")
     ap.add_argument("--engines", default="gemini,mathpix,claude,azure", help="1-8: 비교할 OCR 엔진")
     a = ap.parse_args(argv)

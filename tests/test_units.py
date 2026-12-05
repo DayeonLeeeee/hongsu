@@ -146,6 +146,7 @@ PROMPT_FINGERPRINT = {
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.8-xdfcadb76": "8144a76338e50d94",  # 1.8: 교수님 11/26 — 4번 누락 코드 문장·main_error_code 괄호 삭제, code_candidates
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.9-xdfcadb76": "c3c2c24628b988a0",  # 1.9: justification_reason 칸
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76": "2f318f687cd13797",  # 1.10: C-1 수정안 (12/4 기본값)
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.11-xdfcadb76": "45a861bc78e95cfb",  # 1.11: 다른 R코드 오개념 칸 (12/5, 코드 비운 wrong 줄에만)
 }
 
 
@@ -353,17 +354,26 @@ def test_g1_figure_slots_fill_when_files_arrive(tmp_path, monkeypatch):
     monkeypatch.setattr(rv2_codebook, "FIGURE_DIR", str(tmp_path))
     figs = rv2_codebook.figures_for("INV-R-G1")
     assert [f["label"] for f in figs] == ["ㄱ", "ㄴ", "ㄷ", "ㄹ"] and all(f["url"] is None for f in figs)
-    (tmp_path / "INV-R-G1_a.png").write_bytes(b"\x89PNG")
+    assert rv2_codebook.figure_view("INV-R-G1") == {"image": None, "figures": [], "source": ""}
+    (tmp_path / "INV-R-G1_tb_a.png").write_bytes(b"\x89PNG")
     figs = rv2_codebook.figures_for("INV-R-G1")
-    assert figs[0]["url"] == "/static/problems/INV-R-G1_a.png" and figs[1]["url"] is None
+    assert figs[0]["url"] == "/static/problems/INV-R-G1_tb_a.png" and figs[1]["url"] is None
+    v = rv2_codebook.figure_view("INV-R-G1")
+    assert v["image"] is None and v["figures"] == [{"label": "ㄱ", "url": "/static/problems/INV-R-G1_tb_a.png"}]
+    assert v["source"] == "출처: 동아출판 공통수학2 108쪽"
     assert rv2_codebook.figures_for("INV-R-01") == []
 
 
-def test_g1_slots_not_sent_as_front_figures():
-    """프론트 figures({label, path})와 연결하기 전까지 서버는 figure_slots로만 준다."""
+def test_g1_textbook_figure_sent_to_front():
+    """12/5: 교과서 묶음 그림(INV-R-G1_tb_all.png)이 있으면 학생 화면에 한 장으로, 출처와 함께 준다."""
     import rv2_codebook
     g1 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-G1"][0]
-    assert "figures" not in g1 and len(g1["figure_slots"]) == 4
+    assert g1["figure_image"] == "/static/problems/INV-R-G1_tb_all.png"
+    assert g1["figure_source"] == "출처: 동아출판 공통수학2 108쪽"
+    assert g1["correct_answer"] == "ㄱ, ㄹ" and g1["statement"].endswith("(각 함수의 공역은 치역과 같다.)")
+    assert len(g1["figure_slots"]) == 4
+    p01 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-01"][0]
+    assert "figure_image" not in p01 and "figures" not in p01 and "figure_source" not in p01
 
 
 def test_c1_narrow_variant(monkeypatch):
@@ -377,6 +387,7 @@ def test_c1_narrow_variant(monkeypatch):
     assert orig.PORT_VERSION == "hongsu-rv2-1.9"
     p19 = orig.build_prompt(mats, "INV-R-03")["user_template"]
     monkeypatch.delenv("RV2_C1")
+    monkeypatch.setenv("RV2_OTHER_CODES", "off")   # 1.10 그대로 비교 (1.11의 다른 R코드 칸은 아래 테스트)
     nar = importlib.reload(base)
     try:
         assert nar.PORT_VERSION == "hongsu-rv2-1.10"
@@ -388,7 +399,53 @@ def test_c1_narrow_variant(monkeypatch):
         assert p110.replace(new, old) == p19
         assert "justification_reason" in nar.tool_schema("with_codebook")["input_schema"]["required"]
     finally:
+        monkeypatch.delenv("RV2_OTHER_CODES")
         importlib.reload(base)
+
+
+def test_other_codes_block_is_record_only(monkeypatch):
+    """1.11 (RV2_OTHER_CODES=on): 문항 밖 R코드 정의와 other_code_candidates 칸만 더해지고, 1.10의 나머지 프롬프트는 그대로다."""
+    import importlib
+    from prompts import rv2 as base
+    import rv2_codebook
+    mats = rv2_codebook.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "materials", "dataset_rv31.xlsx"))
+    monkeypatch.setenv("RV2_OTHER_CODES", "off")
+    off = importlib.reload(base)
+    p110 = off.build_prompt(mats, "INV-R-01")["user_template"]
+    monkeypatch.setenv("RV2_OTHER_CODES", "on")
+    on = importlib.reload(base)
+    try:
+        assert on.PORT_VERSION == "hongsu-rv2-1.11"
+        b = on.build_prompt(mats, "INV-R-01")
+        p111 = b["user_template"]
+        block = p111[p111.index("<다른 R코드 오개념 (기록용)>"):p111.index("</다른 R코드 오개념 (기록용)>")]
+        assert "R10. 역함수 표기를 역수로 읽음" in block and "R8." not in block   # 문항 코드(R8)는 빠진다
+        assert b["allowed_codes"] == ["R8"]                                       # 주 코드 범위는 그대로
+        stripped = p111.replace(block + "</다른 R코드 오개념 (기록용)>\n\n", "")
+        line = stripped[stripped.index(',\n "other_code_candidates"'):stripped.index("[])\n}") + 3]
+        assert stripped.replace(line, "") == p110
+        req = on.tool_schema("with_codebook")["input_schema"]["required"]
+        assert "other_code_candidates" in req
+    finally:
+        monkeypatch.delenv("RV2_OTHER_CODES")
+        importlib.reload(base)
+
+
+def test_other_code_candidates_only_on_uncoded_wrong_lines():
+    """'다른 R코드' 칸은 문항 코드로 설명되지 않아 code를 비운 wrong 줄에만 남는다 (12/5)."""
+    from tests.test_rv2_sanitize import FakeClient, _tool_block
+    res = good()   # 2번 줄: wrong · R8 (문항 코드)
+    res["lines"].append({"no": 3, "student_text": "f^(-1)(1)=1/3", "judgment": "wrong", "code": None,
+                         "quote": "f^(-1)(1)=1/3", "reason": "역수로 읽음"})
+    res["other_code_candidates"] = [
+        {"code": "r10", "line": "3", "reason": "f⁻¹을 1/f로 읽음"},   # 남음: 코드 비운 wrong 줄
+        {"code": "R5", "line": 2, "reason": "R8이 붙은 줄"},          # 빠짐: 문항 코드가 붙은 줄
+        {"code": "R10", "line": 1, "reason": "ok 줄"},                # 빠짐: wrong이 아님
+        {"code": "R10", "reason": "줄 번호 없음"},                    # 빠짐
+        "R8", {"code": "X"}]
+    rec = g.diagnose(FakeClient([[_tool_block(res)]]), PID, ANSWER + "\n3) f^(-1)(1)=1/3", model="claude-opus-5-5")
+    assert rec["result"]["other_code_candidates"] == [{"code": "R10", "line": 3, "reason": "f⁻¹을 1/f로 읽음"}]
+    assert rec["validation_issues"] == []   # 다른 R코드 칸은 재시도 사유가 아니다
 
 
 

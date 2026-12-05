@@ -563,10 +563,14 @@ def test_justification_reason_is_returned_and_saved(env, monkeypatch):
     monkeypatch.setattr(db, "insert_rv2", lambda row: saved.append(row))
     res = good()
     res["justification_reason"] = "f(1)=3을 읽기만 하고 조건 설명이 없어 J0"
+    res["lines"].append({"no": 3, "student_text": "f^(-1)(1)=1/3", "judgment": "wrong", "code": None,
+                         "quote": "f^(-1)(1)=1/3", "reason": "역수로 읽음"})
+    res["other_code_candidates"] = [{"code": "R10", "line": 3, "reason": "f⁻¹을 1/f로 읽음"}]
     env.claude.result = res
     d = env.client.post("/grade", json={"problem_id": "INV-R-01", "solution_text": ANSWER}).get_json()
     assert d["justification_reason"] == res["justification_reason"]
     assert saved[0]["justification_reason"] == res["justification_reason"]
+    assert saved[0]["other_code_candidates"] == d["other_code_candidates"] == [{"code": "R10", "line": 3, "reason": "f⁻¹을 1/f로 읽음"}]
     assert "justification_reason" in db.RV2_COLUMNS
 
 

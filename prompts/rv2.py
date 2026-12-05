@@ -39,10 +39,18 @@ import re
 
 CODEBOOK_VERSION = "R-v2"             # 엑셀에 버전이 없을 때만 쓰는 기본값 (실제 값은 mats["codebook_version"])
 BUILDER_VERSION = "kit-1.2-20261022"  # v1.2: 33건 개발셋 교정 패치 (J 6규칙, C-1~C-5)
-_PORT_BASE = "hongsu-rv2-1.9"       # hongsu 이식본 버전 (1.2: R-v3 규칙 11·12 대응, 1.3: 출력 형식 규칙 추가 — 판정 기준 변경 없음, 1.4: 줄별 어긴 기준 칸(11/11 합의 2), 1.5: stopped_midway 칸(합의 3), 1.6: 1.3 + 어긴 기준 칸을 코드북 v3.1 이름 violated_criterion으로 — stopped_midway 뺌, 1.7: R-v3.1 자료(dataset_rv31.xlsx)를 읽을 수 있게 — 코드 주의 항목, 미완 처리 참조 이름. dataset_rv2.xlsx로 만든 프롬프트는 1.6과 같음, 1.8: 교수님 11/26 — 판정 절차 4번 '누락이 오류이면 main_error_code' 문장과 main_error_code 설명의 누락 기준 괄호 삭제, code_candidates 칸 추가, 1.9: 출력에 justification_reason(J 판정 근거) 칸 추가 — 판정 규칙은 그대로, 1.10: 1.9 + C-1 문구를 R5 정의에 맞게 좁힘(11/30 회의 결정, 12/4 이용오 교수님 반영 결정 — 기본값))
+_PORT_BASE = "hongsu-rv2-1.9"       # hongsu 이식본 버전 (1.2: R-v3 규칙 11·12 대응, 1.3: 출력 형식 규칙 추가 — 판정 기준 변경 없음, 1.4: 줄별 어긴 기준 칸(11/11 합의 2), 1.5: stopped_midway 칸(합의 3), 1.6: 1.3 + 어긴 기준 칸을 코드북 v3.1 이름 violated_criterion으로 — stopped_midway 뺌, 1.7: R-v3.1 자료(dataset_rv31.xlsx)를 읽을 수 있게 — 코드 주의 항목, 미완 처리 참조 이름. dataset_rv2.xlsx로 만든 프롬프트는 1.6과 같음, 1.8: 교수님 11/26 — 판정 절차 4번 '누락이 오류이면 main_error_code' 문장과 main_error_code 설명의 누락 기준 괄호 삭제, code_candidates 칸 추가, 1.9: 출력에 justification_reason(J 판정 근거) 칸 추가 — 판정 규칙은 그대로, 1.10: 1.9 + C-1 문구를 R5 정의에 맞게 좁힘(11/30 회의 결정, 12/4 이용오 교수님 반영 결정 — 기본값), 1.11: 1.10 + '다른 R코드 오개념' 기록 칸(other_code_candidates): 문항 코드로 설명되지 않아 code를 비운 wrong 줄에만 — 주 코드 판정은 그대로)
 # C-1: 기본은 1.10(수정안). 비교용으로 RV2_C1=original 이면 1.9(C-1 원문). experiments/run.py v31 --c1 이 설정한다.
 C1_NARROW = os.environ.get("RV2_C1", "").strip().lower() != "original"
-PORT_VERSION = "hongsu-rv2-1.10" if C1_NARROW else _PORT_BASE
+# 다른 R코드 오개념 기록 칸 (12/5): 문항 코드 밖 오개념을 주 코드와 따로 기록. 기본은 끔(1.10) — 코드는 사람이 줄 사유를 보고 붙임.
+# RV2_OTHER_CODES=on 일 때만 1.11.
+OTHER_CODES = os.environ.get("RV2_OTHER_CODES", "").strip().lower() in ("on", "1", "true")
+if not C1_NARROW:
+    PORT_VERSION = _PORT_BASE                       # 1.9 (C-1 원문, 비교용)
+elif OTHER_CODES:
+    PORT_VERSION = "hongsu-rv2-1.11"
+else:
+    PORT_VERSION = "hongsu-rv2-1.10"
 
 # v1.2 패치 — 33건 개발셋(전문가 라벨)으로 교정된 추가 판정 규칙.
 # 주의: 사후 적합된 규칙이므로 홀드아웃(신규 합성답안)에서 검증 전까지는 잠정.
@@ -107,6 +115,16 @@ def allowed_codes(mats: dict, problem_id: str) -> list:
     for r in _lines_for(mats, problem_id):
         codes |= set(re.findall(r"R\d+", r.get("wrong일_때", "") or ""))
     return sorted(codes, key=lambda c: int(c[1:]))
+
+
+def _other_codes_block(mats: dict, codes: list) -> str:
+    """1.11 — 이 문항의 오류 코드가 아닌 R코드: 이름과 정의만 (기록용). 주 코드 판정에는 쓰지 않는다."""
+    rows = [r for r in mats["r_codebook"] if r["code"] not in codes and re.fullmatch(r"R\d+", str(r["code"]))]
+    lines = [f"{r['code']}. {r['name']}: {r['definition']}" for r in rows]
+    return ("아래 코드는 이 문항의 오류 코드가 아니다. lines[].code, main_error_code, code_candidates에는 쓰지 않는다.\n"
+            "wrong 줄인데 이 문항의 오류 코드로는 설명되지 않아 code를 비운 줄이 있고, 그 줄의 학생 문장이 아래 오개념에 "
+            "분명히 해당할 때만(판정 규칙 13처럼 인용할 수 있을 때만) other_code_candidates에 코드·그 줄 번호·근거를 적는다. "
+            "이 문항의 코드가 붙은 줄에는 적지 않는다. 해당하는 줄이 없으면 [].\n" + "\n".join(lines))
 
 
 def _codebook_block(mats: dict, codes: list) -> str:
@@ -256,6 +274,16 @@ def tool_schema(mode: str) -> dict:
         })
         required += ["main_error_code", "justification_level", "justification_reason", "review_needed",
                      "response_complete", "missing_criteria", "code_candidates"]
+        if OTHER_CODES and C1_NARROW:
+            # 1.11 — 다른 R코드 오개념 (12/5, 기록용). 주 코드 판정과 별개
+            props["other_code_candidates"] = {
+                "type": "array",
+                "items": {"type": "object",
+                          "properties": {"code": {"type": "string"}, "line": {"type": ["integer", "null"]},
+                                         "reason": {"type": "string"}},
+                          "required": ["code"]},
+                "description": "이 문항의 코드로 설명되지 않아 code를 비운 wrong 줄이 다른 R코드 오개념에 해당할 때 코드·그 줄 번호·근거, 없으면 []"}
+            required.append("other_code_candidates")
     else:
         props["notes"] = {"type": "string"}
     props["lines"] = {"type": "array", "items": {"type": "object", "properties": line_props,
@@ -294,6 +322,8 @@ def build_prompt(mats: dict, problem_id: str, mode: str = "with_codebook") -> di
     parts.append("<판정 규칙>\n" + _rules_block(mats, with_codes) + "\n</판정 규칙>")
     if with_codes:
         parts.append(V12_CODE_RULES_C1_NARROW if C1_NARROW else V12_CODE_RULES)
+        if OTHER_CODES and C1_NARROW:
+            parts.append("<다른 R코드 오개념 (기록용)>\n" + _other_codes_block(mats, codes) + "\n</다른 R코드 오개념 (기록용)>")
 
     steps = [
         "1) 학생 답안을 줄로 나눈다 (학생의 번호 매김 또는 줄바꿈을 따른다)",
@@ -312,6 +342,9 @@ def build_prompt(mats: dict, problem_id: str, mode: str = "with_codebook") -> di
             "5) 풀이 전체의 근거 수준(J) 판정",
         ]
         schema = SCHEMA_WITH_CODEBOOK
+        if OTHER_CODES and C1_NARROW:
+            schema = schema.rstrip()[:-1].rstrip() + (',\n "other_code_candidates": [{"code": "R코드", "line": 줄 번호, "reason": "근거 한 문장"}]'
+                                                      ' (이 문항의 코드로 설명되지 않아 code를 비운 wrong 줄이 다른 R코드 오개념에 해당할 때만, 없으면 [])\n}')
     else:
         steps += ["3) wrong 줄에는 원문 인용과 함께 무엇이 왜 틀렸는지 한 문장으로 서술"]
         schema = SCHEMA_GRADE_ONLY

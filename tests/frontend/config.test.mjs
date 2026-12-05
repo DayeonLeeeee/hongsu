@@ -14,7 +14,9 @@ test('CONFIG defaults', () => {
   assert.equal(core.CONFIG.BG_RETRIES, 3);
   assert.equal(core.CONFIG.HINT_LABEL, '무엇을 해야 할까요?');
   assert.equal(core.CONFIG.HINT_CARD_LABEL, '힌트 한 번 더');
-  assert.equal(core.CONFIG.UNJUDGED_VIEW, 'explain');   // 12/4 안B
+  assert.equal(core.CONFIG.UNJUDGED_VIEW, 'explain');
+  assert.equal(core.CONFIG.PENDING_TIMEOUT_MS, 20000);
+  assert.equal(core.CONFIG.GRADING_TIMEOUT_MS, 30000);
   assert.equal(core.CONFIG.MAX_LINES, 20);
   assert.equal(core.CONFIG.UNDO_MS, 8000);
   assert.equal(core.CONFIG.EVENTS_ENDPOINT, '/lesson_events');
