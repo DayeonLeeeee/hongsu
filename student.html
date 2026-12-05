@@ -198,6 +198,8 @@ button{cursor:pointer;background:none;border:0}
 .cq-toggle{grid-column:2;grid-row:1 / span 2;display:flex;align-items:center;gap:6px;font-size:16px;font-weight:700;color:var(--chalk-dim);padding:2px 0}
 .cq-toggle svg{width:18px;height:18px;stroke:currentColor;stroke-width:2.2;fill:none;transition:transform .2s ease-out}
 .cq.expanded .cq-toggle svg{transform:rotate(180deg)}
+.cq.no-toggle{cursor:default}
+.cq.no-toggle .cq-toggle{display:none}
 /* 필기 칸: 종이 비율 그대로(늘이지 않음), 아래로 길게. 쓰는 중에 종이가 밀리지 않도록 손으로는 넘기지 않고,
    오른쪽 아래 '위로·아래로' 버튼으로만 넘긴다(12/6: 쓰다가 손바닥·손가락에 너무 쉽게 내려감). */
 .draw-wrap{flex:1;position:relative;min-height:0;display:flex}
@@ -1546,7 +1548,7 @@ function initCanvas() {
   const block = e => { if (!e.target.closest('button, a, summary, details, input')) e.preventDefault(); };
   sc.addEventListener('touchstart', block, { passive: false });
   sc.addEventListener('touchmove', block, { passive: false });
-  window.addEventListener('resize', () => { if (document.getElementById('s-canvas').classList.contains('active')) fitCanvas(); });
+  window.addEventListener('resize', () => { if (document.getElementById('s-canvas').classList.contains('active')) { updateCqToggle(); fitCanvas(); } });
 }
 
 function pickRuleGap() {
@@ -1608,7 +1610,7 @@ function openCanvas() {
   }
   setCanvasQuestionExpanded(false);
   if (!drawCtx) initCanvas();
-  requestAnimationFrame(() => fitCanvas());
+  requestAnimationFrame(() => { updateCqToggle(); fitCanvas(); });
   setTool(currentTool);
 }
 
@@ -1626,8 +1628,20 @@ function setCanvasQuestionExpanded(on) {
   document.getElementById('canvas-question-toggle').textContent = on ? '접기' : '펼치기';
 }
 
+// 펼칠 것이 없으면(그림 없음 + 접힌 상태에서 글이 다 보임) 펼치기 버튼을 숨기고 눌러도 아무 일 없게(12/6)
+function updateCqToggle() {
+  const el = document.getElementById('canvas-question');
+  if (!el || el.classList.contains('expanded')) return;
+  const txt = document.getElementById('canvas-question-text');
+  const hasFigs = !!document.getElementById('canvas-figs').innerHTML.trim();
+  const clipped = txt.scrollHeight > txt.clientHeight + 1;
+  const need = hasFigs || clipped;
+  el.classList.toggle('no-toggle', !need);
+  if (need) el.setAttribute('aria-expanded', 'false'); else el.removeAttribute('aria-expanded');
+}
 function toggleCanvasQuestion() {
   const el = document.getElementById('canvas-question');
+  if (el.classList.contains('no-toggle')) return;
   setCanvasQuestionExpanded(!el.classList.contains('expanded'));
   requestAnimationFrame(() => fitCanvas());
 }
@@ -2424,6 +2438,19 @@ function showHint() {
     <div class="msg"><div class="msg-body"><p class="hint-q1">${esc(v.question)}</p><p class="hint-q2">${esc(v.hint)}</p></div></div>`;
   document.getElementById('hint-continue').innerHTML = ICON_PEN + '고쳐 풀기';
   go('hint');
+  // 힌트 버튼을 누르면 화면이 맨 위(문제)부터 보여 줄이 많으면 힌트 문장이 아래로 밀려 안 보이던 문제(12/6):
+  // 힌트 문장(질문·힌트)이 아래 '고쳐 풀기' 버튼 위에 다 보이게 필요한 만큼만 내린다.
+  requestAnimationFrame(() => {
+    const msg = document.querySelector('#hint-body .msg');
+    const bar = document.querySelector('#s-hint .action');
+    if (!msg) return;
+    const y = window.scrollY, r = msg.getBoundingClientRect();
+    const barTop = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+    const need = r.bottom + 16 - barTop;              // 버튼에 가려지는 만큼
+    if (need <= 0) return;
+    const maxDown = r.top - 16;                       // 힌트 문장 위쪽이 화면 밖으로 나가지 않게
+    window.scrollTo(0, y + Math.max(0, Math.min(need, maxDown)));
+  });
 }
 
 // 고쳐 풀기: 차수 +1, 1차 필기는 남김(결과 화면과 힌트 화면이 같이 쓴다)
