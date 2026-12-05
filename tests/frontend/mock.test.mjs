@@ -112,11 +112,11 @@ test('demo grade plan per problem uses the real main codes', () => {
 test('demo INV-R-04: the wrong answer is a real R10 answer and the wrong line carries R10 (12/4 용오 1)', () => {
   C.setModelSolutions(DEMO);
   const ocr = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-04', attempt: 1 }, {}).json.steps.map(s => s.text);
-  assert.deepEqual([...ocr], ['f⁻¹(8) = 1/f(8)', 'f(8) = 3×8 + 2 = 26', 'f⁻¹(8) = 1/26']);
+  assert.deepEqual([...ocr], ['(1) f⁻¹은 f의 역수인 1/f로 읽은 것이다.', '(2) f⁻¹(8) = 1/f(8)', 'f(8) = 3×8 + 2 = 26', '따라서 f⁻¹(8) = 1/26']);
   const g = C.mockResponse('demo', '/grade', { problem_id: 'INV-R-04', attempt_count: 1, solution_steps: ocr.map((t, i) => ({ index: i + 1, text: t })) }, {}).json;
   const w = g.steps.filter(s => s.status === 'wrong');
   assert.equal(w.length, 1);
-  assert.equal(w[0].text, 'f⁻¹(8) = 1/f(8)');
+  assert.equal(w[0].text, '(1) f⁻¹은 f의 역수인 1/f로 읽은 것이다.');
   assert.equal(w[0].code, 'R10');
   const ocr2 = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-04', attempt: 2 }, {}).json.steps.map(s => s.text);
   assert.deepEqual(ocr2, DEMO['INV-R-04']);

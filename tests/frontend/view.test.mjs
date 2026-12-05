@@ -39,7 +39,7 @@ test('retry 1차', () => {
   assert.deepEqual(J(v.lines.map(l => l.n)), [1, 2, 3]);
 });
 test('retry 1차 no wrong line', () => {
-  const v = core.studentView(g({ main_error_code: 'R5' }), 1, { SHOW_DIAGNOSTICS: false });
+  const v = core.studentView(g({ steps: [{ status: 'unclear', text: 'a' }] }), 1, { SHOW_DIAGNOSTICS: false, UNJUDGED_VIEW: 'same' });
   assert.equal(v.message, '풀이를 처음부터 다시 살펴보고 고쳐 써 보세요.');
 });
 test('retry 2차', () => {
@@ -175,17 +175,22 @@ test('end screen: 기권·미완 final answers get a separate – mark, not ×',
   assert.equal(core.verdictMark('unjudged'), '–');
   assert.equal(core.verdictText('unjudged'), '채점하지 못했어요');
   assert.equal(core.resultKind(g({ response_complete: false, math_result_correct: null, steps: [{ status: 'ok', text: 'a' }] })), 'unjudged');
-  assert.equal(core.resultKind(g({ review_needed: true, math_result_correct: null, steps: [{ status: 'ok', text: 'a' }] })), 'unjudged');
+  assert.equal(core.resultKind(g({ review_needed: true, math_result_correct: null, steps: [{ status: 'unclear', text: 'a' }] })), 'unjudged');
   assert.equal(core.resultKind(retryG), 'retry');   // 틀린 줄이 있으면 ×
   assert.equal(core.resultKind(g({})), 'pass');
 });
-test('J-review-only review_needed never blocks pass nor shows the abstain screen (12/4 용오 3)', () => {
-  const gr = g({ review_needed: true, review_sources: ['j_review'] });
-  assert.equal(core.reviewBlocks(gr), false);
-  assert.equal(core.classifyResult(gr), 'pass');
-  assert.equal(core.unjudgedKind(gr), null);
-  assert.equal(core.reviewBlocks({ review_needed: true, review_sources: ['model'] }), true);
-  assert.equal(core.reviewBlocks({ review_needed: true }), true);
+test('12/5: 같은 풀이에서 기권 판정이 갈려도 화면은 줄로 정한다 (H-04·H-16)', () => {
+  const ok = [{ status: 'ok', text: 'a' }];
+  for (const r of [false, true]) {
+    const gr = g({ review_needed: r, review_sources: r ? ['model'] : [], steps: ok });
+    assert.equal(core.classifyResult(gr), 'pass');
+    assert.equal(core.unjudgedKind(gr), null);
+  }
+  const wrong = { ...retryG, review_needed: true };
+  assert.equal(core.classifyResult(wrong), 'retry');
+  assert.equal(core.unjudgedKind(wrong), null);
+  assert.equal(core.unjudgedKind(g({ steps: [{ status: 'ok' }], response_complete: false })), 'incomplete');
+  assert.equal(core.unjudgedKind(g({ steps: [] })), 'abstain');
 });
 test('gradeCodes, lineMapping, verdictText', () => {
   const gr = { steps: retryG.steps, lines: [{ no: 1, matched_criterion: 1, code: null }, { no: 2, matched_criterion: 2, code: 'R5' }] };
@@ -196,8 +201,9 @@ test('gradeCodes, lineMapping, verdictText', () => {
 });
 
 const unj = (o) => g({ math_result_correct: null, steps: [{ status: 'ok', text: 'a' }], ...o });
+const unc = (o) => g({ math_result_correct: null, steps: [{ status: 'unclear', text: 'a' }], ...o });
 test('unjudged: 안A same keeps the ordinary retry screen', () => {
-  for (const gr of [unj({ response_complete: false }), unj({ review_needed: true }), unj({ stopped_midway: true })]) {
+  for (const gr of [unj({ response_complete: false }), unc({ review_needed: true }), unj({ stopped_midway: true })]) {
     const v = core.studentView(gr, 1, { UNJUDGED_VIEW: 'same' });
     assert.deepEqual([v.headline, v.message, v.primaryLabel], ['다시 시도해볼까요?', '풀이를 처음부터 다시 살펴보고 고쳐 써 보세요.', '']);
   }
@@ -206,12 +212,13 @@ test('unjudged: 안B explain separates 미완 and 기권, no codes', () => {
   const c = { UNJUDGED_VIEW: 'explain' };
   for (const gr of [unj({ response_complete: false }), unj({ stopped_midway: true, review_needed: true })]) {
     const v = core.studentView(gr, 1, c);
-    assert.equal(v.headline, '다시 시도해볼까요?');
+    assert.equal(v.headline, '이어서 써 볼까요?');
     assert.equal(v.message, '풀이가 중간에서 멈춘 것 같아요. 이어서 끝까지 써 보세요.');
     assert.equal(v.primaryLabel, '이어서 쓰기');
     assert.equal(v.unjudged, 'incomplete');
   }
-  const a = core.studentView(unj({ review_needed: true, feedback: { feedback: '서버 말' } }), 1, c);
+  const a = core.studentView(unc({ review_needed: true, feedback: { feedback: '서버 말' } }), 1, c);
+  assert.equal(a.headline, '한 번만 더 써 주세요');
   assert.equal(a.message, '풀이를 정확히 읽지 못했어요. 한 줄에 한 단계씩 다시 써 보세요.');
   assert.equal(a.primaryLabel, '다시 쓰기');
   assert.equal(a.unjudged, 'abstain');
@@ -223,7 +230,7 @@ test('unjudged: a flagged wrong line keeps the normal retry screen in both modes
     assert.equal(v.message, '2번째 줄을 다시 살펴보고 고쳐 써 보세요.');
     assert.equal(v.primaryLabel, '');
   }
-  assert.equal(core.studentView(unj({ review_needed: true }), 2, { UNJUDGED_VIEW: 'explain' }).unjudged, null);
+  assert.equal(core.studentView(unc({ review_needed: true }), 2, { UNJUDGED_VIEW: 'explain' }).unjudged, null);
 });
 test('solutionModal: number, problem with figures, solution lines, extra line, no student text', () => {
   const m = { 'INV-R-05': ['a', 'b'], 'INV-R-G1': ['x'] };

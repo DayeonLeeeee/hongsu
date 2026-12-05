@@ -12,12 +12,15 @@ test('pass', () => assert.equal(core.classifyResult(g({})), 'pass'));
 test('retry cases', () => {
   const cases = [
     g({ steps: [{ status: 'ok' }, { status: 'wrong' }] }),
-    g({ main_error_code: 'R5' }),
-    g({ math_result_correct: false }),
-    g({ math_result_correct: null, review_needed: true }),
     g({ response_complete: false }),
+    g({ steps: [] }),
+    g({ steps: [{ status: 'unclear' }] }),
   ];
   for (const c of cases) assert.equal(core.classifyResult(c), 'retry');
+});
+test('12/5: 틀린 줄이 없고 끝까지 썼으면 코드·정답 여부·검토 요청과 상관없이 통과 화면(⑤)', () => {
+  for (const o of [{ main_error_code: 'R5' }, { math_result_correct: false }, { math_result_correct: null, review_needed: true }, { review_needed: true, review_sources: ['model'] }])
+    assert.equal(core.classifyResult(g(o)), 'pass');
 });
 test('rewrite cases', () => {
   assert.equal(core.classifyResult(g({ input_status: 'not_attempted' })), 'rewrite');

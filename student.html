@@ -58,7 +58,7 @@ button{cursor:pointer;background:none;border:0}
 .num strong{font-size:112px;line-height:.9;font-weight:800;color:var(--yellow);letter-spacing:-0.04em;font-variant-numeric:tabular-nums}
 .num strong.potato{font-size:124px;font-weight:400;letter-spacing:0;line-height:.86}
 .num span{font-size:22px;font-weight:500;color:var(--chalk-dim)}
-.statement{margin-top:36px;font-size:27px;line-height:1.75;font-weight:500;color:var(--chalk);
+.statement{white-space:pre-line;margin-top:36px;font-size:27px;line-height:1.75;font-weight:500;color:var(--chalk);
   word-break:keep-all;overflow-wrap:anywhere;max-width:660px;white-space:pre-line}
 .num strong.write-on{animation:write-on .52s cubic-bezier(.16,1,.3,1) both}
 @keyframes write-on{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
@@ -128,6 +128,17 @@ button{cursor:pointer;background:none;border:0}
 .line-del{min-width:56px;min-height:56px;padding:0 8px;font-size:17px;font-weight:700;color:var(--ink);
   text-decoration:underline;text-decoration-color:var(--ink-soft);text-underline-offset:5px;text-decoration-thickness:1.5px}
 .line-del:disabled{opacity:.35;text-decoration:none;cursor:default}
+.retry-ref{margin:0 0 20px;padding-bottom:4px}
+.retry-ref .ref-title{font-size:17px;font-weight:700;color:var(--ink-soft);margin-bottom:4px}
+.retry-ref .ref-q{margin:18px 0 4px;font-size:19px;font-weight:700;line-height:1.55;color:var(--ink)}
+.cref{background:var(--paper);border-bottom:1.5px solid var(--rule);padding:0 20px;max-height:46vh;overflow:auto}
+.cref summary{min-height:48px;display:flex;align-items:center;font-size:17px;font-weight:700;color:var(--ink);cursor:pointer}
+.cref .retry-ref{margin:0;padding-bottom:16px}
+.sym-bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.sym-bar .sym{min-width:48px;min-height:48px;padding:0 10px;border:1.5px solid var(--ink-soft);border-radius:12px;background:var(--paper);
+  color:var(--ink);font:600 22px/1 var(--font);cursor:pointer}
+.sym-bar .sym:active{background:var(--rule)}
+.sym-label{flex-basis:100%;font-size:15px;color:var(--ink-soft)}
 .line-add{display:block;width:100%;height:56px;margin-top:16px;font-size:19px}
 .line-msg{margin-top:14px;font-size:17px;line-height:1.6;color:var(--ink-soft);min-height:26px}
 .line-msg .text-btn{padding:10px 8px;margin-left:4px}
@@ -324,6 +335,7 @@ var HongsuCore = (function () {
     HINT_CARD_LABEL: '힌트 한 번 더',   // 1차 결과 화면의 작은 카드 글자(누르는 것이 아니다)
     HINT_LABEL: '무엇을 해야 할까요?',  // 힌트 화면(2차 질문)으로 가는 버튼 글자(한 줄로 바꿀 수 있다)
     UNJUDGED_VIEW: 'explain',   // 기권·미완 1차 화면: 'explain'(경우를 나누어 안내, 12/4 용오 교수님 결정) | 'same'(일반 재시도와 같게)
+    GRADING_TIMEOUT_MS: 30000,  // 1차 채점을 기다리는 화면의 시간 제한(12/5 오세준: 답안 하나에 10~20초). 넘으면 '다시 시도' 또는 '다음 문제로'
     PENDING_TIMEOUT_MS: 20000,  // '결과를 정리하고 있어요' 화면을 최대 이만큼만 보여 주고 끝 화면으로 넘어간다(채점이 끝난 문항만 표시)
     SHOW_AFFECTED_NOTE: true,   // true: 흐린 줄 밑에 '앞 줄 때문에 아직 보지 않았어요'를 작게 보여 줌
     MAX_LINES: 20,              // 인식 확인 화면의 줄 수 상한
@@ -363,23 +375,16 @@ var HongsuCore = (function () {
     return true;
   }
 
-  // 검토 요청(review_needed)이 정답·틀린 줄과 무관한 'J 검토'뿐이면 학생 흐름에는 쓰지 않는다(기록만). review_sources가 j_review 뿐인 경우.
-  function reviewBlocks(grade) {
-    if (!grade || grade.review_needed !== true) return false;
-    var src = grade.review_sources;
-    if (Array.isArray(src) && src.length && src.every(function (s) { return s === 'j_review'; })) return false;
-    return true;
-  }
+  // 12/5 오세준 교수님: 채점 뒤 화면은 줄에서 정한다. 검토 요청(review_needed)·J·정답 여부는 화면을 고르는 데 쓰지 않고 기록만 한다.
+  // ① 틀린 줄 있음 → 줄 표시(⑥, 코드 없으면 ⑧) ② 틀린 줄 없이 끝까지 씀 → ⑤ ③ 틀린 줄 없이 덜 씀 → ⑫ ④ 풀이를 읽지 못함 → ⑬
+  function hasOkLine(grade) { return ((grade && grade.steps) || []).some(function (s) { return s.status === 'ok'; }); }
 
   function classifyResult(grade) {
     var st = grade.input_status;
     if (st === 'not_attempted' || st === 'unreadable') return 'rewrite';
     var steps = grade.steps || [];
     var hasWrong = steps.some(function (s) { return s.status === 'wrong'; });
-    if (grade.math_result_correct === true && st === 'confirmed' && !hasWrong &&
-        !grade.main_error_code && !reviewBlocks(grade) && grade.response_complete !== false) {
-      return 'pass';
-    }
+    if (st === 'confirmed' && !hasWrong && grade.response_complete !== false && grade.stopped_midway !== true && hasOkLine(grade)) return 'pass';
     return 'retry';
   }
 
@@ -490,7 +495,7 @@ var HongsuCore = (function () {
     var steps = (grade && grade.steps) || [];
     if (steps.some(function (s) { return s.status === 'wrong'; })) return null;
     if (grade.response_complete === false || grade.stopped_midway === true) return 'incomplete';
-    if (reviewBlocks(grade)) return 'abstain';
+    if (!hasOkLine(grade)) return 'abstain';   // 읽을 수 있는 줄이 하나도 없다(기권 판정이 같은 풀이에서 갈려도 화면은 줄로 정한다)
     return null;
   }
   // 끝 화면에 저장하는 판정: 통과 'pass' / 틀림 'retry' / 미완·기권 'unjudged'(학생 잘못이 아니라 –로 따로 표시)
@@ -526,6 +531,7 @@ var HongsuCore = (function () {
         : '글씨를 읽지 못했어요. 조금 더 크게 다시 써 주세요.';
     } else {
       headline = '다시 시도해볼까요?';
+      if (unj && explainMode) headline = unj === 'incomplete' ? '이어서 써 볼까요?' : '한 번만 더 써 주세요';
       message = firstWrong ? firstWrong + '번째 줄을 다시 살펴보고 고쳐 써 보세요.'
                            : '풀이를 처음부터 다시 살펴보고 고쳐 써 보세요.';
       if (unj && explainMode) {
@@ -660,14 +666,14 @@ var HongsuCore = (function () {
   var G1_FIGURES = [
     { label: 'ㄱ', path: 'M18 82 L82 18' },
     { label: 'ㄴ', path: 'M24 20 Q50 100 76 20' },
-    { label: 'ㄷ', path: 'M14 86 C46 86 54 14 86 14' },
+    { label: 'ㄷ', path: 'M16 84 C36 66 64 34 84 16' },
     { label: 'ㄹ', path: 'M18 22 L50 78 L82 22' }
   ];
 
   var MOCK_PROBLEMS = [
     {"id": "INV-R-01", "title": "역함수 1번 (난도 하)", "statement": "집합 X={1,2,3,4,5}에 대하여 f:X→X가 f(1)=3, f(2)=5, f(3)=1, f(4)=2, f(5)=4이다. f⁻¹(1)+f⁻¹(4)의 값을 구하는 과정을 한 줄에 한 단계씩 쓰시오.", "correct_answer": "8", "unit": "역함수", "type": "서술형"},
     {"id": "INV-R-02", "title": "역함수 2번 (난도 중하)", "statement": "f(x)=ax+3의 역함수가 f⁻¹(x)=bx+c이고 f⁻¹(1)=−1/2일 때, a+4b+4c의 값을 구하는 과정을 쓰시오.", "correct_answer": "2 (x, y를 교환하지 않고 원래 변수로 옳게 푼 경우도 정답)", "unit": "역함수", "type": "서술형"},
-    {"id": "INV-R-03", "title": "역함수 3번 (난도 중)", "statement": "f(x)=x²−2x(정의역 실수 전체)의 역함수를 ①~⑥으로 구한 학생 풀이를 제시하고, 처음 잘못된 곳과 이유를 묻는다.", "correct_answer": "① (⑥을 지적하고 '한 x에 두 y 대응'을 올바르게 설명한 경우도 정답, 둘 다 지적하면 J2)", "unit": "역함수", "type": "서술형"},
+    {"id": "INV-R-03", "title": "역함수 3번 (난도 중)", "statement": "f(x)=x²−2x(정의역 실수 전체)의 역함수를 구한 학생의 풀이이다. 처음으로 잘못된 곳과 그 이유를 쓰시오.\n① 모든 함수는 역함수를 가지므로 구할 수 있다\n② y = x²−2x\n③ x = y²−2y\n④ y²−2y−x = 0\n⑤ y = 1 ± √(1+x)\n⑥ f⁻¹(x) = 1 ± √(x+1)", "correct_answer": "① (⑥을 지적하고 '한 x에 두 y 대응'을 올바르게 설명한 경우도 정답, 둘 다 지적하면 J2)", "unit": "역함수", "type": "서술형"},
     {"id": "INV-R-04", "title": "역함수 4번 (난도 중)", "statement": "f(x)=3x+2에서 학생이 f⁻¹(8)=1/f(8)=1/26이라 답했다. (1) f⁻¹을 무엇으로 읽었는가 (2) 옳은 값을 구하는 과정을 쓰시오.", "correct_answer": "(1) f의 역수 1/f로 읽음 (2) 2", "unit": "역함수", "type": "서술형"},
     {"id": "INV-R-05", "title": "역함수 5번 (난도 중)", "statement": "f(x)=x²+1의 역함수가 존재하도록 정의역을 서로 다른 두 가지로 제한하고, 각각의 역함수와 정의역·치역을 쓰시오. 두 역함수가 왜 다른지도 쓰시오.", "correct_answer": "가) x≥0 → √(x−1), 정의역 [1,∞), 치역 [0,∞)  나) x≤0 → −√(x−1), 정의역 [1,∞), 치역 (−∞,0] (제한은 x≥0, x≤0 외에도 역함수가 존재하는 임의의 제한, 예: x≥2, 허용)", "unit": "역함수", "type": "서술형"},
     {"id": "INV-R-06", "title": "역함수 6번 (난도 중)", "statement": "X={x|x≥a}, Y={y|y≥3}에 대하여 X에서 Y로의 함수 f(x)=⅓x+4의 역함수가 f⁻¹(x)=3x+b (x≥3)일 때, a+b의 값을 구하는 과정을 쓰시오.", "correct_answer": "−15", "unit": "역함수", "type": "서술형"},
@@ -693,11 +699,12 @@ var HongsuCore = (function () {
   // 시연 계획: a1·a2는 1·2차 결과. 'pass' 또는 {code}(code가 null이면 코드 없는 오류)
   var DEMO_PLAN = {
     'INV-R-01': { a1: 'pass' },
-    'INV-R-04': { a1: { code: 'R10', texts: ['f⁻¹(8) = 1/f(8)', 'f(8) = 3×8 + 2 = 26', 'f⁻¹(8) = 1/26'], wrongIdx: 0 }, a2: 'pass' },
+    // 12/5 오세준: ⑥⑦ 예시는 Holdout H-08(R10, 첫 줄이 틀린 줄), ⑧ 예시는 코드 없는 계산 실수(4번째 줄)
+    'INV-R-04': { a1: { code: 'R10', texts: ['(1) f⁻¹은 f의 역수인 1/f로 읽은 것이다.', '(2) f⁻¹(8) = 1/f(8)', 'f(8) = 3×8 + 2 = 26', '따라서 f⁻¹(8) = 1/26'], wrongIdx: 0 }, a2: 'pass' },
     'INV-R-03': { a1: { code: 'R5' }, a2: 'pass' },
     'INV-R-06': { a1: { code: 'R3' }, a2: { code: 'R3' } },
     'INV-R-07': { a1: 'pass' },
-    'INV-R-02': { a1: { code: null }, a2: 'pass' },
+    'INV-R-02': { a1: { code: null, texts: MOCK_LINES, wrongIdx: 3 }, a2: 'pass' },
     'INV-R-05': { a1: { code: 'R11' }, a2: 'pass' },
     'INV-R-G1': { a1: { code: 'R4' }, a2: 'pass' },
     'INV-R-09': { a1: 'pass' },
@@ -718,7 +725,7 @@ var HongsuCore = (function () {
     var wIdx = opts.wrongIdx === undefined ? 3 : opts.wrongIdx;
     var wCode = 'code' in opts ? opts.code : 'R5';
     var steps = texts.map(function (t, i) {
-      var st = 'ok', code = null, expl = '', dep = null, quote = null;
+      var st = opts.review ? 'unclear' : 'ok', code = null, expl = '', dep = null, quote = null;
       if (wrong && i === wIdx) {
         st = 'wrong'; code = wCode; quote = t;
         expl = opts.texts ? '' : '−2/a=−1/2 를 풀면 a=4 입니다. 부호를 잘못 계산해 a=−4 로 적었습니다.';
@@ -809,7 +816,7 @@ var HongsuCore = (function () {
   }
 
   return { MOCK_PROBLEMS: MOCK_PROBLEMS, mockResponse: mockResponse, CONFIG: CONFIG, studentView: studentView, scrubDiagnostics: scrubDiagnostics, studentAnswer: studentAnswer, parseFlags: parseFlags, SCENARIOS: SCENARIOS,
-           classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution, afterGradeStep: afterGradeStep, questionFor: questionFor, firstWrongCode: firstWrongCode, verdictMark: verdictMark, solutionModal: solutionModal, unjudgedKind: unjudgedKind, resultKind: resultKind, reviewBlocks: reviewBlocks, solutionLines: solutionLines, G1_FIGURES: G1_FIGURES, gradeCodes: gradeCodes, lineMapping: lineMapping, verdictText: verdictText, setModelSolutions: setModelSolutions, applyDevOverrides: applyDevOverrides, summarizeEdits: summarizeEdits,
+           classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution, afterGradeStep: afterGradeStep, questionFor: questionFor, firstWrongCode: firstWrongCode, verdictMark: verdictMark, solutionModal: solutionModal, unjudgedKind: unjudgedKind, resultKind: resultKind, solutionLines: solutionLines, G1_FIGURES: G1_FIGURES, gradeCodes: gradeCodes, lineMapping: lineMapping, verdictText: verdictText, setModelSolutions: setModelSolutions, applyDevOverrides: applyDevOverrides, summarizeEdits: summarizeEdits,
            normalizeStudentId: normalizeStudentId, resolveSequence: resolveSequence, loadProgress: loadProgress,
            saveProgress: saveProgress, clearProgress: clearProgress, resumeTarget: resumeTarget, makeEvent: makeEvent,
            appendLocalEvent: appendLocalEvent, readLocalEvents: readLocalEvents, postEvent: postEvent };
@@ -882,6 +889,7 @@ var HongsuCore = (function () {
         <button class="text-btn" id="btn-continue" type="button" onclick="openCanvas()" hidden>이어 쓰기</button>
       </div>
     </div>
+    <div class="retry-ref" id="retry-ref" hidden></div>
     <button class="preview" id="canvas-preview" type="button" onclick="openCanvas()" aria-label="풀이 쓰기"></button>
     <input type="file" id="file-fallback" accept="image/*" capture="camera" hidden onchange="handleFileFallback(event)">
   </section>
@@ -908,6 +916,7 @@ var HongsuCore = (function () {
     <span class="cq-toggle"><span id="canvas-question-toggle">펼치기</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
   </button>
+  <details class="cref" id="canvas-ref" hidden><summary id="canvas-ref-sum">1차 풀이 보기</summary><div id="canvas-ref-body"></div></details>
   <div class="draw-area">
     <canvas id="draw-canvas"></canvas>
   </div>
@@ -936,6 +945,7 @@ var HongsuCore = (function () {
       <p class="line-help" id="ocr-help" role="alert" hidden>풀이 줄이 하나 이상 있어야 해요.</p>
       <p class="line-msg" id="ocr-undo" aria-live="polite"></p>
       <button class="btn-line line-add" id="btn-add-line" type="button" onclick="addLine()">줄 추가</button>
+      <div class="sym-bar" id="sym-bar" role="group" aria-label="수학 기호 입력"><span class="sym-label">기호 넣기</span></div>
     </div>
   </section>
   <div class="action">
@@ -956,7 +966,10 @@ var HongsuCore = (function () {
     <p class="status failed" id="grading-failed" hidden><strong>채점 결과를 받지 못했어요.</strong>쓴 풀이는 그대로 있어요. 아래 다시 시도를 누르면 같은 풀이를 다시 보내요.</p>
   </section>
   <div class="action" id="grading-action" hidden>
-    <button class="btn" id="grading-retry" type="button" onclick="startGrading()">다시 시도</button>
+    <div class="action-row">
+      <button class="btn-line" id="grading-skip" type="button" onclick="skipGrading()" hidden>다음 문제로</button>
+      <button class="btn" id="grading-retry" type="button" onclick="startGrading()">다시 시도</button>
+    </div>
   </div>
 </div>
 
@@ -1095,7 +1108,7 @@ function persist(phase) {
   if (!CFG.FIELD_MODE) return;  // 개발용 화면은 복구하지 않는다
   HongsuCore.saveProgress(localStorage, {
     student_id: app.studentId, seq_index: app.seqIndex, attempt: app.attempt,
-    phase: phase, hint_used: app.hintUsed, last_grade: (phase === 'result' || phase === 'solution' || phase === 'hint') ? app.lastGrade : null,
+    phase: phase, hint_used: app.hintUsed, retry_ref: app.attempt > 1 ? app.retryRef : null, last_grade: (phase === 'result' || phase === 'solution' || phase === 'hint') ? app.lastGrade : null,
   }, STORE.progress);
 }
 
@@ -1269,6 +1282,7 @@ function resume() {
   app.seqIndex = t.seq_index;
   app.attempt = t.attempt;
   app.hintUsed = p.hint_used === true;
+  app.retryRef = (p.retry_ref && Array.isArray(p.retry_ref.lines)) ? p.retry_ref : null;
   if (t.screen === 'end') { showEnd(); return; }
   if (t.screen === 'pending') { app.phase = 'finishing'; showPending(); return; }
   if (t.screen === 'solution') {
@@ -1387,14 +1401,38 @@ function openProblem(seqIndex, attempt, opts) {
   app.rows = [];
   app.photoB64 = null;
   // 새 문항이 뜰 때(재시도·다시 쓰기 아님) 가짜 채점 횟수를 0으로: ?mock= 시나리오가 문항마다 다시 적용된다.
-  if (opts && opts.firstAppearance) { app.gradeCounters.grade = 0; app.hintUsed = false; }
-  strokes = [];
-  if (drawCtx) clearCanvasPixels();
+  if (opts && opts.firstAppearance) { app.gradeCounters.grade = 0; app.hintUsed = false; app.retryRef = null; }
+  // 고쳐 풀기(keepInk): 1차 필기를 남겨 그 위에서 고친다. 빈 화면에서 처음부터 다시 쓰지 않게 한다(12/5 오세준 3).
+  if (!(opts && opts.keepInk)) {
+    strokes = [];
+    if (drawCtx) clearCanvasPixels();
+  }
   renderBoard(currentProblem(), seqIndex, app.items.length, attempt, { firstAppearance: !!(opts && opts.firstAppearance) });
   document.getElementById('btn-photo').hidden = CFG.FIELD_MODE;
+  renderRetryRef();
   updatePreview();
   persist('problem');
   go('problem');
+}
+
+// 2차 화면: 1차 풀이 줄과 다시 볼 줄, 질문을 함께 보여 준다(문항 화면 카드 + 필기 화면 접이식).
+function retryRefHtml() {
+  const r = app.retryRef;
+  const lines = '<ol class="lines result-lines" aria-label="1차 풀이">' + r.lines.map(l =>
+    `<li class="${l.wrong ? 'wrong' : ''}"><span class="n">${l.n}</span><span class="t">${esc(l.text)}</span>${l.wrong ? '<span class="tag">다시 볼 줄</span>' : ''}</li>`).join('') + '</ol>';
+  return `<h3 class="ref-title">1차 풀이</h3>${lines}${r.text ? `<p class="ref-q">${esc(r.text)}</p>` : ''}`;
+}
+function renderRetryRef() {
+  const r = app.retryRef;
+  const on = app.attempt > 1 && r && Array.isArray(r.lines) && r.lines.length > 0;
+  const card = document.getElementById('retry-ref'), cv = document.getElementById('canvas-ref');
+  card.hidden = !on; cv.hidden = !on;
+  if (!on) { card.innerHTML = ''; document.getElementById('canvas-ref-body').innerHTML = ''; return; }
+  card.innerHTML = retryRefHtml();
+  document.getElementById('canvas-ref-body').innerHTML = retryRefHtml();
+  const w = r.lines.filter(l => l.wrong).map(l => l.n)[0];
+  document.getElementById('canvas-ref-sum').textContent = '1차 풀이 보기' + (w ? ' · ' + w + '번째 줄 다시 보기' : '');
+  cv.open = false;
 }
 
 function backToProblem() {
@@ -1691,12 +1729,39 @@ function canGrade() {
   return !app.busy && !document.getElementById('ocr-edit').hidden && app.rows.some(r => r.text.trim());
 }
 
+// ─── 기호 입력(태블릿 자판에 없는 ⁻¹ √ 등) ───
+const SYMBOLS = ['⁻¹', '√', '²', '³', '×', '÷', '±', '≤', '≥', '≠', 'π', '∞'];
+let lastLineInput = null;
+(function buildSymbols() {
+  const bar = document.getElementById('sym-bar');
+  SYMBOLS.forEach(s => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sym'; b.textContent = s;
+    b.setAttribute('aria-label', s === '⁻¹' ? '역함수 기호 마이너스 일제곱' : s === '√' ? '제곱근' : s === '²' ? '제곱' : s === '³' ? '세제곱' : s);
+    b.addEventListener('mousedown', e => e.preventDefault());   // 글 칸의 초점을 빼앗지 않는다
+    b.addEventListener('click', () => insertSymbol(s));
+    bar.appendChild(b);
+  });
+})();
+function insertSymbol(s) {
+  let ta = lastLineInput && document.body.contains(lastLineInput) ? lastLineInput : null;
+  if (!ta) { const all = document.querySelectorAll('#ocr-result .line-input'); ta = all[all.length - 1]; }
+  if (!ta) return;
+  const a = ta.selectionStart == null ? ta.value.length : ta.selectionStart, z = ta.selectionEnd == null ? a : ta.selectionEnd;
+  ta.value = ta.value.slice(0, a) + s + ta.value.slice(z);
+  ta.focus();
+  ta.setSelectionRange(a + s.length, a + s.length);
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+}
+document.getElementById('ocr-result').addEventListener('focusin', e => { if (e.target.classList.contains('line-input')) lastLineInput = e.target; });
+
 function updateGradeState() {
   document.getElementById('btn-grade').disabled = !canGrade();
   document.getElementById('btn-grade').textContent = app.attempt >= CFG.MAX_ATTEMPTS ? '이대로 제출하기' : '이대로 채점하기';
   const editing = !document.getElementById('ocr-edit').hidden;
   document.getElementById('ocr-help').hidden = !editing || app.rows.some(r => r.text.trim());
   document.getElementById('btn-add-line').disabled = app.rows.length >= CFG.MAX_LINES;
+  document.getElementById('sym-bar').hidden = !editing;
 }
 
 function autosize(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
@@ -1786,9 +1851,22 @@ document.getElementById('ocr-result').addEventListener('click', e => {
 // ─── 채점 ───
 // 서버 /grade가 기록을 저장한다(예전 /results POST는 쓰지 않는다).
 // 실패(응답 오류·네트워크 오류)일 때만 같은 풀이를 같은 차수로 다시 보낸다. 시간 제한은 두지 않는다.
-let gradingTimer = null;
+let gradingTimer = null, gradeToken = 0;
 
-function setGradingView(mode) {  // 'waiting' | 'failed'
+// 1차 채점이 시간 제한을 넘겼을 때 '다음 문제로': 같은 풀이를 뒤에서 채점하고 넘어간다(2회차 기회는 없다).
+function skipGrading() {
+  if (app.busy) return;
+  const p = currentProblem();
+  logEvent('grade_skipped', { extra: { reason: 'timeout' } });
+  submitInBackground(p, HongsuCore.summarizeEdits(app.ocrOriginal, app.rows));
+}
+
+function setGradingView(mode, why) {  // 'waiting' | 'failed' (why: 'timeout')
+  const fe = document.getElementById('grading-failed');
+  fe.innerHTML = why === 'timeout'
+    ? '<strong>채점이 늦어지고 있어요.</strong>쓴 풀이는 그대로 있어요. 다시 시도하거나, 다음 문제로 넘어가면 결과는 선생님께 전달돼요.'
+    : '<strong>채점 결과를 받지 못했어요.</strong>쓴 풀이는 그대로 있어요. 아래 다시 시도를 누르면 같은 풀이를 다시 보내요.';
+  document.getElementById('grading-skip').hidden = why !== 'timeout';
   document.getElementById('grading-wait').hidden = mode !== 'waiting';
   document.getElementById('grading-status').hidden = mode !== 'waiting';
   document.getElementById('grading-failed').hidden = mode !== 'failed';
@@ -1831,7 +1909,16 @@ async function startGrading() {
   startGradingTimer();
   persist('grading');  // 새로고침하면 같은 차수의 문항 화면으로 돌아간다
 
-  let d = null;
+  let d = null, timedOut = false;
+  const gtoken = ++gradeToken;
+  const timeoutId = setTimeout(() => {   // 시간 제한: 늦게 오는 응답은 버린다(서버에는 이미 기록된다)
+    if (gtoken !== gradeToken) return;
+    timedOut = true; gradeToken++;
+    clearInterval(gradingTimer); setBusy(false);
+    setGradingView('failed', 'timeout');
+    document.getElementById('grading-retry').focus();
+    try { logEvent('grade_timeout', { extra: { waited_ms: CFG.GRADING_TIMEOUT_MS } }); } catch (e) { /* 기록은 흐름을 막지 않는다 */ }
+  }, CFG.GRADING_TIMEOUT_MS);
   try {
     const resp = await apiFetch('/grade', {
       method: 'POST',
@@ -1849,6 +1936,8 @@ async function startGrading() {
   } catch (e) {
     d = null;
   }
+  clearTimeout(timeoutId);
+  if (timedOut || gtoken !== gradeToken) return;  // 시간 제한이 먼저 걸렸다
   if (session !== app.session) { setBusy(false); return; }  // 그 사이 교사용 초기화
   clearInterval(gradingTimer);
   setBusy(false);
@@ -2038,10 +2127,17 @@ function showHint() {
   go('hint');
 }
 
-// 고쳐 풀기: 차수 +1, 필기 초기화(결과 화면과 힌트 화면이 같이 쓴다)
+// 고쳐 풀기: 차수 +1, 1차 필기는 남김(결과 화면과 힌트 화면이 같이 쓴다)
 function startRetry() {
+  // 1차 풀이 줄, 다시 볼 줄, 질문을 2차 화면에 가져간다.
+  app.retryRef = null;
+  try {
+    const v = resultView();
+    app.retryRef = { lines: v.lines.map(l => ({ n: l.n, text: l.text, wrong: l.status === 'wrong' })),
+                     text: v.question || (v.unjudged ? v.message : '') };
+  } catch (e) { app.retryRef = null; }
   app.lastGrade = null;
-  openProblem(app.seqIndex, Math.min(app.attempt + 1, CFG.MAX_ATTEMPTS), { firstAppearance: false });
+  openProblem(app.seqIndex, Math.min(app.attempt + 1, CFG.MAX_ATTEMPTS), { firstAppearance: false, keepInk: true });
   logEvent('problem_start');
 }
 
@@ -2106,8 +2202,8 @@ function completeLesson(opts) {
 
 function showEnd(timedOut) {
   document.getElementById('end-sub').textContent = timedOut
-    ? '결과는 선생님께 전달돼요. 태블릿을 선생님께 전달해 주세요.'
-    : '제출이 모두 끝났어요. 태블릿을 선생님께 전달해 주세요.';
+    ? '결과는 선생님께 전달돼요. 문항을 눌러 풀이를 확인한 뒤 태블릿을 전달해 주세요.'
+    : '제출이 모두 끝났어요. 문항을 눌러 풀이를 확인한 뒤 태블릿을 선생님께 전달해 주세요.';
   renderEndResults();
   go('end');
 }
