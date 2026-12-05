@@ -70,6 +70,9 @@ button{cursor:pointer;background:none;border:0}
 .fig .ax{fill:none;stroke:var(--rule);stroke-width:1.5}
 .fig .cv{fill:none;stroke:var(--ink);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
 .figs.one{grid-template-columns:1fr;max-width:400px}
+/* 묶음 그림은 첫 화면 안에 다 보이게: 화면 높이에서 위쪽 지문·아래 버튼 몫을 뺀 만큼까지만 키운다 */
+.figs.one .fig{align-items:flex-start}
+.figs.one img{width:auto;height:auto;max-width:100%;max-height:max(240px,calc(100vh - 470px))}
 .fig img{display:block;width:100%;height:auto;background:#fff;border-radius:12px}
 .fig-src{grid-column:1/-1;margin:0;font-size:14px;color:var(--chalk)}
 .fig figcaption{font-size:30px;line-height:1;font-weight:700;color:var(--chalk)}  /* 한글 자모(ㄱ~ㄹ)는 대체 글꼴이라 작게 보여 크게 둔다 */
