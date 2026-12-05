@@ -1237,7 +1237,7 @@ function renderBoard(problem, seqIndex, total, attempt, opts) {
     <div class="ticks" role="img" aria-label="진행 ${n} / ${total}">${ticks}</div>
     <div class="meta"><span><b>문항 ${n}</b> / ${total}<span class="sep">·</span>${esc(label)}</span>${exit}</div>
     <div class="num"><strong class="${numCls}">${n}</strong><span>번 문제</span></div>
-    <p class="statement">${esc(problem && problem.statement)}</p>${figuresHtml(problem)}`;
+    <p class="statement">${esc(statementLines(problem && problem.statement))}</p>${figuresHtml(problem)}`;
   const plain = html('');
   const firstHtml = first ? html('potato write-on') : plain;
   document.querySelectorAll('.board-host').forEach(el => {
@@ -1589,7 +1589,7 @@ function openCanvas() {
   const p = currentProblem();
   if (p) {
     document.getElementById('canvas-question-label').textContent = '문항 ' + (app.seqIndex + 1);
-    document.getElementById('canvas-question-text').textContent = p.statement;
+    document.getElementById('canvas-question-text').textContent = statementLines(p.statement);
     const figs = document.getElementById('canvas-figs');
     figs.className = 'figs' + (p.figure_image ? ' one' : '');
     figs.innerHTML = figuresHtml(p).replace(/^<div class="figs[^"]*"[^>]*>|<\/div>$/g, '');
@@ -1993,6 +1993,8 @@ function autosize(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHei
 
 // 보기용 표기: 인식 결과의 f^(-1)을 화면에서만 f⁻¹로 보여 준다(12/6). 채점·기록에 들어가는 글은 원래 그대로.
 // 고친 줄도 화면의 ⁻¹을 다시 ^(-1)로 되돌려 저장한다(원래 글에 ^(-1)이 있던 줄만).
+// 보기용: 발문 속 소문항 (1) (2) …를 줄을 바꿔 보여 준다(12/6). 원문은 그대로 둔다.
+function statementLines(t) { return String(t == null ? '' : t).replace(/\s+\((\d)\)\s+/g, '\n($1) '); }
 function prettyMath(t) { return String(t == null ? '' : t).replace(/\^\(-1\)/g, '⁻¹'); }
 function rawMath(t) { return String(t).replace(/⁻¹/g, '^(-1)'); }
 
