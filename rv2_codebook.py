@@ -11,13 +11,20 @@ hongsu-rv2-1.2: codebook_version을 하드코딩("R-v2")하지 않고 엑셀 00_
   - 문항별 허용 코드 = 01시트 주_R코드 + 06시트 wrong일_때에 등장하는 코드 (키트 allowed_codes()와 동일).
 
 엑셀 경로: 환경변수 RV2_XLSX (기본 materials/dataset_rv2.xlsx)
+
+현장 추가 문항 (2026-12): materials/field_additions.json (환경변수 RV2_ADDITIONS, 빈 값이면 끔)
+  - 교수님 엑셀은 고치지 않고, 읽은 뒤 문항(01)과 기준 판정(06)을 덧붙인다. 엑셀에 같은 problem_id가 있으면 엑셀이 우선.
+  - 지금은 수업안(12/1)의 신설 문항 INV-R-G1. 그림 자리(figures)는 파일이 오면 hongsu/static/problems/에 넣는다.
 """
 import hashlib
 import os
 import re
+from typing import Any, Dict, Optional
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 XLSX_PATH = os.environ.get("RV2_XLSX", os.path.join(BASE_DIR, "materials", "dataset_rv2.xlsx"))
+ADDITIONS_PATH = os.environ.get("RV2_ADDITIONS", os.path.join(BASE_DIR, "materials", "field_additions.json"))
+FIGURE_DIR = os.path.join(BASE_DIR, "hongsu", "static", "problems")   # /static/problems/<file>
 
 SHEETS = {
     "problems": "01_PROBLEMS",
@@ -33,7 +40,7 @@ README_SHEET = "00_README"
 _mats = None
 
 
-def _cell(v) -> str:
+def _cell(v: Any) -> str:
     if v is None:
         return ""
     if isinstance(v, float) and v.is_integer():
@@ -41,7 +48,7 @@ def _cell(v) -> str:
     return str(v)
 
 
-def _read_sheet(wb, name: str) -> list:
+def _read_sheet(wb: Any, name: str) -> list:
     ws = wb[name]
     rows = list(ws.iter_rows(values_only=True))
     if not rows:
@@ -55,19 +62,19 @@ def _read_sheet(wb, name: str) -> list:
     return out
 
 
-def _codebook_version(wb) -> str:
+def _codebook_version(wb: Any) -> str:
     """00_README 시트의 '코드북' 행(예: 'R-v3 · 내용 오류 R1–R11 …')에서 버전 문자열을 뽑는다."""
     if README_SHEET not in wb.sheetnames:
         return "unknown"
     for row in wb[README_SHEET].iter_rows(values_only=True):
         if row and _cell(row[0]).strip() == "코드북" and len(row) > 1:
-            m = re.search(r"R-v\d+", _cell(row[1]))
+            m = re.search(r"R-v\d+(?:\.\d+)?", _cell(row[1]))   # R-v3, R-v3.1
             if m:
                 return m.group(0)
     return "unknown"
 
 
-def load(path: str = None) -> dict:
+def load(path: Optional[str] = None) -> dict:
     """엑셀을 읽어 키트 materials.json과 같은 구조의 dict를 만든다."""
     import openpyxl
     path = path or XLSX_PATH
@@ -77,12 +84,84 @@ def load(path: str = None) -> dict:
     missing = [s for s in SHEETS.values() if s not in wb.sheetnames]
     if missing:
         raise ValueError(f"엑셀에 필요한 시트가 없음: {missing}")
-    mats = {key: _read_sheet(wb, sheet) for key, sheet in SHEETS.items()}
+    mats: Dict[str, Any] = {key: _read_sheet(wb, sheet) for key, sheet in SHEETS.items()}
     mats["codebook_version"] = _codebook_version(wb)
     wb.close()
     mats["xlsx_sha8"] = digest          # 재현성: 어떤 엑셀로 채점했는지
     mats["xlsx_path"] = path
+    _apply_additions(mats)
     return mats
+
+
+def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
+    """현장 추가 문항을 덧붙인다. 엑셀에 이미 있는 problem_id는 건너뛴다."""
+    import json
+    path = ADDITIONS_PATH if path is None else path
+    mats["figures"] = {}
+    mats["field_excluded"] = []
+    mats["additions"] = None
+    if not path or not os.path.exists(path):
+        return
+    with open(path, "rb") as f:
+        raw = f.read()
+    add = json.loads(raw.decode("utf-8"))
+    have = {p["problem_id"] for p in mats["problems"]}
+    new = [p for p in add.get("problems", []) if p.get("problem_id") and p["problem_id"] not in have]
+    ids = {p["problem_id"] for p in new}
+    mats["problems"] = mats["problems"] + [{k: _cell(v) for k, v in p.items()} for p in new]
+    mats["line_judgment"] = mats["line_judgment"] + [{k: _cell(v) for k, v in r.items()}
+                                                     for r in add.get("line_judgment", []) if r.get("problem_id") in ids]
+    mats["figures"] = {pid: fig for pid, fig in (add.get("figures") or {}).items() if pid in ids}
+    # 코드북 칸 바꾸기 (수업안: G1이 들어가면 R4의 '1차 보류' 표시를 지운다). 엑셀에 있는 코드의 칸만 바꾼다.
+    patched = []
+    for pt in (add.get("codebook_patches") or {}).get("r_codebook", []):
+        for r in mats["r_codebook"]:
+            if r.get("code") == pt.get("code"):
+                for k, v in pt.items():
+                    if k != "code" and k in r:
+                        r[k] = _cell(v)
+                patched.append(pt["code"])
+    excluded = sorted(set((add.get("field_excluded") or {}).get("problems", [])))
+    mats["field_excluded"] = excluded
+    mats["additions"] = {"path": path, "sha8": hashlib.sha256(raw).hexdigest()[:8], "problems": sorted(ids),
+                         "codebook_patched": patched, "field_excluded": excluded}
+
+
+def figures_for(problem_id: str) -> list:
+    """문항 그림 자리. 파일이 hongsu/static/problems/에 있으면 url을 채우고, 없으면 None(자리만)."""
+    fig = get().get("figures", {}).get(problem_id)
+    if not fig:
+        return []
+    out = []
+    for it in fig.get("items", []):
+        exists = os.path.exists(os.path.join(FIGURE_DIR, it["file"]))
+        out.append({"label": it.get("label", ""), "file": it["file"], "description": it.get("description", ""),
+                    "url": f"/static/problems/{it['file']}" if exists else None})
+    return out
+
+
+def figure_view(problem_id: str) -> dict:
+    """학생 화면용 그림. 파일이 있는 것만 url로 준다.
+    image: 묶음 한 장(교과서 2×2, 기호 포함), figures: 낱장 [{label, url}], source: 그림 아래 출처 문구."""
+    fig = get().get("figures", {}).get(problem_id)
+    if not fig:
+        return {"image": None, "figures": [], "source": ""}
+    all_file = fig.get("all")
+    image = f"/static/problems/{all_file}" if all_file and os.path.exists(os.path.join(FIGURE_DIR, all_file)) else None
+    items = [{"label": f["label"], "url": f["url"]} for f in figures_for(problem_id) if f["url"]]
+    return {"image": image, "figures": items, "source": fig.get("source", "") if (image or items) else ""}
+
+
+def _front_figures(problem_id: str) -> dict:
+    v = figure_view(problem_id)
+    out = {}
+    if v["image"]:
+        out["figure_image"] = v["image"]
+    if v["figures"]:
+        out["figures"] = v["figures"]
+    if v["source"]:
+        out["figure_source"] = v["source"]
+    return out
 
 
 def get() -> dict:
@@ -98,11 +177,10 @@ def reload() -> dict:
     return _mats
 
 
+# 문항·기준표 조회는 prompts/rv2.py의 함수 하나로 (프롬프트와 서버가 같은 규칙을 쓰도록)
 def problem(problem_id: str) -> dict:
-    for p in get()["problems"]:
-        if p.get("problem_id") == problem_id:
-            return p
-    raise KeyError(f"problem_id not found: {problem_id}")
+    from prompts import rv2 as p_rv2
+    return p_rv2._problem(get(), problem_id)
 
 
 def has_problem(problem_id: str) -> bool:
@@ -110,15 +188,14 @@ def has_problem(problem_id: str) -> bool:
 
 
 def lines_for(problem_id: str) -> list:
-    return [r for r in get()["line_judgment"] if r.get("problem_id") == problem_id]
+    from prompts import rv2 as p_rv2
+    return p_rv2._lines_for(get(), problem_id)
 
 
 def allowed_codes(problem_id: str) -> list:
     """키트 prompt_builder.allowed_codes()와 동일."""
-    codes = set(re.findall(r"R\d+", problem(problem_id).get("주_R코드", "")))
-    for r in lines_for(problem_id):
-        codes |= set(re.findall(r"R\d+", r.get("wrong일_때", "") or ""))
-    return sorted(codes, key=lambda c: int(c[1:]))
+    from prompts import rv2 as p_rv2
+    return p_rv2.allowed_codes(get(), problem_id)
 
 
 def problems_for_server_db() -> list:
@@ -140,5 +217,10 @@ def problems_for_server_db() -> list:
             "chapter": "함수와 그래프",
             "score": 100,
             "rubric": [], "model_answer": "", "feedback_example": "", "grading_rules": "",
+            # 그림 자리(관리용: 파일 이름·설명·url). 학생 화면용은 아래 figure_image / figures / figure_source.
+            "figure_slots": figures_for(p["problem_id"]),
+            **_front_figures(p["problem_id"]),
+            # 수업안: 이번 현장 적용에서 뺀 문항은 지우지 않고 '쓰지 않음'으로 표시 (화면 순서는 student.html LESSON_SEQUENCE)
+            "field_use": p["problem_id"] not in get().get("field_excluded", []),
         })
     return out
