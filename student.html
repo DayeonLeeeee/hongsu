@@ -190,7 +190,12 @@ button{cursor:pointer;background:none;border:0}
 .cq-toggle{grid-column:2;grid-row:1 / span 2;display:flex;align-items:center;gap:6px;font-size:16px;font-weight:700;color:var(--chalk-dim);padding:2px 0}
 .cq-toggle svg{width:18px;height:18px;stroke:currentColor;stroke-width:2.2;fill:none;transition:transform .2s ease-out}
 .cq.expanded .cq-toggle svg{transform:rotate(180deg)}
-.draw-area{flex:1;overflow:hidden;touch-action:none;cursor:crosshair}
+/* 필기 칸: 종이 비율 그대로(늘이지 않음), 아래로 길게. 손가락 하나=쓰기, 두 손가락=위아래로 넘기기.
+   S Pen을 쓰면 펜=쓰기, 손가락=넘기기(브라우저 스크롤). */
+.draw-area{flex:1;overflow-x:hidden;overflow-y:auto;touch-action:none;cursor:crosshair;position:relative;overscroll-behavior:contain}
+.draw-area.pen-mode{touch-action:pan-y}
+.draw-area canvas{display:block}
+.canvas-toolbar .tb-hint{font-size:14px;color:var(--ink-soft);margin-right:4px}
 
 .action-row{display:flex;gap:16px}
 .action-row .btn{flex:1;width:auto}
@@ -817,6 +822,7 @@ var HongsuCore = (function () {
   <div class="canvas-toolbar">
     <button class="tb tb-done" type="button" onclick="closeCanvas()">완료</button>
     <div class="gap"></div>
+    <span class="tb-hint" id="tb-hint">두 손가락으로 밀면 아래로 넘어가요</span>
     <button class="tb" id="tb-pen" type="button" onclick="setTool('pen')">펜</button>
     <button class="tb" id="tb-eraser" type="button" onclick="setTool('eraser')">지우개</button>
     <span class="div" aria-hidden="true"></span>
@@ -1429,6 +1435,8 @@ function openProblem(seqIndex, attempt, opts) {
   if (!(opts && opts.keepInk)) {
     strokes = [];
     if (drawCtx) clearCanvasPixels();
+    const area = document.querySelector('#s-canvas .draw-area');
+    if (area) area.scrollTop = 0;   // 새 문항은 종이 맨 위부터
   }
   renderBoard(currentProblem(), seqIndex, app.items.length, attempt, { firstAppearance: !!(opts && opts.firstAppearance) });
   document.getElementById('btn-photo').hidden = CFG.FIELD_MODE;
@@ -1479,7 +1487,9 @@ let currentStroke = null;
 let currentTool = 'pen'; // 'pen' | 'eraser'
 let isDrawing = false;
 const CANVAS_W = 1600;
-const CANVAS_H = 2400;
+const CANVAS_H = 6400;   // 종이 길이(가로의 4배). 화면에는 비율 그대로 보이고 아래로 넘겨 쓴다
+let RULE_GAP = 90;       // 줄 간격(캔버스 단위). 화면에서 약 64px이 되게 기기 폭에 맞춰 정한다(빈 종이일 때만)
+const RULE_TOP = 40;
 // 필기 색은 세계의 먹색, 안내 줄은 연습장 줄 색(캔버스 바탕은 OCR을 위해 흰색 유지)
 const rootStyle = getComputedStyle(document.documentElement);
 const PEN_INK = rootStyle.getPropertyValue('--ink').trim() || '#1B2622';
@@ -1495,15 +1505,26 @@ function initCanvas() {
   c.addEventListener('pointerdown', onPointerDown, { passive: false });
   c.addEventListener('pointermove', onPointerMove, { passive: false });
   c.addEventListener('pointerup', onPointerUp);
+  c.addEventListener('pointercancel', onPointerUp);
   c.addEventListener('pointerleave', onPointerUp);
+  window.addEventListener('resize', () => { if (document.getElementById('s-canvas').classList.contains('active')) fitCanvas(); });
+}
+
+function pickRuleGap() {
+  const area = document.querySelector('#s-canvas .draw-area');
+  const w = area && area.clientWidth;
+  if (!w) return;
+  const scale = w / CANVAS_W;                         // 화면 px / 캔버스 단위
+  RULE_GAP = Math.round(Math.min(160, Math.max(70, 64 / scale)));
 }
 
 function clearCanvasPixels() {
+  if (!strokes.length) pickRuleGap();   // 이미 쓴 필기가 있으면 줄 간격을 바꾸지 않는다
   drawCtx.fillStyle = '#fff';
   drawCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
   drawCtx.strokeStyle = GUIDE_RULE;
-  drawCtx.lineWidth = 1;
-  for (let y = 120; y < CANVAS_H; y += 60) {
+  drawCtx.lineWidth = 2;
+  for (let y = RULE_TOP + RULE_GAP; y < CANVAS_H; y += RULE_GAP) {
     drawCtx.beginPath();
     drawCtx.moveTo(40, y);
     drawCtx.lineTo(CANVAS_W - 40, y);
@@ -1546,11 +1567,16 @@ function toggleCanvasQuestion() {
   requestAnimationFrame(() => fitCanvas());
 }
 
+// 가로·세로를 같은 비율로 맞춘다(예전에는 화면 높이에 맞춰 세로로 눌려 줄 간격이 좁고 글씨가 찌그러졌다)
 function fitCanvas() {
   const c = document.getElementById('draw-canvas');
   const area = c.parentElement;
-  c.style.width = area.clientWidth + 'px';
-  c.style.height = area.clientHeight + 'px';
+  const w = area.clientWidth;
+  if (!w) return;
+  if (!strokes.length) { const g = RULE_GAP; pickRuleGap(); if (g !== RULE_GAP) clearCanvasPixels(); }
+  c.style.width = w + 'px';
+  c.style.height = Math.round(w * CANVAS_H / CANVAS_W) + 'px';
+  area.classList.toggle('pen-mode', hasSPen());
 }
 
 function setTool(tool) {
@@ -1572,14 +1598,38 @@ function getCanvasPos(e) {
   };
 }
 
+// 손가락: 하나는 쓰기, 둘 이상은 넘기기. 두 번째 손가락이 닿으면 첫 손가락으로 막 시작한 선은 지운다
+// (엄지·검지를 같이 대고 밀 때 직선이 줄줄 생기던 문제). 쓰는 중에는 한 포인터만 받는다.
+const touches = new Map();   // pointerId -> {x, y}
+let gesture = null;          // 두 손가락 넘기기 중: { y: 이전 평균 y }
+let drawPointer = null;
+function touchAvgY() { let s = 0; touches.forEach(t => { s += t.y; }); return s / touches.size; }
+function cancelStroke() {
+  if (!isDrawing) return;
+  isDrawing = false; currentStroke = null; drawPointer = null;
+  redrawAll();
+}
+
 function onPointerDown(e) {
-  // S Pen 환경에서 터치 무시 (펜만 허용), 펜이 없는 환경에서는 터치도 허용
+  // S Pen 환경에서 터치 무시 (펜만 허용, 손가락은 브라우저가 스크롤), 펜이 없는 환경에서는 터치도 허용
   if (e.pointerType === 'touch' && hasSPen()) return;
   e.preventDefault();
+  if (e.pointerType === 'touch') {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size >= 2) {
+      if (isDrawing && currentStroke && currentStroke.pointerType === 'touch') cancelStroke();
+      gesture = { y: touchAvgY() };
+      return;
+    }
+    if (gesture) return;   // 넘기던 손가락이 하나 남은 상태에서는 쓰지 않는다
+  }
+  if (isDrawing) return;   // 이미 다른 포인터로 쓰는 중
+  try { e.target.setPointerCapture(e.pointerId); } catch (err) { /* 무시 */ }
+  drawPointer = e.pointerId;
   isDrawing = true;
   const pos = getCanvasPos(e);
   const width = currentTool === 'eraser' ? 40 : Math.max(2, 6 * pos.pressure);
-  currentStroke = { points: [pos], tool: currentTool, width };
+  currentStroke = { points: [pos], tool: currentTool, width, pointerType: e.pointerType };
   drawCtx.beginPath();
   drawCtx.moveTo(pos.x, pos.y);
   if (currentTool === 'eraser') {
@@ -1594,8 +1644,18 @@ function onPointerDown(e) {
 }
 
 function onPointerMove(e) {
-  if (!isDrawing) return;
   if (e.pointerType === 'touch' && hasSPen()) return;
+  if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gesture) {
+      e.preventDefault();
+      const y = touchAvgY();
+      document.querySelector('#s-canvas .draw-area').scrollTop -= (y - gesture.y);
+      gesture.y = y;
+      return;
+    }
+  }
+  if (!isDrawing || e.pointerId !== drawPointer) return;
   e.preventDefault();
   const pos = getCanvasPos(e);
   currentStroke.points.push(pos);
@@ -1609,8 +1669,13 @@ function onPointerMove(e) {
 }
 
 function onPointerUp(e) {
-  if (!isDrawing) return;
+  if (e && e.pointerType === 'touch') {
+    touches.delete(e.pointerId);
+    if (gesture) { if (!touches.size) gesture = null; return; }
+  }
+  if (!isDrawing || (e && e.pointerId !== drawPointer)) return;
   isDrawing = false;
+  drawPointer = null;
   drawCtx.globalCompositeOperation = 'source-over';
   if (currentStroke && currentStroke.points.length > 0) {
     strokes.push(currentStroke);
@@ -1625,8 +1690,28 @@ function hasSPen() {
 
 // S Pen 감지: pen 이벤트가 한 번이라도 오면 이후 터치 무시
 document.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'pen') window._spenDetected = true;
+  if (e.pointerType === 'pen' && !window._spenDetected) {
+    window._spenDetected = true;
+    const area = document.querySelector('#s-canvas .draw-area');
+    if (area) area.classList.add('pen-mode');   // 펜으로 쓰고 손가락으로 넘긴다
+    const hint = document.getElementById('tb-hint');
+    if (hint) hint.textContent = '손가락으로 밀면 아래로 넘어가요';
+  }
 }, { capture: true });
+
+// 서버로 보내는 그림: 긴 종이 중 쓴 데까지만 자른다(빈 아래쪽은 빼서 인식이 흐려지지 않게)
+function exportInk(type, quality) {
+  const c = document.getElementById('draw-canvas');
+  let maxY = 0;
+  strokes.forEach(s => { if (s.tool !== 'eraser') s.points.forEach(p => { if (p.y > maxY) maxY = p.y; }); });
+  const h = Math.round(Math.min(CANVAS_H, Math.max(maxY + RULE_GAP * 2, CANVAS_W * 0.75)));
+  const out = document.createElement('canvas');
+  out.width = CANVAS_W; out.height = h;
+  const o = out.getContext('2d');
+  o.fillStyle = '#fff'; o.fillRect(0, 0, CANVAS_W, h);
+  o.drawImage(c, 0, 0, CANVAS_W, h, 0, 0, CANVAS_W, h);
+  return out.toDataURL(type, quality);
+}
 
 function undoStroke() {
   if (strokes.length === 0) return;
@@ -1675,7 +1760,7 @@ function updatePreview() {
     btn.innerHTML = ICON_PEN + '풀이 쓰기';
   } else {
     const c = document.getElementById('draw-canvas');
-    preview.innerHTML = `<img src="${c.toDataURL('image/png')}" alt="쓴 풀이 미리보기">`;
+    preview.innerHTML = `<img src="${exportInk('image/png')}" alt="쓴 풀이 미리보기">`;
     preview.setAttribute('aria-label', '풀이 이어 쓰기');
     btn.innerHTML = ICON_UP + '제출하기';
   }
@@ -1684,7 +1769,7 @@ function updatePreview() {
 function submitCanvas() {
   if (strokes.length === 0) return;
   const c = document.getElementById('draw-canvas');
-  app.photoB64 = c.toDataURL('image/jpeg', 0.9).split(',')[1];
+  app.photoB64 = exportInk('image/jpeg', 0.9).split(',')[1];
   redrawBoard();
   go('ocr');
   doOcr();
