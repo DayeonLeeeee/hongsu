@@ -1828,7 +1828,8 @@ function submitInBackground(p, edits, opts) {
     steps: edits.steps, retries: 0, wait_until: 0, skipped: skipped });
   saveQueue();
   if (p) setResult(p.id, 'pending');  // 결과가 오기 전까지는 끝 화면에 표시하지 않는다
-  advanceFrom(undefined);           // problem_done은 제출 때 남긴다
+  // problem_done은 제출 때 남긴다. 1차 대기 중 넘어간 문항이면 2회차가 없었다는 표시도 함께(12/5).
+  advanceFrom(undefined, skipped ? { no_second_attempt: true, reason: 'grading_timeout' } : undefined);
   pumpQueue();
 }
 
@@ -2032,10 +2033,10 @@ function goNext() {
 }
 
 // problem_done을 남기고 다음 문항(또는 끝)으로. 결과 화면에서 누를 때와 결과 화면을 건너뛸 때 같이 쓴다.
-function advanceFrom(answerId) {
+function advanceFrom(answerId, doneExtra) {
   setBusy(true);
   try {
-    logEvent('problem_done', { answer_id: answerId, extra: { hint_used: app.hintUsed } });
+    logEvent('problem_done', { answer_id: answerId, extra: Object.assign({ hint_used: app.hintUsed }, doneExtra || {}) });
     app.lastGrade = null;
     const nxt = app.seqIndex + 1;
     if (nxt >= app.items.length) {
