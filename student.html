@@ -203,7 +203,10 @@ html.canvas-open,html.canvas-open body{overflow:hidden;overscroll-behavior:none}
   font-size:16px;font-weight:700;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .page-nav button svg{width:22px;height:22px;stroke:currentColor;stroke-width:2.4;fill:none}
 .page-nav button:disabled{opacity:.35}
-.canvas-toolbar .tb-hint{font-size:14px;color:var(--ink-soft);margin-right:4px}
+.canvas-toolbar .tb-hint{font-size:14px;color:var(--ink-soft);margin-right:4px;flex:0 1 auto;min-width:0;text-align:right;line-height:1.35;word-break:keep-all}
+/* 세로로 든 태블릿처럼 폭이 좁으면 버튼 글자가 두 줄로 쪼개지던 문제(12/6): 버튼은 줄바꿈 없이 그대로 두고 안내 글이 줄어든다 */
+.canvas-toolbar .tb{white-space:nowrap;flex-shrink:0}
+@media (max-width:640px){.canvas-toolbar .tb-hint{display:none}.canvas-toolbar{gap:8px;padding-left:12px;padding-right:12px}.canvas-toolbar .tb{padding:0 14px}}
 
 .action-row{display:flex;gap:16px}
 .action-row .btn{flex:1;width:auto}
