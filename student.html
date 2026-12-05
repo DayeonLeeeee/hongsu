@@ -2022,10 +2022,15 @@ function fracHtml(ch) {
   const [n, d] = ch.normalize('NFKD').split('\u2044');
   return `<span class="frac" role="math" aria-label="${d}분의 ${n}"><span class="fn">${n}</span><span class="fd">${d}</span></span>`;
 }
+function fracPair(n, d) {
+  return `<span class="frac" role="math" aria-label="${d}분의 ${n}"><span class="fn">${n}</span><span class="fd">${d}</span></span>`;
+}
+// 1/2, 1/26 처럼 숫자/숫자, 1/f(8) 처럼 숫자/함수값을 위아래 분수로(12/6)
+const SLASH_FRAC = /(^|[^\w)])(\d+)\/(\d+|[a-zA-Z](?:⁻¹)?\([^()\s]*\))/g;
 function statementHtml(t) {
   // 분수가 든 식 덩어리(띄어쓰기 사이)는 줄이 중간에 끊기지 않게 묶는다
-  return esc(statementLines(t)).replace(/[^\s]*[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒][^\s]*/g,
-    w => `<span class="nw">${w.replace(VULGAR_FRAC, fracHtml)}</span>`);
+  return esc(statementLines(t)).replace(/[^\s]*(?:[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒]|\d\/[\w])[^\s]*/g,
+    w => `<span class="nw">${w.replace(VULGAR_FRAC, fracHtml).replace(SLASH_FRAC, (m, pre, n, d) => pre + fracPair(n, d))}</span>`);
 }
 function prettyMath(t) { return String(t == null ? '' : t).replace(/\^\(-1\)/g, '⁻¹'); }
 function rawMath(t) { return String(t).replace(/⁻¹/g, '^(-1)'); }
