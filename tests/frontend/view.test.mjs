@@ -192,6 +192,14 @@ test('12/5: 같은 풀이에서 기권 판정이 갈려도 화면은 줄로 정�
   assert.equal(core.unjudgedKind(g({ steps: [{ status: 'ok' }], response_complete: false })), 'incomplete');
   assert.equal(core.unjudgedKind(g({ steps: [] })), 'abstain');
 });
+test('11/26: 틀린 줄 없이 최종 답이 틀리면 통과 화면이 아니라 일반 재시도, 끝 화면은 ×', () => {
+  const gr = g({ math_result_correct: false });
+  const v = core.studentView(gr, 1, { UNJUDGED_VIEW: 'explain' });
+  assert.equal(v.kind, 'retry');
+  assert.equal(v.headline, '다시 시도해볼까요?');
+  assert.equal(v.unjudged, null);
+  assert.equal(core.resultKind(gr), 'retry');
+});
 test('gradeCodes, lineMapping, verdictText', () => {
   const gr = { steps: retryG.steps, lines: [{ no: 1, matched_criterion: 1, code: null }, { no: 2, matched_criterion: 2, code: 'R5' }] };
   assert.deepEqual(J(core.gradeCodes(gr)), ['R5']);

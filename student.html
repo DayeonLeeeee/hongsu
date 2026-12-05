@@ -375,7 +375,8 @@ var HongsuCore = (function () {
     return true;
   }
 
-  // 12/5 오세준 교수님: 채점 뒤 화면은 줄에서 정한다. 검토 요청(review_needed)·J·정답 여부는 화면을 고르는 데 쓰지 않고 기록만 한다.
+  // 12/5 오세준 교수님: 채점 뒤 화면은 줄에서 정한다. 검토 요청(review_needed)·J·오류 코드는 화면을 고르는 데 쓰지 않고 기록만 한다.
+  // 정오 표시는 response_complete가 아니라 math_result_correct로 가른다(11/26): 틀린 줄이 없어도 최종 답이 틀렸으면 통과 화면이 아니다.
   // ① 틀린 줄 있음 → 줄 표시(⑥, 코드 없으면 ⑧) ② 틀린 줄 없이 끝까지 씀 → ⑤ ③ 틀린 줄 없이 덜 씀 → ⑫ ④ 풀이를 읽지 못함 → ⑬
   function hasOkLine(grade) { return ((grade && grade.steps) || []).some(function (s) { return s.status === 'ok'; }); }
 
@@ -384,7 +385,8 @@ var HongsuCore = (function () {
     if (st === 'not_attempted' || st === 'unreadable') return 'rewrite';
     var steps = grade.steps || [];
     var hasWrong = steps.some(function (s) { return s.status === 'wrong'; });
-    if (st === 'confirmed' && !hasWrong && grade.response_complete !== false && grade.stopped_midway !== true && hasOkLine(grade)) return 'pass';
+    if (st === 'confirmed' && !hasWrong && grade.response_complete !== false && grade.stopped_midway !== true && hasOkLine(grade) &&
+        grade.math_result_correct !== false) return 'pass';   // 정오는 math_result_correct로(오세준 11/26): 최종 답이 틀렸으면 통과 아님
     return 'retry';
   }
 
