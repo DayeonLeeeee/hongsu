@@ -1517,8 +1517,8 @@ function initCanvas() {
   const c = document.getElementById('draw-canvas');
   c.width = CANVAS_W;
   c.height = CANVAS_H;
-  // desynchronized: 펜 끝과 획 사이의 지연을 줄인다(지원하지 않는 브라우저는 무시)
-  drawCtx = c.getContext('2d', { desynchronized: true });
+  // (12/6) desynchronized 설정은 갤럭시탭 크롬에서 쓰는 동안 획이 화면에 안 보여 뺐다
+  drawCtx = c.getContext('2d');
   clearCanvasPixels();
 
   c.addEventListener('pointerdown', onPointerDown, { passive: false });
