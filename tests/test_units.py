@@ -395,7 +395,7 @@ def test_c1_narrow_variant(monkeypatch):
 
 
 def test_other_codes_block_is_record_only(monkeypatch):
-    """1.11 (기본): 문항 밖 R코드 정의와 other_code_candidates 칸만 더해지고, 1.10의 나머지 프롬프트는 그대로다."""
+    """1.11 (RV2_OTHER_CODES=on): 문항 밖 R코드 정의와 other_code_candidates 칸만 더해지고, 1.10의 나머지 프롬프트는 그대로다."""
     import importlib
     from prompts import rv2 as base
     import rv2_codebook
@@ -403,7 +403,7 @@ def test_other_codes_block_is_record_only(monkeypatch):
     monkeypatch.setenv("RV2_OTHER_CODES", "off")
     off = importlib.reload(base)
     p110 = off.build_prompt(mats, "INV-R-01")["user_template"]
-    monkeypatch.delenv("RV2_OTHER_CODES")
+    monkeypatch.setenv("RV2_OTHER_CODES", "on")
     on = importlib.reload(base)
     try:
         assert on.PORT_VERSION == "hongsu-rv2-1.11"
@@ -418,6 +418,7 @@ def test_other_codes_block_is_record_only(monkeypatch):
         req = on.tool_schema("with_codebook")["input_schema"]["required"]
         assert "other_code_candidates" in req
     finally:
+        monkeypatch.delenv("RV2_OTHER_CODES")
         importlib.reload(base)
 
 
