@@ -439,7 +439,8 @@ def cmd_1_4(a):
 
 V31_XLSX = os.path.join(ROOT, "materials", "dataset_rv31.xlsx")
 V31_COLS = {"expert_33.csv": ("전문가_코드_v31", "전문가_첫오류_v31"), "holdout45.csv": ("확정_주_v31", "첫오류_v31"),
-            "converted_5.csv": ("전문가_코드_v31", "")}
+            "converted_5.csv": ("전문가_코드_v31", ""),
+            "g1_3.csv": ("전문가_코드_v31", "")}   # 12/5: 수업안 신설 문항 G1 대표 오답 3건 (answers/에 따로 둠)
 
 
 def cmd_v31(a):
