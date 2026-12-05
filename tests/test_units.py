@@ -354,17 +354,26 @@ def test_g1_figure_slots_fill_when_files_arrive(tmp_path, monkeypatch):
     monkeypatch.setattr(rv2_codebook, "FIGURE_DIR", str(tmp_path))
     figs = rv2_codebook.figures_for("INV-R-G1")
     assert [f["label"] for f in figs] == ["ㄱ", "ㄴ", "ㄷ", "ㄹ"] and all(f["url"] is None for f in figs)
-    (tmp_path / "INV-R-G1_a.png").write_bytes(b"\x89PNG")
+    assert rv2_codebook.figure_view("INV-R-G1") == {"image": None, "figures": [], "source": ""}
+    (tmp_path / "INV-R-G1_tb_a.png").write_bytes(b"\x89PNG")
     figs = rv2_codebook.figures_for("INV-R-G1")
-    assert figs[0]["url"] == "/static/problems/INV-R-G1_a.png" and figs[1]["url"] is None
+    assert figs[0]["url"] == "/static/problems/INV-R-G1_tb_a.png" and figs[1]["url"] is None
+    v = rv2_codebook.figure_view("INV-R-G1")
+    assert v["image"] is None and v["figures"] == [{"label": "ㄱ", "url": "/static/problems/INV-R-G1_tb_a.png"}]
+    assert v["source"] == "출처: 동아출판 공통수학2 108쪽"
     assert rv2_codebook.figures_for("INV-R-01") == []
 
 
-def test_g1_slots_not_sent_as_front_figures():
-    """프론트 figures({label, path})와 연결하기 전까지 서버는 figure_slots로만 준다."""
+def test_g1_textbook_figure_sent_to_front():
+    """12/5: 교과서 묶음 그림(INV-R-G1_tb_all.png)이 있으면 학생 화면에 한 장으로, 출처와 함께 준다."""
     import rv2_codebook
     g1 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-G1"][0]
-    assert "figures" not in g1 and len(g1["figure_slots"]) == 4
+    assert g1["figure_image"] == "/static/problems/INV-R-G1_tb_all.png"
+    assert g1["figure_source"] == "출처: 동아출판 공통수학2 108쪽"
+    assert g1["correct_answer"] == "ㄱ, ㄹ" and g1["statement"].endswith("(각 함수의 공역은 치역과 같다.)")
+    assert len(g1["figure_slots"]) == 4
+    p01 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-01"][0]
+    assert "figure_image" not in p01 and "figures" not in p01 and "figure_source" not in p01
 
 
 def test_c1_narrow_variant(monkeypatch):

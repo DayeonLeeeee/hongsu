@@ -69,6 +69,9 @@ button{cursor:pointer;background:none;border:0}
 .fig svg{display:block;width:100%;height:auto;aspect-ratio:1;background:var(--paper);border-radius:12px}
 .fig .ax{fill:none;stroke:var(--rule);stroke-width:1.5}
 .fig .cv{fill:none;stroke:var(--ink);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+.figs.one{grid-template-columns:1fr;max-width:480px}
+.fig img{display:block;width:100%;height:auto;background:#fff;border-radius:12px}
+.fig-src{grid-column:1/-1;margin:0;font-size:14px;color:var(--chalk)}
 .fig figcaption{font-size:30px;line-height:1;font-weight:700;color:var(--chalk)}  /* 한글 자모(ㄱ~ㄹ)는 대체 글꼴이라 작게 보여 크게 둔다 */
 .board.compact .figs{display:none}
 .cq .figs{display:none;max-width:420px;margin-top:10px}
@@ -972,14 +975,22 @@ function go(screen) {
 // ─── 판: 진행 눈금 · 문항 표기 · 큰 번호 · 지문 ───
 // firstAppearance=true 이면 문항 화면의 큰 번호만 감자체로(문항이 처음 뜰 때만).
 // 다른 화면(인식 확인·채점 중·결과·해설)의 판은 언제나 Pretendard 800 번호로 그린다.
-// 문항의 그림(figures): 2x2 격자. 서버가 figures([{label, path}])를 줄 때만 그린다. 모두 esc()를 거친다.
+// 문항의 그림. 서버가 figure_image(묶음 한 장, 기호 포함)를 주면 그것을, 아니면 figures([{label, url}] 또는 [{label, path}])를 2x2로 그린다.
+// figure_source(출처)는 그림 아래에 한 줄. 모두 esc()를 거친다.
 function figuresHtml(problem) {
+  const src = problem && problem.figure_source ? `<p class="fig-src">${esc(problem.figure_source)}</p>` : '';
+  if (problem && problem.figure_image) {
+    return `<div class="figs one" role="group" aria-label="그래프"><figure class="fig">` +
+      `<img src="${esc(problem.figure_image)}" alt="그래프 ㄱ, ㄴ, ㄷ, ㄹ"></figure>${src}</div>`;
+  }
   const f = problem && Array.isArray(problem.figures) ? problem.figures : [];
   if (!f.length) return '';
   return '<div class="figs" role="group" aria-label="그래프">' + f.map(g => `
-    <figure class="fig"><svg viewBox="0 0 100 100" role="img" aria-label="그래프 ${esc(g.label)}">
-      <path class="ax" d="M8 50 H92 M50 8 V92"/><path class="cv" d="${esc(g.path)}"/></svg>
-      <figcaption>${esc(g.label)}</figcaption></figure>`).join('') + '</div>';
+    <figure class="fig">${g.url
+      ? `<img src="${esc(g.url)}" alt="그래프 ${esc(g.label)}">`
+      : `<svg viewBox="0 0 100 100" role="img" aria-label="그래프 ${esc(g.label)}">
+      <path class="ax" d="M8 50 H92 M50 8 V92"/><path class="cv" d="${esc(g.path)}"/></svg>`}
+      <figcaption>${esc(g.label)}</figcaption></figure>`).join('') + src + '</div>';
 }
 
 function renderBoard(problem, seqIndex, total, attempt, opts) {
@@ -1280,7 +1291,9 @@ function openCanvas() {
   if (p) {
     document.getElementById('canvas-question-label').textContent = '문항 ' + (app.seqIndex + 1);
     document.getElementById('canvas-question-text').textContent = p.statement;
-    document.getElementById('canvas-figs').innerHTML = figuresHtml(p).replace(/^<div class="figs"[^>]*>|<\/div>$/g, '');
+    const figs = document.getElementById('canvas-figs');
+    figs.className = 'figs' + (p.figure_image ? ' one' : '');
+    figs.innerHTML = figuresHtml(p).replace(/^<div class="figs[^"]*"[^>]*>|<\/div>$/g, '');
   }
   setCanvasQuestionExpanded(false);
   if (!drawCtx) initCanvas();
