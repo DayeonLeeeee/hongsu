@@ -502,9 +502,12 @@ def diagnose(client: Any, problem_id: str, answer_text: str, mode: str = "with_c
         if clean is None:
             rec["error"] = "결과 블록 없음 (재시도 후에도): " + "; ".join(issues)
         if clean is not None and "other_code_candidates" in clean:
-            # 문항 코드는 주 코드·code_candidates 자리이므로 '다른 R코드' 칸에서는 뺀다 (재시도 사유로 삼지 않음)
+            # '다른 R코드' 칸은 문항 코드로 설명되지 않아 code를 비운 wrong 줄에만 쓴다 (12/5 다연).
+            # 문항 코드, 코드가 붙은 줄·wrong이 아닌 줄을 가리키는 항목은 뺀다. 재시도 사유로 삼지 않는다.
+            uncoded = {_to_int(ln.get("no")) for ln in clean.get("lines") or []
+                       if isinstance(ln, dict) and ln.get("judgment") == "wrong" and not ln.get("code")}
             clean["other_code_candidates"] = [c for c in clean["other_code_candidates"]
-                                              if c["code"] not in built["allowed_codes"]]
+                                              if c["code"] not in built["allowed_codes"] and c.get("line") in uncoded]
         rec["result"] = clean
         rec["validation_issues"] = issues
     except Exception as e:

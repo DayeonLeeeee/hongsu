@@ -146,7 +146,7 @@ PROMPT_FINGERPRINT = {
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.8-xdfcadb76": "8144a76338e50d94",  # 1.8: 교수님 11/26 — 4번 누락 코드 문장·main_error_code 괄호 삭제, code_candidates
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.9-xdfcadb76": "c3c2c24628b988a0",  # 1.9: justification_reason 칸
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76": "2f318f687cd13797",  # 1.10: C-1 수정안 (12/4 기본값)
-    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.11-xdfcadb76": "14b84a48bbf0b50a",  # 1.11: 다른 R코드 오개념 칸 (12/5)
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.11-xdfcadb76": "45a861bc78e95cfb",  # 1.11: 다른 R코드 오개념 칸 (12/5, 코드 비운 wrong 줄에만)
 }
 
 
@@ -421,12 +421,20 @@ def test_other_codes_block_is_record_only(monkeypatch):
         importlib.reload(base)
 
 
-def test_other_code_candidates_are_normalized_and_exclude_problem_codes():
+def test_other_code_candidates_only_on_uncoded_wrong_lines():
+    """'다른 R코드' 칸은 문항 코드로 설명되지 않아 code를 비운 wrong 줄에만 남는다 (12/5)."""
     from tests.test_rv2_sanitize import FakeClient, _tool_block
-    res = good()
-    res["other_code_candidates"] = [{"code": "r10", "line": "2", "reason": "f⁻¹을 1/f로 읽음"}, "R8", {"code": "X"}]
-    rec = g.diagnose(FakeClient([[_tool_block(res)]]), PID, ANSWER, model="claude-opus-5-5")
-    assert rec["result"]["other_code_candidates"] == [{"code": "R10", "line": 2, "reason": "f⁻¹을 1/f로 읽음"}]
+    res = good()   # 2번 줄: wrong · R8 (문항 코드)
+    res["lines"].append({"no": 3, "student_text": "f^(-1)(1)=1/3", "judgment": "wrong", "code": None,
+                         "quote": "f^(-1)(1)=1/3", "reason": "역수로 읽음"})
+    res["other_code_candidates"] = [
+        {"code": "r10", "line": "3", "reason": "f⁻¹을 1/f로 읽음"},   # 남음: 코드 비운 wrong 줄
+        {"code": "R5", "line": 2, "reason": "R8이 붙은 줄"},          # 빠짐: 문항 코드가 붙은 줄
+        {"code": "R10", "line": 1, "reason": "ok 줄"},                # 빠짐: wrong이 아님
+        {"code": "R10", "reason": "줄 번호 없음"},                    # 빠짐
+        "R8", {"code": "X"}]
+    rec = g.diagnose(FakeClient([[_tool_block(res)]]), PID, ANSWER + "\n3) f^(-1)(1)=1/3", model="claude-opus-5-5")
+    assert rec["result"]["other_code_candidates"] == [{"code": "R10", "line": 3, "reason": "f⁻¹을 1/f로 읽음"}]
     assert rec["validation_issues"] == []   # 다른 R코드 칸은 재시도 사유가 아니다
 
 

@@ -90,7 +90,7 @@ VERSION_NOTES = {
                       "main_error_code 설명의 '(wrong 줄이 없으면 오류인 누락 기준)' 삭제(누락은 missing_criteria로만), code_candidates 칸 추가. "
                       "C-1은 그대로",
     "hongsu-rv2-1.9": "1.8 + 출력에 justification_reason(J 판정 근거 한 문장) 칸 추가. 판정 규칙은 그대로",
-    "hongsu-rv2-1.11": "1.10 + 다른 R코드 오개념 기록 칸(other_code_candidates). 문항 밖 R코드 이름·정의를 기록용으로 넣음. 주 코드 판정 범위는 그대로",
+    "hongsu-rv2-1.11": "1.10 + 다른 R코드 오개념 기록 칸(other_code_candidates, 문항 코드로 설명되지 않아 code를 비운 wrong 줄에만). 문항 밖 R코드 이름·정의를 기록용으로 넣음. 주 코드 판정 범위는 그대로",
     "hongsu-rv2-1.10": "1.9 + C-1 수정안(11/30 회의 결정, 12/4 반영 결정): 잘못 일반화한 진술을 실제로 쓴 경우에만 R5, 진술 없이 통과시킨 답안에는 R5를 추론으로 붙이지 않음. 단, 오류 찾기 문항에서 결론만 쓰고 이유를 쓰지 않은 답안은 판정 규칙 13에 따라 기준 답 줄의 코드를 붙이고 J0. 규칙 13은 그대로",
     "R-v3.1": "자료 dataset_rv31.xlsx — 코드북 R v3.1(2026-11-26 오세준 교수님): 주 코드 선정 규칙 신설·11 단서, "
               "R2·R5·R6·R9·R10·R11 문구, 문항 2·7 기준표, R4 1차 보류. 규칙 번호: 1.8부터는 교수님 11/26 답변대로 12 = 미완 처리(Rv3 그대로), "
@@ -99,7 +99,7 @@ VERSION_NOTES = {
     "rv2-grader-1.6": "1.5 + stopped_midway 불리언 정리. 검증 규칙·결과 분류(미완 회차 등)는 1.4와 같음(response_complete 기준)",
     "rv2-grader-1.7": "1.6 + violated_criterion 정수 정리. 검증 규칙·결과 분류는 1.4와 같음",
     "rv2-grader-1.8": "1.7 + code_candidates 형식 정리. 검증 규칙·결과 분류는 1.4와 같음",
-    "rv2-grader-1.9": "1.8 + other_code_candidates(다른 R코드 오개념) 형식 정리, 문항 코드는 이 칸에서 뺌. 재시도 사유 아님",
+    "rv2-grader-1.9": "1.8 + other_code_candidates(다른 R코드 오개념) 형식 정리, 코드를 비운 wrong 줄을 가리키는 항목만 남김(문항 코드 제외). 재시도 사유 아님",
 }
 
 FIRST_LINE_COL = "전문가_첫오류_학생줄"   # prepare_answers와 같은 이름
