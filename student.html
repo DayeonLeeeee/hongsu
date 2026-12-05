@@ -58,6 +58,10 @@ button{cursor:pointer;background:none;border:0}
 .num strong{font-size:112px;line-height:.9;font-weight:800;color:var(--yellow);letter-spacing:-0.04em;font-variant-numeric:tabular-nums}
 .num strong.potato{font-size:124px;font-weight:400;letter-spacing:0;line-height:.86}
 .num span{font-size:22px;font-weight:500;color:var(--chalk-dim)}
+.nw{white-space:nowrap}
+.frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;font-size:.74em;line-height:1.1;margin:0 .12em;position:relative;top:-.08em}
+.frac .fn{border-bottom:.09em solid currentColor;padding:0 .18em}
+.frac .fd{padding:0 .18em}
 .statement{white-space:pre-line;margin-top:36px;font-size:27px;line-height:1.75;font-weight:500;color:var(--chalk);
   word-break:keep-all;overflow-wrap:anywhere;max-width:660px;white-space:pre-line}
 .num strong.write-on{animation:write-on .52s cubic-bezier(.16,1,.3,1) both}
@@ -1241,7 +1245,7 @@ function renderBoard(problem, seqIndex, total, attempt, opts) {
     <div class="ticks" role="img" aria-label="진행 ${n} / ${total}">${ticks}</div>
     <div class="meta"><span><b>문항 ${n}</b> / ${total}<span class="sep">·</span>${esc(label)}</span>${exit}</div>
     <div class="num"><strong class="${numCls}">${n}</strong><span>번 문제</span></div>
-    <p class="statement">${esc(statementLines(problem && problem.statement))}</p>${figuresHtml(problem)}`;
+    <p class="statement">${statementHtml(problem && problem.statement)}</p>${figuresHtml(problem)}`;
   const plain = html('');
   const firstHtml = first ? html('potato write-on') : plain;
   document.querySelectorAll('.board-host').forEach(el => {
@@ -1597,7 +1601,7 @@ function openCanvas() {
   const p = currentProblem();
   if (p) {
     document.getElementById('canvas-question-label').textContent = '문항 ' + (app.seqIndex + 1);
-    document.getElementById('canvas-question-text').textContent = statementLines(p.statement);
+    document.getElementById('canvas-question-text').innerHTML = statementHtml(p.statement);
     const figs = document.getElementById('canvas-figs');
     figs.className = 'figs' + (p.figure_image ? ' one' : '');
     figs.innerHTML = figuresHtml(p).replace(/^<div class="figs[^"]*"[^>]*>|<\/div>$/g, '');
@@ -2011,6 +2015,22 @@ function statementLines(t) {
   return String(t == null ? '' : t)
     .replace(/\s+\((\d{1,2})\)\s+/g, '\n($1) ')
     .replace(/\s+([①-⑳])\s+/g, '\n$1 ');
+}
+// 보기용: 발문 속 ⅓ 같은 분수 글자를 위아래로 쌓은 분수로 보여 준다(12/6). 원문은 그대로 둔다.
+const VULGAR_FRAC = /[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒]/g;
+function fracHtml(ch) {
+  const [n, d] = ch.normalize('NFKD').split('\u2044');
+  return `<span class="frac" role="math" aria-label="${d}분의 ${n}"><span class="fn">${n}</span><span class="fd">${d}</span></span>`;
+}
+function fracPair(n, d) {
+  return `<span class="frac" role="math" aria-label="${d}분의 ${n}"><span class="fn">${n}</span><span class="fd">${d}</span></span>`;
+}
+// 1/2, 1/26 처럼 숫자/숫자, 1/f(8) 처럼 숫자/함수값을 위아래 분수로(12/6)
+const SLASH_FRAC = /(^|[^\w)])(\d+)\/(\d+|[a-zA-Z](?:⁻¹)?\([^()\s]*\))/g;
+function statementHtml(t) {
+  // 분수가 든 식 덩어리(띄어쓰기 사이)는 줄이 중간에 끊기지 않게 묶는다
+  return esc(statementLines(t)).replace(/[^\s]*(?:[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒]|\d\/[\w])[^\s]*/g,
+    w => `<span class="nw">${w.replace(VULGAR_FRAC, fracHtml).replace(SLASH_FRAC, (m, pre, n, d) => pre + fracPair(n, d))}</span>`);
 }
 function prettyMath(t) { return String(t == null ? '' : t).replace(/\^\(-1\)/g, '⁻¹'); }
 function rawMath(t) { return String(t).replace(/⁻¹/g, '^(-1)'); }
@@ -2501,7 +2521,7 @@ function openSolModal(i, trigger) {
       (m.alt ? '<p class="res-alt">다른 답도 가능해요.</p>' : '')
     : '<p class="res-h">기준 풀이를 불러오지 못했어요.</p>';
   document.getElementById('sol-modal-body').innerHTML =
-    `<div class="modal-board"><p class="statement">${esc(m.statement)}</p>${figuresHtml(p)}</div>` +
+    `<div class="modal-board"><p class="statement">${statementHtml(m.statement)}</p>${figuresHtml(p)}</div>` +
     `<div class="modal-sol"><p class="res-h">기준 풀이</p>${lines}</div>`;
   solFocus = trigger || null;
   document.documentElement.classList.add('modal-open');
