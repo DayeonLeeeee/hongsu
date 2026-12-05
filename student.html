@@ -64,8 +64,10 @@ button{cursor:pointer;background:none;border:0}
 @keyframes write-on{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @media (prefers-reduced-motion:reduce){.num strong.write-on{animation:none}}
 /* 문항 그림(2x2) */
-.fig{position:relative}
-.fig-img{position:absolute;left:0;top:0;width:100%;aspect-ratio:1/1;object-fit:contain;background:#fff;border-radius:inherit}
+.figs.one{display:block;max-width:420px}
+.cq.expanded .figs.one{display:block}
+.fig-whole{display:block;width:100%;height:auto;background:#fff;border-radius:12px}
+.figs.one .fig-src{margin-top:8px}
 .fig-src{grid-column:1/-1;margin:0;font-size:14px;line-height:1.4;color:var(--chalk);opacity:.75}
 .modal-board .fig-src{color:var(--ink-soft);opacity:1}
 .figs{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 24px;margin-top:28px;max-width:560px}
@@ -670,10 +672,10 @@ var HongsuCore = (function () {
   // INV-R-G1 그림 ㄱ~ㄹ. 교수님이 보내실 INV-R-G1_a~d.png(각 867x867)가 오면 바꿀 자리표시 그림이다.
   // path는 viewBox 0 0 100 100 안의 곡선 하나(식은 넣지 않는다).
   var G1_FIGURES = [
-    { label: 'ㄱ', path: 'M18 82 L82 18', src: '/static/figures/INV-R-G1_tb_a.png' },
-    { label: 'ㄴ', path: 'M24 20 Q50 100 76 20', src: '/static/figures/INV-R-G1_tb_b.png' },
-    { label: 'ㄷ', path: 'M16 84 C36 66 64 34 84 16', src: '/static/figures/INV-R-G1_tb_c.png' },
-    { label: 'ㄹ', path: 'M18 22 L50 78 L82 22', src: '/static/figures/INV-R-G1_tb_d.png' }
+    { label: 'ㄱ', path: 'M18 82 L82 18' },
+    { label: 'ㄴ', path: 'M24 20 Q50 100 76 20' },
+    { label: 'ㄷ', path: 'M16 84 C36 66 64 34 84 16' },
+    { label: 'ㄹ', path: 'M18 22 L50 78 L82 22' }
   ];
 
   var MOCK_PROBLEMS = [
@@ -687,7 +689,7 @@ var HongsuCore = (function () {
     {"id": "INV-R-08", "title": "역함수 8번 (난도 중상)", "statement": "f(x)=−x²+1 (x≤0)의 역함수를 구하고, 역함수의 정의역과 치역을 쓰시오.", "correct_answer": "f⁻¹(x)=−√(1−x), 정의역 (−∞,1], 치역 (−∞,0]", "unit": "역함수", "type": "서술형"},
     {"id": "INV-R-09", "title": "역함수 9번 (난도 상)", "statement": "f(x)=x²−5x+8 (x≥3)에 대하여 y=f(x)와 y=f⁻¹(x)의 그래프가 만나는 점의 좌표를 구하고, y=x와의 교점으로 바꾸어 풀어도 되는 이유를 쓰시오.", "correct_answer": "(4, 4) / 이유: x가 커질수록 f(x)도 커지므로", "unit": "역함수", "type": "서술형"},
     {"id": "INV-R-10", "title": "역함수 10번 (난도 상)", "statement": "「y=f(x)와 y=f⁻¹(x)의 교점은 항상 y=x 위에 있다」가 옳은가? 옳지 않다면 반례를 찾는 과정을 쓰시오.", "correct_answer": "항상 옳지는 않다. 반례 f(x)=1−x, 교점 (0,1) (유효 반례는 f(x)=1−x 외에도 교점이 y=x 밖에 생기는 임의의 함수, 예: f(x)=3−x, f(x)=−x, 허용)", "unit": "역함수", "type": "서술형"}
-    ,{"id": "INV-R-G1", "title": "역함수 신설 (난도 중)", "statement": "아래 네 함수의 그래프 ㄱ~ㄹ 가운데 역함수가 존재하는 것을 모두 고르고, 그렇게 판단한 과정을 한 줄에 한 단계씩 쓰시오. (각 함수의 공역은 치역과 같다.)", "correct_answer": "ㄱ, ㄹ", "figure_source": "동아출판 공통수학2 108쪽", "unit": "역함수", "type": "서술형", "figures": G1_FIGURES}
+    ,{"id": "INV-R-G1", "title": "역함수 신설 (난도 중)", "statement": "아래 네 함수의 그래프 ㄱ~ㄹ 가운데 역함수가 존재하는 것을 모두 고르고, 그렇게 판단한 과정을 한 줄에 한 단계씩 쓰시오. (각 함수의 공역은 치역과 같다.)", "correct_answer": "ㄱ, ㄹ", "figure_source": "동아출판 공통수학2 108쪽", "figure_image": "/static/figures/INV-R-G1_tb_2x2.png", "unit": "역함수", "type": "서술형", "figures": G1_FIGURES}
   ];
 
   var MOCK_LINES = [
@@ -1171,12 +1173,14 @@ function go(screen) {
 function figuresHtml(problem) {
   const f = problem && Array.isArray(problem.figures) ? problem.figures : [];
   if (!f.length) return '';
-  // src(교과서 그림 PNG)가 있으면 그것을 위에 얹고, 파일이 없으면(onerror) 자리표시 곡선이 그대로 보인다.
-  const img = g => g.src ? `<img class="fig-img" src="${esc(g.src)}" alt="그래프 ${esc(g.label)}" onerror="this.remove()">` : '';
   const src = problem.figure_source ? `<p class="fig-src">출처: ${esc(problem.figure_source)}</p>` : '';
+  // 교과서 그림(ㄱ~ㄹ이 한 장에 들어 있는 2x2 묶음 PNG)이 있으면 그 한 장을 보여 준다. 없으면 자리표시 곡선.
+  if (problem.figure_image) {
+    return `<div class="figs one" role="group" aria-label="그래프 ㄱ~ㄹ"><img class="fig-whole" src="${esc(problem.figure_image)}" alt="네 함수의 그래프 ㄱ, ㄴ, ㄷ, ㄹ">${src}</div>`;
+  }
   return '<div class="figs" role="group" aria-label="그래프">' + f.map(g => `
     <figure class="fig"><svg viewBox="0 0 100 100" role="img" aria-label="그래프 ${esc(g.label)}">
-      <path class="ax" d="M8 50 H92 M50 8 V92"/><path class="cv" d="${esc(g.path)}"/></svg>${img(g)}
+      <path class="ax" d="M8 50 H92 M50 8 V92"/><path class="cv" d="${esc(g.path)}"/></svg>
       <figcaption>${esc(g.label)}</figcaption></figure>`).join('') + src + '</div>';
 }
 

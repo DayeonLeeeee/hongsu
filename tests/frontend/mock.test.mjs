@@ -130,7 +130,7 @@ test('INV-R-G1 has four figures and the statement/answer from the lesson plan', 
   assert.match(g1.statement, /^아래 네 함수의 그래프 ㄱ~ㄹ 가운데 역함수가 존재하는 것을 모두 고르고/);
   assert.match(g1.statement, /\(각 함수의 공역은 치역과 같다\.\)$/);
   assert.equal(g1.figure_source, '동아출판 공통수학2 108쪽');
-  assert.deepEqual([...g1.figures.map(f => f.src)], ['a', 'b', 'c', 'd'].map(c => '/static/figures/INV-R-G1_tb_' + c + '.png'));
+  assert.equal(g1.figure_image, '/static/figures/INV-R-G1_tb_2x2.png');   // 교과서 2x2 묶음 한 장
 });
 test('demo ocr for G1 uses the lesson-plan lines', () => {
   C.setModelSolutions({});
