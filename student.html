@@ -1468,7 +1468,7 @@ function openProblem(seqIndex, attempt, opts) {
 function retryRefHtml() {
   const r = app.retryRef;
   const lines = '<ol class="lines result-lines" aria-label="1차 풀이">' + r.lines.map(l =>
-    `<li class="${l.wrong ? 'wrong' : ''}"><span class="n">${l.n}</span><span class="t">${esc(l.text)}</span>${l.wrong ? '<span class="tag">다시 볼 줄</span>' : ''}</li>`).join('') + '</ol>';
+    `<li class="${l.wrong ? 'wrong' : ''}"><span class="n">${l.n}</span><span class="t">${esc(prettyMath(l.text))}</span>${l.wrong ? '<span class="tag">다시 볼 줄</span>' : ''}</li>`).join('') + '</ol>';
   return `<h3 class="ref-title">1차 풀이</h3>${lines}${r.text ? `<p class="ref-q">${esc(r.text)}</p>` : ''}`;
 }
 function renderRetryRef() {
@@ -1991,14 +1991,20 @@ function updateGradeState() {
 
 function autosize(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
 
+// 보기용 표기: 인식 결과의 f^(-1)을 화면에서만 f⁻¹로 보여 준다(12/6). 채점·기록에 들어가는 글은 원래 그대로.
+// 고친 줄도 화면의 ⁻¹을 다시 ^(-1)로 되돌려 저장한다(원래 글에 ^(-1)이 있던 줄만).
+function prettyMath(t) { return String(t == null ? '' : t).replace(/\^\(-1\)/g, '⁻¹'); }
+function rawMath(t) { return String(t).replace(/⁻¹/g, '^(-1)'); }
+
 function renderRows() {
   // 줄이 아예 없어지지 않게: 최소 한 줄은 늘 남긴다(OCR이 빈 결과여도 빈 줄 하나).
   if (!app.rows.length) app.rows.push({ k: ++app.rowSeq, orig: null, text: '' });
+  app.rows.forEach(r => { if (r.pf === undefined) r.pf = prettyMath(r.text) !== r.text; });
   const onlyOne = app.rows.length <= 1;
   document.getElementById('ocr-result').innerHTML = app.rows.map((r, i) => `
     <li data-k="${r.k}"><span class="n">${i + 1}</span>
       <textarea class="line-input" rows="1" inputmode="text" enterkeyhint="done" autocomplete="off" autocapitalize="off"
-        autocorrect="off" spellcheck="false" aria-label="${i + 1}번째 줄">${esc(r.text)}</textarea>
+        autocorrect="off" spellcheck="false" aria-label="${i + 1}번째 줄">${esc(prettyMath(r.text))}</textarea>
       <button class="line-del" type="button" aria-label="${i + 1}번째 줄 삭제"${onlyOne ? ' disabled' : ''}>삭제</button></li>`).join('');
   document.querySelectorAll('#ocr-result .line-input').forEach(autosize);
   updateGradeState();
@@ -2058,7 +2064,7 @@ document.getElementById('ocr-result').addEventListener('input', e => {
   if (/[\r\n]/.test(ta.value)) ta.value = ta.value.replace(/[\r\n]+/g, ' ');
   const i = rowIndexOf(ta);
   if (i < 0) return;
-  app.rows[i].text = ta.value;
+  app.rows[i].text = app.rows[i].pf ? rawMath(ta.value) : ta.value;
   clearUndo();
   autosize(ta);
   updateGradeState();
@@ -2322,8 +2328,8 @@ function showResult() {
       else if (l.status === 'ok' && showChecks) side = ICON_CHECK;
       const ex = l.explanation ? `<span class="ex">${esc(l.explanation)}</span>` : '';
       const wave = l.status === 'wrong'
-        ? `<span class="wave${drawWave ? ' draw' : ''}" aria-hidden="true">${esc(l.text)}</span>` : '';
-      return `<li class="${cls}"><span class="n">${l.n}</span><span class="t">${esc(l.text)}${wave}</span>${side}${ex}</li>`;
+        ? `<span class="wave${drawWave ? ' draw' : ''}" aria-hidden="true">${esc(prettyMath(l.text))}</span>` : '';
+      return `<li class="${cls}"><span class="n">${l.n}</span><span class="t">${esc(prettyMath(l.text))}${wave}</span>${side}${ex}</li>`;
     }).join('') + '</ol>';
   }
 
