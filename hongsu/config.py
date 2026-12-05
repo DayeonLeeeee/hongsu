@@ -35,6 +35,8 @@ MAX_ANSWER_CHARS = int(os.environ.get("MAX_ANSWER_CHARS", "5000"))
 MAX_STEPS = int(os.environ.get("MAX_STEPS", "60"))
 MAX_REQUEST_MB = float(os.environ.get("MAX_REQUEST_MB", "20"))      # 이미지(base64) 포함 요청 본문
 MAX_EVENT_BYTES = int(os.environ.get("MAX_EVENT_BYTES", "65536"))   # /lesson_events 본문 1건 (줄 수정 기록 포함)
+MAX_EVENT_BATCH = int(os.environ.get("MAX_EVENT_BATCH", "50"))      # 태블릿 보관함 재전송 한 번에 보내는 이벤트 수
+MAX_EVENT_BATCH_BYTES = int(os.environ.get("MAX_EVENT_BATCH_BYTES", "2097152"))   # 그 묶음 본문 크기
 # 요청 횟수 제한 (1분당, 엔드포인트별). 0이면 끈다.
 RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "30"))        # 학생(student_id)별
 # 관리 기능(문항 추가·수정·삭제, 엑셀 다시 읽기, 사용량)을 막는 토큰. 설정하면 요청 헤더 X-Admin-Token이 같아야 한다.

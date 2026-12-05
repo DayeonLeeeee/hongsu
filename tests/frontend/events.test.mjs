@@ -5,8 +5,11 @@ const C = loadCore();
 const J = o => JSON.parse(JSON.stringify(o));
 
 test('makeEvent', () => {
-  const ev = C.makeEvent('grade_shown', { student_id: '3-12', problem_id: 'INV-R-02', attempt: 1, answer_id: 'A-1' }, '2026-12-01T00:00:00Z');
-  assert.deepEqual(J(ev), { student_id: '3-12', problem_id: 'INV-R-02', attempt: 1, event: 'grade_shown', answer_id: 'A-1', ts: '2026-12-01T00:00:00Z', client: 'student.html@field-1' });
+  const ev = C.makeEvent('grade_shown', { student_id: '3-12', problem_id: 'INV-R-02', attempt: 1, answer_id: 'A-1', event_id: 'e1' }, '2026-12-01T00:00:00Z');
+  assert.deepEqual(J(ev), { student_id: '3-12', problem_id: 'INV-R-02', attempt: 1, event: 'grade_shown', answer_id: 'A-1', ts: '2026-12-01T00:00:00Z', client: 'student.html@field-1', event_id: 'e1' });
+  // 번호를 주지 않으면 기록마다 새 번호 (서버가 같은 번호를 한 번만 넣는다)
+  const a = C.makeEvent('x', {}, 't'), b = C.makeEvent('x', {}, 't');
+  assert.ok(a.event_id && b.event_id && a.event_id !== b.event_id);
 });
 test('makeEvent extra fields never override base fields', () => {
   const ev = C.makeEvent('lines_edited', { student_id: 's', attempt: 1, extra: { ocr_original: ['a'], submitted: ['b'], added: 0, deleted: 0, edited: 1, event: 'x' } }, 't');
@@ -54,4 +57,38 @@ test('local events with custom key leave default key untouched', () => {
   assert.equal(s.getItem('hongsu.events'), null);
   assert.deepEqual(J(C.readLocalEvents(s, 'hongsu.test.events')).map(e => e.event), ['m']);
   assert.deepEqual(J(C.readLocalEvents(s)), []);
+});
+
+// ── 12/5 보낼 기록 보관함 ──
+function mem(limit) {
+  const m = {};
+  return { m, getItem: k => (k in m ? m[k] : null), removeItem: k => { delete m[k]; },
+    setItem: (k, v) => { const size = Object.entries(m).reduce((n, [kk, vv]) => n + (kk === k ? 0 : vv.length), 0) + v.length;
+      if (limit && size > limit) { const e = new Error('QuotaExceededError'); e.name = 'QuotaExceededError'; throw e; } m[k] = v; } };
+}
+test('outbox keeps events until the server says saved', () => {
+  const s = mem();
+  C.outboxAdd(s, { event_id: 'a', event: 'hint_used' });
+  C.outboxAdd(s, { event_id: 'b', event: 'problem_done' });
+  C.outboxAdd(s, { event_id: 'c', event: 'bad' });
+  const done = C.outboxDone({ results: [{ event_id: 'a', saved: true }, { event_id: 'b', saved: false }, { event_id: 'c', saved: false, rejected: 'event: ...' }] });
+  assert.deepEqual(J(done), ['a', 'c']);
+  C.outboxRemove(s, done);
+  assert.deepEqual(J(C.outboxRead(s)).map(e => e.event_id), ['b']);   // 저장 안 된 것은 남는다
+  assert.deepEqual(J(C.outboxDone(null)), []);                         // 응답이 없으면 아무것도 지우지 않는다
+  assert.deepEqual(J(C.outboxDone({ success: false })), []);
+});
+test('outbox makes room by trimming the local copy, never the outbox', () => {
+  const s = mem(2500);
+  for (let i = 0; i < 20; i++) C.appendLocalEvent(s, { event: 'old', pad: 'x'.repeat(80) });
+  let ok = true;
+  for (let i = 0; i < 12 && ok; i++) ok = C.outboxAdd(s, { event_id: 'e' + i, pad: 'y'.repeat(80) });
+  assert.equal(ok, true);
+  assert.equal(C.outboxRead(s).length, 12);
+  assert.ok(C.readLocalEvents(s).length < 20);
+});
+test('retry delay grows to 1 minute and permanent errors are only 4xx except 408/429', () => {
+  assert.equal(C.retryDelay(0), 2000);
+  assert.equal(C.retryDelay(100), 60000);
+  assert.deepEqual([400, 404, 413, 408, 429, 500, 502, 0].map(C.isPermanentHttpError), [true, true, true, false, false, false, false, false]);
 });

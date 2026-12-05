@@ -69,6 +69,7 @@ button{cursor:pointer;background:none;border:0}
 .fig svg{display:block;width:100%;height:auto;aspect-ratio:1;background:var(--paper);border-radius:12px}
 .fig .ax{fill:none;stroke:var(--rule);stroke-width:1.5}
 .fig .cv{fill:none;stroke:var(--ink);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+.sync-badge{margin:10px 0 0;font-size:13px;color:var(--ink-soft)}
 .figs.one{grid-template-columns:1fr;max-width:400px}
 /* 묶음 그림은 첫 화면 안에 다 보이게: 화면 높이에서 위쪽 지문·아래 버튼 몫을 뺀 만큼까지만 키운다 */
 .figs.one .fig{align-items:flex-start}
@@ -618,11 +619,20 @@ var HongsuCore = (function () {
     return { screen: 'problem', seq_index: p.seq_index, attempt: p.attempt };
   }
 
+  // 기록 고유 번호. 서버가 "저장했다"고 답할 때까지 같은 번호로 다시 보내고, 서버는 같은 번호를 한 번만 넣는다.
+  function newId() {
+    try { if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID(); } catch (e) { /* 아래로 */ }
+    var s = Date.now().toString(36) + '-';
+    for (var i = 0; i < 4; i++) s += Math.floor(Math.random() * 0x100000000).toString(36);
+    return s;
+  }
+
   function makeEvent(type, ctx, nowIso) {
     ctx = ctx || {};
     var ev = {
       student_id: ctx.student_id, problem_id: ctx.problem_id, attempt: ctx.attempt,
-      event: type, answer_id: ctx.answer_id, ts: nowIso, client: 'student.html@field-1'
+      event: type, answer_id: ctx.answer_id, ts: nowIso, client: 'student.html@field-1',
+      event_id: ctx.event_id || newId()
     };
     if (ctx.extra) Object.keys(ctx.extra).forEach(function (k) { if (!(k in ev)) ev[k] = ctx.extra[k]; });
     return ev;
@@ -664,6 +674,51 @@ var HongsuCore = (function () {
     } catch (e) { return false; }
   }
 
+  // ── 보낼 기록 보관함 (12/5): 서버가 DB에 저장했다고 답한 것만 지운다. 학생이 바뀌거나 교사용 초기화를 해도 지우지 않는다.
+  var OUTBOX_KEY = 'hongsu.outbox';
+  function outboxRead(storage, key) {
+    try {
+      var a = JSON.parse(storage.getItem(key || OUTBOX_KEY) || '[]');
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
+  // 저장 공간이 모자라면 태블릿 사본 기록(eventsKey)을 앞에서부터 줄여 자리를 만든다.
+  // 사본은 보관함과 서버에 이미 있는 것이라 줄여도 되지만, 보관함은 줄이지 않는다.
+  function outboxWrite(storage, list, key, eventsKey) {
+    for (var tries = 0; tries < 6; tries++) {
+      try { storage.setItem(key || OUTBOX_KEY, JSON.stringify(list)); return true; } catch (e) {
+        var log = readLocalEvents(storage, eventsKey);
+        if (!log.length) return false;
+        try { storage.setItem(eventsKey || EVENTS_KEY, JSON.stringify(log.slice(Math.ceil(log.length / 2)))); } catch (e2) {
+          try { storage.removeItem(eventsKey || EVENTS_KEY); } catch (e3) { return false; }
+        }
+      }
+    }
+    return false;
+  }
+  function outboxAdd(storage, item, key, eventsKey) {
+    var a = outboxRead(storage, key);
+    a.push(item);
+    return outboxWrite(storage, a, key, eventsKey);
+  }
+  function outboxRemove(storage, ids, key, eventsKey) {
+    if (!ids || !ids.length) return true;
+    var drop = {};
+    ids.forEach(function (i) { drop[i] = true; });
+    return outboxWrite(storage, outboxRead(storage, key).filter(function (e) { return !drop[e.event_id]; }), key, eventsKey);
+  }
+  // 서버 응답에서 보관함에서 지울 번호: 저장됨(saved) 또는 형식이 틀려 다시 보내도 소용없는 것(rejected, 사본에는 남음)
+  function outboxDone(resp) {
+    var out = [];
+    ((resp && resp.results) || []).forEach(function (r) { if (r && r.event_id && (r.saved === true || r.rejected)) out.push(r.event_id); });
+    return out;
+  }
+  // 다시 보내기 간격: 처음엔 짧게, 실패가 이어지면 길게(최대 1분). 수업 중 복구되면 1분 안에 따라잡는다.
+  var RETRY_MS = [2000, 5000, 15000, 30000, 60000];
+  function retryDelay(n) { return RETRY_MS[Math.min(Math.max(n, 0), RETRY_MS.length - 1)]; }
+  // 다시 보내도 결과가 같은 요청 오류(형식·문항 없음 등). 429(잠시 막힘)와 5xx는 다시 보낸다.
+  function isPermanentHttpError(status) { return status >= 400 && status < 500 && status !== 408 && status !== 429; }
+
   async function postEvent(fetchFn, endpoint, ev) {
     try {
       var r = await fetchFn(endpoint, {
@@ -677,7 +732,9 @@ var HongsuCore = (function () {
            classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution, afterGradeStep: afterGradeStep, questionFor: questionFor, firstWrongCode: firstWrongCode, verdictMark: verdictMark, solutionModal: solutionModal, unjudgedKind: unjudgedKind, resultKind: resultKind, solutionLines: solutionLines, gradeCodes: gradeCodes, lineMapping: lineMapping, verdictText: verdictText, resultStatus: resultStatus, applyDevOverrides: applyDevOverrides, summarizeEdits: summarizeEdits,
            normalizeStudentId: normalizeStudentId, resolveSequence: resolveSequence, loadProgress: loadProgress,
            saveProgress: saveProgress, clearProgress: clearProgress, resumeTarget: resumeTarget, makeEvent: makeEvent,
-           appendLocalEvent: appendLocalEvent, readLocalEvents: readLocalEvents, postEvent: postEvent };
+           appendLocalEvent: appendLocalEvent, readLocalEvents: readLocalEvents, postEvent: postEvent,
+           newId: newId, outboxRead: outboxRead, outboxWrite: outboxWrite, outboxAdd: outboxAdd, outboxRemove: outboxRemove,
+           outboxDone: outboxDone, retryDelay: retryDelay, isPermanentHttpError: isPermanentHttpError };
 })();
 </script>
 </head>
@@ -700,6 +757,7 @@ var HongsuCore = (function () {
            oninput="onStudentIdInput()" onkeydown="if(event.key==='Enter')startLesson()">
     <p class="id-help">선생님이 알려 준 ID를 적어 주세요.</p>
     <p class="start-warn" id="start-warn" hidden></p>
+    <p class="sync-badge" id="sync-badge" role="status" hidden></p>
     <div class="dev-tools" id="start-dev" hidden>
       <button class="text-btn" type="button" onclick="downloadEvents()">기록 내려받기</button>
     </div>
@@ -942,7 +1000,7 @@ function esc(s) {
 function currentProblem() { return app.items[app.seqIndex] || null; }
 
 // 저장 키 (progress·events는 core 기본값)
-const STORE = { progress: undefined, events: undefined, queue: 'hongsu.queue', results: 'hongsu.results' };
+const STORE = { progress: undefined, events: undefined, queue: 'hongsu.queue', results: 'hongsu.results', outbox: 'hongsu.outbox' };
 
 // ─── API: 같은 서버 ───
 async function apiFetch(path, opts) {
@@ -959,11 +1017,129 @@ function persist(phase) {
   }, STORE.progress);
 }
 
+// 기록은 두 곳에 남긴다: 태블릿 사본(내려받기용)과 보낼 기록 보관함. 보관함의 기록은 서버가 DB에 저장했다고
+// 답할 때까지 계속 다시 보낸다(와이파이 끊김, 서버 재시작, DB 장애). 학생이 바뀌어도 보관함은 지우지 않는다.
 function sendEvent(type, ctx) {
   const ev = HongsuCore.makeEvent(type, ctx, new Date().toISOString());
   HongsuCore.appendLocalEvent(localStorage, ev, STORE.events);
-  HongsuCore.postEvent(apiFetch, CFG.EVENTS_ENDPOINT, ev);  // 404·네트워크 오류는 조용히 넘어간다
+  if (!HongsuCore.outboxAdd(localStorage, ev, STORE.outbox, STORE.events)) {
+    // 저장 공간이 꽉 차 보관함에 못 넣었다: 바로 한 번은 보낸다(사본에도 없을 수 있으니 콘솔에 남긴다)
+    console.error('[보관함] 저장 공간 부족, 바로 보냄', ev.event, ev.event_id);
+    HongsuCore.postEvent(apiFetch, CFG.EVENTS_ENDPOINT, ev);
+    return;
+  }
+  flushOutbox();
 }
+
+const sync = { busy: false, fails: 0, timer: null };
+function scheduleFlush(ms) {
+  clearTimeout(sync.timer);
+  sync.timer = setTimeout(() => { flushOutbox(); flushImages(); }, ms);
+}
+async function flushOutbox() {
+  if (sync.busy) return;
+  sync.busy = true;
+  let again = false;
+  try {
+    const batch = HongsuCore.outboxRead(localStorage, STORE.outbox).slice(0, 20);
+    if (!batch.length) { sync.fails = 0; return; }
+    let done = [];
+    try {
+      const resp = await apiFetch(CFG.EVENTS_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events: batch }) });
+      if (resp.ok) done = HongsuCore.outboxDone(await resp.json());
+    } catch (e) { done = []; }
+    HongsuCore.outboxRemove(localStorage, done, STORE.outbox, STORE.events);
+    if (done.length === batch.length) { sync.fails = 0; again = true; }   // 다 들어갔으면 남은 것도 바로
+    else scheduleFlush(HongsuCore.retryDelay(sync.fails++));
+  } finally { sync.busy = false; updateSyncBadge(); }
+  if (again && HongsuCore.outboxRead(localStorage, STORE.outbox).length) flushOutbox();
+}
+
+// 손글씨 원본 이미지 보관함(IndexedDB, 사진이라 커서 localStorage에 두지 않는다).
+// /ocr이 이미지를 DB에 못 넣었다고 답했거나(image_saved=false) 요청이 서버에 닿지 않았을 때 넣고, 저장될 때까지 /ocr_image로 보낸다.
+const IMG_DB = { name: 'hongsu', store: 'images' };
+function imgDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('no indexedDB')); return; }
+    const r = indexedDB.open(IMG_DB.name, 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore(IMG_DB.store, { keyPath: 'ocr_id' }); };
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+async function imgTx(mode, fn) {
+  const db = await imgDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IMG_DB.store, mode);
+    const out = fn(tx.objectStore(IMG_DB.store));
+    tx.oncomplete = () => { db.close(); resolve(out && 'result' in out ? out.result : undefined); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  });
+}
+async function keepImage(item) {
+  try { await imgTx('readwrite', s => s.put(item)); }
+  catch (e) {   // IndexedDB를 못 쓰면 localStorage에라도
+    console.error('[이미지 보관함] IndexedDB 실패, localStorage에 둠', e);
+    HongsuCore.outboxAdd(localStorage, Object.assign({ event_id: item.ocr_id }, item), 'hongsu.imgbox', STORE.events);
+  }
+  flushImages();
+}
+let imgBusy = false, imgFails = 0;
+async function flushImages() {
+  if (imgBusy) return;
+  imgBusy = true;
+  try {
+    let items = [];
+    try { items = (await imgTx('readonly', s => s.getAll())) || []; } catch (e) { items = []; }
+    const ls = HongsuCore.outboxRead(localStorage, 'hongsu.imgbox');
+    for (const it of items.concat(ls)) {
+      let ok = false;
+      try {
+        const resp = await apiFetch('/ocr_image', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(it) });
+        const j = resp.ok ? await resp.json() : null;
+        ok = !!(j && j.saved === true);
+        if (!resp.ok && HongsuCore.isPermanentHttpError(resp.status)) console.error('[이미지 보관함] 서버가 거절', resp.status, it.ocr_id);
+      } catch (e) { ok = false; }
+      if (!ok) { imgFails++; scheduleFlush(HongsuCore.retryDelay(imgFails)); break; }
+      imgFails = 0;
+      try { await imgTx('readwrite', s => s.delete(it.ocr_id)); } catch (e) { /* localStorage 쪽 */ }
+      HongsuCore.outboxRemove(localStorage, [it.ocr_id], 'hongsu.imgbox', STORE.events);
+    }
+  } finally { imgBusy = false; updateSyncBadge(); }
+}
+
+// 서버가 채점 결과를 DB에 못 넣었다고 답하면(saved=false) 결과 전체를 grade_record로 보관함에 넣는다.
+// 서버는 이것을 lesson_events와 rv2_gradings에 함께 넣는다(같은 answer_id는 한 번만).
+function recordGradeIfUnsaved(d, ctx) {
+  if (!d || !d.answer_id || d.saved === true) return;
+  sendEvent('grade_record', Object.assign({ answer_id: d.answer_id, extra: { grade: d } }, ctx));
+}
+
+// 교사용: 아직 서버에 못 보낸 기록 수 (개발 화면·시작 화면 아래 작은 글씨)
+async function pendingRecordCounts() {
+  let imgs = 0;
+  try { imgs = ((await imgTx('readonly', s => s.getAll())) || []).length; } catch (e) { imgs = 0; }
+  imgs += HongsuCore.outboxRead(localStorage, 'hongsu.imgbox').length;
+  const grades = (app.queue && app.queue.jobs || []).length;
+  return { events: HongsuCore.outboxRead(localStorage, STORE.outbox).length, images: imgs, grades: grades };
+}
+async function updateSyncBadge() {
+  const el = document.getElementById('sync-badge');
+  if (!el) return;
+  const c = await pendingRecordCounts();
+  const n = c.events + c.images + c.grades;
+  el.hidden = n === 0;
+  el.textContent = n ? `서버로 보낼 기록 ${n}건 (이벤트 ${c.events}, 이미지 ${c.images}, 채점 ${c.grades}) · 와이파이를 켜 두세요` : '';
+}
+window.addEventListener('online', () => {   // 와이파이가 다시 붙으면 기다리지 않고 바로 보낸다
+  sync.fails = 0; imgFails = 0;
+  (app.queue && app.queue.jobs || []).forEach(j => { j.wait_until = 0; });
+  flushOutbox(); flushImages(); pumpQueue();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { flushOutbox(); flushImages(); } });
+setInterval(() => { flushOutbox(); flushImages(); }, 30000);
 
 function logEvent(type, extra) {
   const p = currentProblem();
@@ -1100,7 +1276,7 @@ async function startLesson() {
   setBusy(true);
   try {
     if (!app.items.length && !(await loadLesson())) return;
-    app.queue = { jobs: [] };
+    // 앞 학생의 남은 뒤쪽 채점은 지우지 않는다(채점될 때까지 계속 보낸다). 결과 화면 표시만 새 학생 것으로.
     app.results = {};
     saveQueue();
     HongsuCore.clearProgress(localStorage, STORE.results);
@@ -1172,11 +1348,9 @@ function teacherReset() {
   app.session++;
   ocrToken++;
   clearInterval(gradingTimer);
-  app.queue = { jobs: [] };
+  // 교사용 초기화도 남은 뒤쪽 채점과 보낼 기록 보관함은 지우지 않는다(학생 답안·AI 결과가 빠지지 않게).
   app.results = {};
-  clearTimeout(bgTimer);
   clearInterval(pendingTimer);
-  HongsuCore.clearProgress(localStorage, STORE.queue);
   HongsuCore.clearProgress(localStorage, STORE.results);
   document.getElementById('s-canvas').classList.remove('active');
   app.studentId = null;
@@ -1557,19 +1731,28 @@ async function doOcr() {
   setOcrView('loading');
 
   let steps = [];
+  const img = { image: app.photoB64, mime_type: 'image/jpeg', student_id: app.studentId,
+                problem_id: (currentProblem() || {}).id, attempt: app.attempt };
+  let d = null;
   try {
     const resp = await apiFetch('/ocr', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       // student_id·problem_id·attempt: 서버가 원본 이미지를 ocr_images에 남길 때 쓴다
-      body: JSON.stringify({ image: app.photoB64, mime_type: 'image/jpeg', student_id: app.studentId,
-        problem_id: (currentProblem() || {}).id, attempt: app.attempt }),
+      body: JSON.stringify(img),
     });
-    const d = await resp.json();
+    d = await resp.json();
     if (token === ocrToken) app.ocrId = (d && d.ocr_id) || null;
     if (resp.ok && d.success && d.steps) steps = d.steps;
   } catch (e) {
     steps = [];
+  }
+  // 원본 이미지가 DB에 들어갔다는 답을 못 받았으면 태블릿에 보관했다가 저장될 때까지 다시 보낸다
+  if (!(d && d.image_saved === true) && img.image) {
+    const id = (d && d.ocr_id) || ('t' + HongsuCore.newId().replace(/[^A-Za-z0-9]/g, '')).slice(0, 40);
+    if (token === ocrToken && !app.ocrId) app.ocrId = id;
+    keepImage(Object.assign({ ocr_id: id, steps: steps.length ? steps : undefined,
+      note: d ? ('image_saved=' + d.image_saved + (d.error ? ' / ' + String(d.error).slice(0, 80) : '')) : 'ocr 요청이 서버에 닿지 않음' }, img));
   }
   if (token !== ocrToken) return;
 
@@ -1777,6 +1960,7 @@ async function startGrading() {
     document.getElementById('grading-retry').focus();
     try { logEvent('grade_timeout', { extra: { waited_ms: CFG.GRADING_TIMEOUT_MS } }); } catch (e) { /* 기록은 흐름을 막지 않는다 */ }
   }, CFG.GRADING_TIMEOUT_MS);
+  const gctx = { student_id: app.studentId, problem_id: p ? p.id : undefined, attempt: app.attempt };
   try {
     const resp = await apiFetch('/grade', {
       method: 'POST',
@@ -1791,6 +1975,7 @@ async function startGrading() {
     });
     const j = await resp.json();
     if (resp.ok && j && j.success) d = j;
+    recordGradeIfUnsaved(j, gctx);   // 시간 제한 뒤에 온 응답이어도 AI 결과는 남긴다
   } catch (e) {
     d = null;
   }
@@ -1833,52 +2018,73 @@ function submitInBackground(p, edits, opts) {
   pumpQueue();
 }
 
+// 뒤쪽 채점 대기열: 채점될 때까지 포기하지 않는다. 실패가 이어지면 간격을 늘려(최대 1분) 계속 보낸다.
+// 학생이 바뀌어도, 교사용 초기화를 해도, 새로고침해도 이어서 보낸다(localStorage). 화면 표시는 지금 학생 것만.
+function myJobs() { return app.queue.jobs.filter(j => j.student_id === app.studentId); }
+let wakeQueue = null;
+function nudgeQueue() { if (wakeQueue) { clearTimeout(bgTimer); const w = wakeQueue; wakeQueue = null; w(); } }
+
 async function pumpQueue() {
-  if (pumping) return;
+  if (pumping) { nudgeQueue(); return; }
   pumping = true;
-  const session = app.session;
   try {
     while (app.queue.jobs.length) {
-      const job = app.queue.jobs[0];
-      const wait = job.wait_until - Date.now();
-      if (wait > 0) await new Promise(r => { bgTimer = setTimeout(r, wait); });
-      if (session !== app.session) return;
-      let d = null;
+      // 가장 먼저 보낼 차례인 일(실패한 일이 다른 일을 막지 않게)
+      const job = app.queue.jobs.reduce((a, b) => ((b.wait_until || 0) < (a.wait_until || 0) ? b : a));
+      const wait = (job.wait_until || 0) - Date.now();
+      if (wait > 0) { await new Promise(r => { wakeQueue = r; bgTimer = setTimeout(() => { wakeQueue = null; r(); }, wait); }); continue; }
+      let d = null, status = 0, body = null;
       try {
         const resp = await apiFetch('/grade', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ problem_id: job.problem_id, solution_steps: job.steps, input_status: 'confirmed',
             attempt_count: job.attempt, student_id: job.student_id }),
         });
-        const j = await resp.json();
-        if (resp.ok && j && j.success) d = j;
+        status = resp.status;
+        body = await resp.json();
+        if (resp.ok && body && body.success) d = body;
       } catch (e) { d = null; }
-      if (session !== app.session) return;
       const ctx = { student_id: job.student_id, problem_id: job.problem_id, attempt: job.attempt };
+      const mine = job.student_id === app.studentId;
+      if (body && body.answer_id) recordGradeIfUnsaved(body, ctx);   // 채점이 됐는데 DB에 못 들어갔으면 결과를 보관함에
       if (d) {
-        app.queue.jobs.shift(); saveQueue();
-        setResult(job.problem_id, HongsuCore.resultKind(d));
+        app.queue.jobs = app.queue.jobs.filter(j => j !== job); saveQueue();
+        if (mine) setResult(job.problem_id, HongsuCore.resultKind(d));
         sendEvent('grade_done', Object.assign({ answer_id: d.answer_id,
           extra: { result_status: HongsuCore.resultStatus(d), review_needed: !!d.review_needed,
             codes: HongsuCore.gradeCodes(d), line_mapping: HongsuCore.lineMapping(d), unjudged: HongsuCore.unjudgedKind(d),
-            no_second_attempt: job.skipped ? true : undefined, skipped: job.skipped || undefined } }, ctx));
-        if (app.phase === 'done') renderEndResults();  // 시간 초과로 끝 화면이 먼저 나왔다면 늦게 끝난 문항을 더한다
-      } else if (job.retries < CFG.BG_RETRIES) {
-        job.wait_until = Date.now() + CFG.BG_BACKOFF_MS[Math.min(job.retries, CFG.BG_BACKOFF_MS.length - 1)];
-        job.retries++; saveQueue();
+            no_second_attempt: job.skipped ? true : undefined, skipped: job.skipped || undefined,
+            retries: job.retries || undefined } }, ctx));
+        if (mine && app.phase === 'done') renderEndResults();  // 시간 초과로 끝 화면이 먼저 나왔다면 늦게 끝난 문항을 더한다
+      } else if (status && HongsuCore.isPermanentHttpError(status)) {
+        // 다시 보내도 같은 오류(문항 없음·형식 오류). 학생 답안은 이 기록과 lines_edited에 남기고 대기열에서 뺀다.
+        app.queue.jobs = app.queue.jobs.filter(j => j !== job); saveQueue();
+        if (mine) setResult(job.problem_id, 'pending', { failed: true });
+        sendEvent('grade_failed', Object.assign({ extra: { final: true, http_status: status, error: body && body.error,
+          steps: job.steps, no_second_attempt: job.skipped ? true : undefined, skipped: job.skipped || undefined } }, ctx));
       } else {
-        app.queue.jobs.shift(); saveQueue();
-        setResult(job.problem_id, 'pending', { failed: true });  // 채점 실패는 학생 잘못이 아니므로 끝 화면에 표시하지 않는다
-        sendEvent('grade_failed', Object.assign({ extra: { no_second_attempt: job.skipped ? true : undefined, skipped: job.skipped || undefined } }, ctx));
+        job.retries = (job.retries || 0) + 1;
+        job.wait_until = Date.now() + (job.retries <= CFG.BG_RETRIES
+          ? CFG.BG_BACKOFF_MS[Math.min(job.retries - 1, CFG.BG_BACKOFF_MS.length - 1)]
+          : HongsuCore.retryDelay(job.retries));
+        if (job.retries === CFG.BG_RETRIES && !job.failed_reported) {
+          // 화면용 표시(끝 화면에서 기다리지 않게)와 기록. 대기열에서는 빼지 않고 계속 보낸다.
+          job.failed_reported = true;
+          if (mine) setResult(job.problem_id, 'pending', { failed: true });
+          sendEvent('grade_failed', Object.assign({ extra: { final: false, still_retrying: true, http_status: status || undefined,
+            no_second_attempt: job.skipped ? true : undefined, skipped: job.skipped || undefined } }, ctx));
+        }
+        saveQueue();
       }
       updatePending();
+      updateSyncBadge();
+      if (app.phase === 'finishing' && !myJobs().filter(j => !j.failed_reported).length) completeLesson();
     }
-  } finally { pumping = false; }
-  if (session === app.session && app.phase === 'finishing' && !app.queue.jobs.length) completeLesson();
+  } finally { pumping = false; wakeQueue = null; }
 }
 
 function updatePending() {
-  const n = app.queue.jobs.length;
+  const n = myJobs().filter(j => !j.failed_reported).length;
   document.getElementById('pending-count').textContent = `남은 문항 ${n}개`;
 }
 function showPending() {
@@ -1889,7 +2095,7 @@ function showPending() {
     const sec = Math.floor((Date.now() - app.pendingSince) / 1000);
     el.textContent = String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
     // 학교 와이파이 등으로 채점이 늦어져도 학생이 이 화면에 갇히지 않게 한다.
-    if (app.phase === 'finishing' && app.queue.jobs.length && sec * 1000 >= CFG.PENDING_TIMEOUT_MS) completeLesson({ timedOut: true });
+    if (app.phase === 'finishing' && myJobs().length && sec * 1000 >= CFG.PENDING_TIMEOUT_MS) completeLesson({ timedOut: true });
   };
   tick();
   pendingTimer = setInterval(tick, 1000);
@@ -2051,14 +2257,15 @@ function advanceFrom(answerId, doneExtra) {
 }
 
 function finishLesson() {
-  if (app.queue.jobs.length) { persist('finishing'); showPending(); return; }  // 뒤에서 채점 중인 문항이 있으면 기다린다
+  // 이 학생의 뒤쪽 채점이 남아 있으면 기다린다(여러 번 실패해 계속 보내는 중인 것은 기다리지 않는다)
+  if (myJobs().filter(j => !j.failed_reported).length) { persist('finishing'); showPending(); return; }
   completeLesson();
 }
 
 function completeLesson(opts) {
   clearInterval(pendingTimer);
   const timedOut = !!(opts && opts.timedOut);
-  logEvent('lesson_done', timedOut ? { extra: { timed_out: true, pending_jobs: app.queue.jobs.length } } : undefined);
+  logEvent('lesson_done', timedOut || myJobs().length ? { extra: { timed_out: timedOut || undefined, pending_jobs: myJobs().length } } : undefined);
   HongsuCore.clearProgress(localStorage, STORE.progress);
   app.phase = 'done';
   showEnd(timedOut);
@@ -2178,6 +2385,9 @@ async function init() {
   app.queue = { jobs: (q && Array.isArray(q.jobs)) ? q.jobs : [] };
   const rs = HongsuCore.loadProgress(localStorage, STORE.results);
   app.results = (rs && rs.byProblem && typeof rs.byProblem === 'object') ? rs.byProblem : {};
+  // 어느 화면으로 시작하든, 새로고침 전에 못 보낸 기록·이미지·뒤쪽 채점을 먼저 이어서 보낸다
+  flushOutbox(); flushImages(); updateSyncBadge();
+  if (app.queue.jobs.length) pumpQueue();
   document.getElementById('start-title').addEventListener('click', onLogoTap);
   document.getElementById('end-title').addEventListener('click', onLogoTap);
   document.querySelectorAll('.board-host').forEach(el => el.addEventListener('click', onBoardTap));
@@ -2206,7 +2416,6 @@ async function init() {
   if (!loaded) { go('start'); return; }
   if (resetDone) return;
   resume();
-  if (app.queue.jobs.length) pumpQueue();  // 새로고침 전에 남은 뒤쪽 채점을 이어서 한다
 }
 
 init();
