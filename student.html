@@ -84,6 +84,13 @@ button{cursor:pointer;background:none;border:0}
 .board.compact .figs{display:none}
 .cq .figs{display:none;max-width:420px;margin-top:10px}
 .cq.expanded .figs{display:grid}
+/* 필기 화면 문제 칸: 그림을 한 줄로 작게, 좌우로 밀어 ㄱ~ㄹ을 본다(12/6). 펼쳐도 쓸 칸이 넉넉히 남게 */
+.cq .figs.strip-wrap{max-width:none;grid-column:1 / -1}
+.cq.expanded .figs.strip-wrap{display:block}
+.cq .strip{display:flex;gap:10px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;touch-action:pan-x;padding-bottom:6px;cursor:grab}
+.cq .strip .tile{flex:0 0 auto;height:min(210px,24vh);background-color:#fff;background-repeat:no-repeat;border-radius:10px;scroll-snap-align:start}
+.cq .strip img.tile{width:auto;object-fit:contain}
+.cq .strip-wrap .fig-src{margin-top:6px}
 /* 판 축소형: 인식 확인·채점 중 화면 */
 .board.compact{min-height:0;padding-bottom:36px}
 .board.compact .num{display:none}
@@ -850,7 +857,7 @@ var HongsuCore = (function () {
     <button class="tb" type="button" onclick="undoStroke()">되돌리기</button>
     <button class="tb" type="button" onclick="clearCanvas()">전체 지우기</button>
   </div>
-  <button class="cq" id="canvas-question" type="button" onclick="toggleCanvasQuestion()" aria-expanded="false">
+  <button class="cq" id="canvas-question" type="button" onclick="toggleCanvasQuestion(event)" aria-expanded="false">
     <span class="cq-label" id="canvas-question-label">문제</span>
     <span class="cq-text" id="canvas-question-text"></span>
     <span class="figs" id="canvas-figs" aria-label="그래프"></span>
@@ -1605,8 +1612,9 @@ function openCanvas() {
     document.getElementById('canvas-question-label').textContent = '문항 ' + (app.seqIndex + 1);
     document.getElementById('canvas-question-text').innerHTML = statementHtml(p.statement);
     const figs = document.getElementById('canvas-figs');
-    figs.className = 'figs' + (p.figure_image ? ' one' : '');
-    figs.innerHTML = figuresHtml(p).replace(/^<div class="figs[^"]*"[^>]*>|<\/div>$/g, '');
+    const strip = cqFiguresHtml(p);
+    figs.className = strip ? 'figs strip-wrap' : 'figs';
+    figs.innerHTML = strip;
   }
   setCanvasQuestionExpanded(false);
   if (!drawCtx) initCanvas();
@@ -1619,6 +1627,24 @@ function closeCanvas() {
   document.documentElement.classList.remove('canvas-open');
   hideEraserRing();
   updatePreview();
+}
+
+// 필기 화면용 그림 띠: 묶음 그림(2×2)은 네 칸으로 잘라 한 줄에, 낱장 그림은 그대로 한 줄에 놓는다.
+// 묶음 그림은 사분면마다 ㄱ~ㄹ 글자가 들어 있어 잘라도 기호가 함께 보인다. 원본 파일은 건드리지 않는다(CSS로 보이는 부분만 고름).
+function cqFiguresHtml(p) {
+  if (!p) return '';
+  const src = p.figure_source ? `<span class="fig-src">${esc(p.figure_source)}</span>` : '';
+  if (p.figure_image) {
+    const url = esc(p.figure_image);
+    const labels = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ'], pos = ['0% 0%', '100% 0%', '0% 100%', '100% 100%'];
+    return '<span class="strip" role="group" aria-label="그래프 ㄱ, ㄴ, ㄷ, ㄹ (좌우로 밀어 보기)">' + pos.map((ps, i) =>
+      `<span class="tile" role="img" aria-label="그래프 ${labels[i]}" style="background-image:url('${url}');background-size:200% 200%;background-position:${ps};aspect-ratio:593/680"></span>`).join('') +
+      '</span>' + src;
+  }
+  const f = Array.isArray(p.figures) ? p.figures.filter(g => g.url) : [];
+  if (!f.length) return '';
+  return '<span class="strip" role="group" aria-label="그래프 (좌우로 밀어 보기)">' +
+    f.map(g => `<img class="tile" src="${esc(g.url)}" alt="그래프 ${esc(g.label)}">`).join('') + '</span>' + src;
 }
 
 function setCanvasQuestionExpanded(on) {
@@ -1639,9 +1665,10 @@ function updateCqToggle() {
   el.classList.toggle('no-toggle', !need);
   if (need) el.setAttribute('aria-expanded', 'false'); else el.removeAttribute('aria-expanded');
 }
-function toggleCanvasQuestion() {
+function toggleCanvasQuestion(e) {
   const el = document.getElementById('canvas-question');
   if (el.classList.contains('no-toggle')) return;
+  if (e && e.target && e.target.closest && e.target.closest('#canvas-figs')) return;   // 그림을 밀거나 눌러도 접히지 않게
   setCanvasQuestionExpanded(!el.classList.contains('expanded'));
   requestAnimationFrame(() => fitCanvas());
 }
