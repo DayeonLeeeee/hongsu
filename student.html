@@ -2022,7 +2022,7 @@ function updateGradeState() {
 function autosize(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
 
 // 보기용 표기: 인식 결과의 f^(-1)을 화면에서만 f⁻¹로 보여 준다(12/6). 채점·기록에 들어가는 글은 원래 그대로.
-// 고친 줄도 화면의 ⁻¹을 다시 ^(-1)로 되돌려 저장한다(원래 글에 ^(-1)이 있던 줄만).
+// 고친 줄도 화면의 ⁻¹을 다시 ^(-1)로 되돌려 저장한다(원래 글에 ^ 지수가 있던 줄만).
 // 보기용: 발문 속 소문항 (1) (2) … 와 ① ② … 를 줄을 바꿔 보여 준다(12/6). 원문은 그대로 둔다.
 // 앞뒤가 띄어 쓴 소문항 번호만 바꾼다(f(1), ①~⑥ 같은 것은 그대로).
 function statementLines(t) {
@@ -2046,8 +2046,22 @@ function statementHtml(t) {
   return esc(statementLines(t)).replace(/[^\s]*(?:[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒]|\d\/[\w])[^\s]*/g,
     w => `<span class="nw">${w.replace(VULGAR_FRAC, fracHtml).replace(SLASH_FRAC, (m, pre, n, d) => pre + fracPair(n, d))}</span>`);
 }
-function prettyMath(t) { return String(t == null ? '' : t).replace(/\^\(-1\)/g, '⁻¹'); }
-function rawMath(t) { return String(t).replace(/⁻¹/g, '^(-1)'); }
+// 12/6 추가: x^2 → x², y^10 → y¹⁰, ^(-2) → ⁻² 처럼 숫자 지수도 화면에서만 위첨자로. 저장은 다시 ^ 꼴로 되돌린다.
+const SUP = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+const UNSUP = Object.fromEntries(Object.entries(SUP).map(([k, v]) => [v, k]));
+const supDigits = d => d.replace(/\d/g, c => SUP[c]);
+const unsupDigits = d => d.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, c => UNSUP[c]);
+function prettyMath(t) {
+  return String(t == null ? '' : t)
+    .replace(/\^\(-(\d+)\)/g, (m, d) => '⁻' + supDigits(d))
+    .replace(/\^(\d+)/g, (m, d) => supDigits(d));
+}
+function rawMath(t) {
+  return String(t)
+    .replace(/⁻([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (m, d) => '^(-' + unsupDigits(d) + ')')
+    // 위첨자 바로 뒤에 보통 숫자가 오면(x²3) 지수가 이어 붙지 않게 괄호로 감싼다(x^(2)3)
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?=(\d)?)/g, (d, next) => next ? '^(' + unsupDigits(d) + ')' : '^' + unsupDigits(d));
+}
 
 function renderRows() {
   // 줄이 아예 없어지지 않게: 최소 한 줄은 늘 남긴다(OCR이 빈 결과여도 빈 줄 하나).
