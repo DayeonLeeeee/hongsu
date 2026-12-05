@@ -103,6 +103,10 @@ button{cursor:pointer;background:none;border:0}
 .preview .ph-sub{margin-top:8px;font-size:18px;line-height:1.6;color:var(--ink-soft);word-break:keep-all}
 .preview.filled{border:1.5px solid var(--rule);padding:0}
 .preview.filled img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top left;display:block}
+/* 2차: 1차 필기 미리보기를 눌러 고친다는 표시(12/6) */
+.preview .edit-cue{position:absolute;right:16px;top:16px;z-index:1;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;
+  background:var(--ink);color:var(--chalk);font-size:17px;font-weight:700}
+.preview .edit-cue svg{width:18px;height:18px;stroke:currentColor;stroke-width:2.2;fill:none}
 
 /* 줄 목록 */
 .lines{list-style:none;border-top:1px solid var(--rule)}
@@ -1447,6 +1451,7 @@ function openProblem(seqIndex, attempt, opts) {
   app.ocrOriginal = [];
   app.rows = [];
   app.photoB64 = null;
+  app.inkOpened = false;
   // 새 문항이 뜰 때(재시도·다시 쓰기 아님) 힌트 사용 여부와 1차 풀이 참고를 지운다.
   if (opts && opts.firstAppearance) { app.hintUsed = false; app.retryRef = null; }
   // 고쳐 풀기(keepInk): 1차 필기를 남겨 그 위에서 고친다. 빈 화면에서 처음부터 다시 쓰지 않게 한다(12/5 오세준 3).
@@ -1491,8 +1496,10 @@ function backToProblem() {
   go('problem');
 }
 
+// 2차: 노트를 한 번도 열지 않았으면 큰 버튼은 '풀이 고치기'(노트 열기). 한 번 열었다 닫으면 '제출하기'(12/6)
+function needsEditFirst() { return app.attempt > 1 && !app.inkOpened && strokes.length > 0; }
 function problemPrimary() {
-  if (strokes.length === 0) openCanvas();
+  if (strokes.length === 0 || needsEditFirst()) openCanvas();
   else submitCanvas();
 }
 const ICON_PEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>';
@@ -1583,6 +1590,7 @@ function applyRuleBackground() {
 }
 
 function openCanvas() {
+  app.inkOpened = true;
   const wrap = document.getElementById('s-canvas');
   wrap.classList.add('active');
   document.documentElement.classList.add('canvas-open');
@@ -1864,9 +1872,12 @@ function updatePreview() {
     btn.innerHTML = ICON_PEN + '풀이 쓰기';
   } else {
     const c = document.getElementById('draw-canvas');
-    preview.innerHTML = `<img src="${exportInk('image/png')}" alt="쓴 풀이 미리보기">`;
-    preview.setAttribute('aria-label', '풀이 이어 쓰기');
-    btn.innerHTML = ICON_UP + '제출하기';
+    const retry = app.attempt > 1;
+    preview.innerHTML = `<img src="${exportInk('image/png')}" alt="쓴 풀이 미리보기">` +
+      (retry ? `<span class="edit-cue">${ICON_PEN}눌러서 고쳐 쓰기</span>` : '');
+    preview.setAttribute('aria-label', retry ? '풀이 고쳐 쓰기' : '풀이 이어 쓰기');
+    document.getElementById('btn-continue').textContent = retry ? '고쳐 쓰기' : '이어 쓰기';
+    btn.innerHTML = needsEditFirst() ? ICON_PEN + '풀이 고치기' : ICON_UP + '제출하기';
   }
 }
 
@@ -1955,7 +1966,8 @@ function canGrade() {
 }
 
 // ─── 기호 입력(태블릿 자판에 없는 ⁻¹ √ 등) ───
-const SYMBOLS = ['⁻¹', '√', '²', '³', '×', '÷', '±', '≤', '≥', '≠', 'π', '∞'];
+// 12/6: 이 단원(역함수·합성함수) 문항과 인식 표기 규칙에 맞춰 자주 쓰는데 자판으로 치기 어려운 것만
+const SYMBOLS = ['⁻¹', '²', '√', '/', '∘', '|', '≤', '≥', '≠', '×', '∴', '→'];
 let lastLineInput = null;
 (function buildSymbols() {
   const bar = document.getElementById('sym-bar');
