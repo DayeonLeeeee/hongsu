@@ -194,13 +194,19 @@ button{cursor:pointer;background:none;border:0}
    오른쪽 아래 '위로·아래로' 버튼으로만 넘긴다(12/6: 쓰다가 손바닥·손가락에 너무 쉽게 내려감). */
 .draw-wrap{flex:1;position:relative;min-height:0;display:flex}
 .draw-area{flex:1;overflow-x:hidden;overflow-y:hidden;touch-action:none;cursor:crosshair;position:relative;overscroll-behavior:contain}
-.draw-area canvas{display:block}
+.draw-area canvas{display:block;touch-action:none;background-color:#fff;background-repeat:repeat-y}
+/* 지우개 범위: 지우개일 때 펜 끝 둘레에 원으로 보여 준다 */
+.eraser-ring{position:absolute;left:0;top:0;border:2px solid var(--ink);border-radius:50%;background:rgba(255,255,255,.35);pointer-events:none;z-index:4;display:none}
+html.canvas-open,html.canvas-open body{overflow:hidden;overscroll-behavior:none}
 .page-nav{position:absolute;right:16px;bottom:16px;display:flex;flex-direction:column;gap:10px;z-index:5}
 .page-nav button{width:72px;height:64px;border-radius:14px;border:1.5px solid var(--rule);background:rgba(255,255,255,.92);
   font-size:16px;font-weight:700;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 .page-nav button svg{width:22px;height:22px;stroke:currentColor;stroke-width:2.4;fill:none}
 .page-nav button:disabled{opacity:.35}
-.canvas-toolbar .tb-hint{font-size:14px;color:var(--ink-soft);margin-right:4px}
+.canvas-toolbar .tb-hint{font-size:14px;color:var(--ink-soft);margin-right:4px;flex:0 1 auto;min-width:0;text-align:right;line-height:1.35;word-break:keep-all}
+/* 세로로 든 태블릿처럼 폭이 좁으면 버튼 글자가 두 줄로 쪼개지던 문제(12/6): 버튼은 줄바꿈 없이 그대로 두고 안내 글이 줄어든다 */
+.canvas-toolbar .tb{white-space:nowrap;flex-shrink:0}
+@media (max-width:640px){.canvas-toolbar .tb-hint{display:none}.canvas-toolbar{gap:8px;padding-left:12px;padding-right:12px}.canvas-toolbar .tb{padding:0 14px}}
 
 .action-row{display:flex;gap:16px}
 .action-row .btn{flex:1;width:auto}
@@ -845,6 +851,7 @@ var HongsuCore = (function () {
   <div class="draw-wrap">
     <div class="draw-area">
       <canvas id="draw-canvas"></canvas>
+      <div class="eraser-ring" id="eraser-ring" aria-hidden="true"></div>
     </div>
     <div class="page-nav">
       <button type="button" id="page-up" onclick="turnPage(-1)" aria-label="종이 위로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>위로</button>
@@ -1518,6 +1525,15 @@ function initCanvas() {
   c.addEventListener('pointerup', onPointerUp);
   c.addEventListener('pointercancel', onPointerUp);
   c.addEventListener('pointerleave', onPointerUp);
+  // 지우개 원: 펜을 대거나 띄워서 움직일 때(호버) 따라다닌다
+  c.addEventListener('pointermove', moveEraserRing);
+  c.addEventListener('pointerdown', moveEraserRing);
+  c.addEventListener('pointerleave', hideEraserRing);
+  // 펜·손이 연습장 위에서 움직일 때 브라우저가 화면을 끌어 올리거나 내리지 못하게 막는다(버튼은 그대로 눌림)
+  const sc = document.getElementById('s-canvas');
+  const block = e => { if (!e.target.closest('button, a, summary, details, input')) e.preventDefault(); };
+  sc.addEventListener('touchstart', block, { passive: false });
+  sc.addEventListener('touchmove', block, { passive: false });
   window.addEventListener('resize', () => { if (document.getElementById('s-canvas').classList.contains('active')) fitCanvas(); });
 }
 
@@ -1529,23 +1545,46 @@ function pickRuleGap() {
   RULE_GAP = Math.round(Math.min(160, Math.max(70, 64 / scale)));
 }
 
+// 노트 줄은 필기 캔버스에 그리지 않고 캔버스 바탕(CSS)으로 깐다. 지우개가 줄까지 지우지 않게(12/6).
+// 서버로 보내는 그림에는 exportInk에서 흰 바탕 + 줄 + 필기 순서로 합쳐 예전과 같은 모양으로 보낸다.
 function clearCanvasPixels() {
   if (!strokes.length) pickRuleGap();   // 이미 쓴 필기가 있으면 줄 간격을 바꾸지 않는다
-  drawCtx.fillStyle = '#fff';
-  drawCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  drawCtx.strokeStyle = GUIDE_RULE;
-  drawCtx.lineWidth = 2;
-  for (let y = RULE_TOP + RULE_GAP; y < CANVAS_H; y += RULE_GAP) {
-    drawCtx.beginPath();
-    drawCtx.moveTo(40, y);
-    drawCtx.lineTo(CANVAS_W - 40, y);
-    drawCtx.stroke();
+  drawCtx.globalCompositeOperation = 'source-over';
+  drawCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+  applyRuleBackground();
+}
+function drawRules(ctx, h) {
+  ctx.strokeStyle = GUIDE_RULE;
+  ctx.lineWidth = 2;
+  for (let y = RULE_TOP + RULE_GAP; y < h; y += RULE_GAP) {
+    ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(CANVAS_W - 40, y); ctx.stroke();
   }
+}
+let ruleBgKey = '';
+function applyRuleBackground() {
+  const c = document.getElementById('draw-canvas');
+  if (!c || ruleBgKey === RULE_GAP + '|' + c.style.width) return;
+  ruleBgKey = RULE_GAP + '|' + c.style.width;
+  // 줄 한 칸짜리 그림을 세로로 되풀이(캔버스 단위 그대로 그려 화면 비율에 맞춰 늘린다)
+  const t = document.createElement('canvas');
+  t.width = CANVAS_W; t.height = RULE_GAP;
+  const x = t.getContext('2d');
+  x.strokeStyle = GUIDE_RULE; x.lineWidth = 2;
+  x.beginPath(); x.moveTo(40, RULE_GAP - 1); x.lineTo(CANVAS_W - 40, RULE_GAP - 1); x.stroke();
+  const w = parseFloat(c.style.width) || c.clientWidth || CANVAS_W;
+  const k = w / CANVAS_W;
+  // 맨 위 흰 띠(단색)로, 되풀이가 위쪽으로 넘쳐 첫 줄 위에 생기는 줄을 가린다
+  const top = (RULE_TOP + RULE_GAP - 4) * k;
+  c.style.backgroundImage = 'linear-gradient(#fff,#fff), url(' + t.toDataURL('image/png') + ')';
+  c.style.backgroundRepeat = 'no-repeat, repeat-y';
+  c.style.backgroundSize = w + 'px ' + top + 'px, ' + w + 'px ' + (RULE_GAP * k) + 'px';
+  c.style.backgroundPosition = '0 0, 0 ' + ((RULE_TOP + 1) * k) + 'px';
 }
 
 function openCanvas() {
   const wrap = document.getElementById('s-canvas');
   wrap.classList.add('active');
+  document.documentElement.classList.add('canvas-open');
   const p = currentProblem();
   if (p) {
     document.getElementById('canvas-question-label').textContent = '문항 ' + (app.seqIndex + 1);
@@ -1562,6 +1601,8 @@ function openCanvas() {
 
 function closeCanvas() {
   document.getElementById('s-canvas').classList.remove('active');
+  document.documentElement.classList.remove('canvas-open');
+  hideEraserRing();
   updatePreview();
 }
 
@@ -1587,6 +1628,7 @@ function fitCanvas() {
   if (!strokes.length) { const g = RULE_GAP; pickRuleGap(); if (g !== RULE_GAP) clearCanvasPixels(); }
   c.style.width = w + 'px';
   c.style.height = Math.round(w * CANVAS_H / CANVAS_W) + 'px';
+  applyRuleBackground();
   updatePageNav();
 }
 
@@ -1610,8 +1652,23 @@ function setTool(tool) {
   document.getElementById('tb-eraser').classList.toggle('active', tool === 'eraser');
   document.getElementById('tb-pen').setAttribute('aria-pressed', tool === 'pen');
   document.getElementById('tb-eraser').setAttribute('aria-pressed', tool === 'eraser');
-  document.getElementById('draw-canvas').style.cursor = tool === 'eraser' ? 'cell' : 'crosshair';
+  document.getElementById('draw-canvas').style.cursor = tool === 'eraser' ? 'none' : 'crosshair';
+  if (tool !== 'eraser') hideEraserRing();
 }
+
+const ERASER_W = 40;   // 지우개 굵기(캔버스 단위)
+function moveEraserRing(e) {
+  const ring = document.getElementById('eraser-ring');
+  if (currentTool !== 'eraser' || (e.pointerType === 'touch' && hasSPen())) { ring.style.display = 'none'; return; }
+  const c = document.getElementById('draw-canvas');
+  const k = c.getBoundingClientRect().width / CANVAS_W;
+  const d = ERASER_W * k;
+  const x = e.offsetX, y = e.offsetY;   // 캔버스 기준(종이를 넘겨도 맞는다)
+  ring.style.width = ring.style.height = d + 'px';
+  ring.style.transform = `translate(${x - d / 2}px, ${y - d / 2}px)`;
+  ring.style.display = 'block';
+}
+function hideEraserRing() { const r = document.getElementById('eraser-ring'); if (r) r.style.display = 'none'; }
 
 function getCanvasPos(e) {
   const c = document.getElementById('draw-canvas');
@@ -1653,7 +1710,7 @@ function onPointerDown(e) {
   drawPointer = e.pointerId;
   isDrawing = true;
   const pos = getCanvasPos(e);
-  const width = currentTool === 'eraser' ? 40 : Math.max(2, 6 * pos.pressure);
+  const width = currentTool === 'eraser' ? ERASER_W : Math.max(2, 6 * pos.pressure);
   currentStroke = { points: [pos], tool: currentTool, width, pointerType: e.pointerType };
   drawCtx.beginPath();
   drawCtx.moveTo(pos.x, pos.y);
@@ -1724,6 +1781,7 @@ function exportInk(type, quality) {
   out.width = CANVAS_W; out.height = h;
   const o = out.getContext('2d');
   o.fillStyle = '#fff'; o.fillRect(0, 0, CANVAS_W, h);
+  drawRules(o, h);
   o.drawImage(c, 0, 0, CANVAS_W, h, 0, 0, CANVAS_W, h);
   return out.toDataURL(type, quality);
 }
