@@ -700,7 +700,7 @@ var HongsuCore = (function () {
   // 문항별 기준 풀이(시연용 OCR·채점 문장의 바탕). 앱이 model_solutions.json을 읽어 넣는다.
   var MODEL = {};
   function setModelSolutions(m) { MODEL = (m && typeof m === 'object') ? m : {}; }
-  var G1_LINES = ['x축에 평행한 직선을 그어 본다','ㄱ은 어떤 높이에서도 한 점에서만 만난다','ㄴ과 ㄹ은 두 점에서 만나는 높이가 있다','ㄷ은 계속 올라가므로 한 점에서만 만난다','따라서 ㄱ, ㄷ'];
+  var G1_LINES = ['x축에 평행한 직선을 그어 본다','ㄱ은 어느 높이에서도 한 점에서만 만난다','ㄴ과 ㄷ은 두 점에서 만나는 높이가 있다','ㄹ은 어느 높이에서도 한 점에서만 만난다','따라서 ㄱ, ㄹ'];
   function modelLines(pid) {
     if (pid === 'INV-R-G1' && !(MODEL[pid] && MODEL[pid].length)) return G1_LINES.slice(); return (MODEL[pid] && MODEL[pid].length) ? MODEL[pid].slice() : MOCK_LINES.slice(); }
 

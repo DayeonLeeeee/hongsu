@@ -136,5 +136,5 @@ test('demo ocr for G1 uses the lesson-plan lines', () => {
   C.setModelSolutions({});
   const l = C.mockResponse('demo', '/ocr', { problem_id: 'INV-R-G1', attempt: 2 }, {}).json.steps.map(s => s.text);
   assert.equal(l.length, 5);
-  assert.equal(l[4], '따라서 ㄱ, ㄷ');
+  assert.equal(l[4], '따라서 ㄱ, ㄹ');
 });
