@@ -47,6 +47,8 @@ EVENT_COLUMNS = {
     # 12/4: 일반 재시도와 미완·기권 재시도를 구분하는 상태값 (화면이 보냄)
     "result_status": "text",   # grade_shown·grade_done: pass | retry | incomplete | abstain | rewrite
     "retry_reason": "text",    # 2차 problem_start: 왜 다시 푸는지 (retry | incomplete | abstain)
+    # 12/5: 태블릿이 붙이는 이벤트 고유 번호. 저장됐다는 답을 못 받으면 태블릿이 다시 보내므로 같은 번호는 한 번만 넣는다.
+    "event_id": "text",
 }
 
 _DDL_EVENTS = ["CREATE TABLE IF NOT EXISTS lesson_events ("
@@ -56,7 +58,9 @@ _DDL_EVENTS = ["CREATE TABLE IF NOT EXISTS lesson_events ("
 _DDL_EVENTS += [f"ALTER TABLE lesson_events ADD COLUMN IF NOT EXISTS {c} {t}" for c, t in EVENT_COLUMNS.items()]
 _DDL_EVENTS += ["CREATE INDEX IF NOT EXISTS lesson_events_student_idx ON lesson_events (student_id)",
                 "CREATE INDEX IF NOT EXISTS lesson_events_event_idx ON lesson_events (event)",
-                "CREATE INDEX IF NOT EXISTS lesson_events_created_idx ON lesson_events (created_at)"]
+                "CREATE INDEX IF NOT EXISTS lesson_events_created_idx ON lesson_events (created_at)",
+                "CREATE UNIQUE INDEX IF NOT EXISTS lesson_events_event_id_idx ON lesson_events (event_id) "
+                "WHERE event_id IS NOT NULL"]
 
 # ocr_images: /ocr에 들어온 손글씨 원본 이미지와 인식 결과 (교수님 요청: 원본 이미지 보관). 이미지는 bytea.
 OCR_COLUMNS = {
@@ -125,6 +129,24 @@ def insert_rv2(row: dict) -> None:
         conn.execute(sql, [_value(c, row[c]) for c in cols])
 
 
+def insert_rv2_if_absent(row: dict) -> bool:
+    """태블릿이 다시 보낸 채점 결과(grade_record): 같은 answer_id가 이미 있으면 넣지 않는다.
+    넣었으면 True, 이미 있었으면 False. 실패하면 예외."""
+    ensure_table()
+    cols = [c for c in RV2_COLUMNS if c in row]
+    sql = (f"INSERT INTO rv2_gradings ({', '.join(cols)}) "
+           f"SELECT {', '.join(['%s'] * len(cols))} "
+           f"WHERE NOT EXISTS (SELECT 1 FROM rv2_gradings WHERE answer_id = %s)")
+    with _connect() as conn:
+        cur = conn.execute(sql, [_value(c, row[c]) for c in cols] + [row.get("answer_id")])
+        inserted = (cur.rowcount or 0) > 0
+        if not inserted and row.get("raw_responses") is not None:
+            # 태블릿 재전송본(응답 원문 없음)이 먼저 들어갔으면 서버 보류 행의 응답 원문으로 채운다
+            conn.execute("UPDATE rv2_gradings SET raw_responses = %s WHERE answer_id = %s AND raw_responses IS NULL",
+                         [_value("raw_responses", row["raw_responses"]), row.get("answer_id")])
+        return inserted
+
+
 def ensure_events_table() -> None:
     """lesson_events 테이블·컬럼·인덱스를 맞춘다 (프로세스당 한 번)."""
     global _events_ready
@@ -148,6 +170,8 @@ def insert_event(row: dict) -> None:
     vals = [Jsonb(row[c]) if EVENT_COLUMNS[c] == "jsonb" and row[c] is not None else row[c] for c in cols]
     sql = (f"INSERT INTO lesson_events ({', '.join(cols)}) "
            f"VALUES ({', '.join(['%s'] * len(cols))})")
+    if row.get("event_id"):   # 다시 보낸 이벤트는 한 번만 (이미 있으면 저장된 것으로 본다)
+        sql += " ON CONFLICT (event_id) WHERE event_id IS NOT NULL DO NOTHING"
     with _connect() as conn:
         conn.execute(sql, vals)
 
@@ -174,7 +198,7 @@ def insert_ocr(row: dict) -> None:
     cols = [c for c in OCR_COLUMNS if c in row]
     vals = [Jsonb(row[c]) if OCR_COLUMNS[c] == "jsonb" and row[c] is not None else row[c] for c in cols]
     sql = (f"INSERT INTO ocr_images ({', '.join(cols)}) "
-           f"VALUES ({', '.join(['%s'] * len(cols))})")
+           f"VALUES ({', '.join(['%s'] * len(cols))}) ON CONFLICT (ocr_id) DO NOTHING")   # 다시 보낸 이미지는 한 번만
     with _connect() as conn:
         conn.execute(sql, vals)
 

@@ -56,7 +56,8 @@ def flush_pending() -> int:
     with _pending_lock:
         while _pending:
             try:
-                db.insert_rv2(_pending[0])
+                # 그 사이 태블릿이 같은 결과를 grade_record로 먼저 넣었을 수 있으므로 같은 answer_id는 한 번만
+                db.insert_rv2_if_absent(_pending[0])
             except Exception as e:
                 log.warning(f"[DB] 보류 행 다시 넣기 실패 (남은 {len(_pending)}건): {type(e).__name__}: {e}")
                 break
@@ -67,8 +68,9 @@ def flush_pending() -> int:
     return done
 
 
-def save_rv2(r: dict) -> None:
-    """R v2 진단 1건 저장. 응답 원문(raw_responses)까지 저장. 실패해도 서버는 계속 동작."""
+def save_rv2(r: dict) -> bool:
+    """R v2 진단 1건 저장. 응답 원문(raw_responses)까지 저장. 실패해도 서버는 계속 동작.
+    DB에 실제로 들어갔으면 True. False면 /grade 응답의 saved=false를 보고 태블릿이 결과를 다시 보낸다(grade_record)."""
     if db.enabled():
         row = {k: r.get(k) for k in RV2_SAVE_KEYS + RV2_SAVE_KEYS_V13}
         if _pending:
@@ -78,13 +80,33 @@ def save_rv2(r: dict) -> None:
                 raise RuntimeError("앞선 보류 행이 남아 있음")
             db.insert_rv2(row)
             log.info(f"[DB] rv2_gradings 저장 완료 ({r.get('answer_id')})")
+            return True
         except Exception as e:
             _pending.append(row)
             log.error(f"[DB] rv2_gradings 저장 실패 → 보류 {len(_pending)}건 ({r.get('answer_id')}): "
                       f"{type(e).__name__}: {e}")
             log.error("[DB 보류 행] %s", json.dumps(row, ensure_ascii=False, default=str))
-        return
-    save_rv2_to_supabase(r)
+        return False
+    return save_rv2_to_supabase(r)
+
+
+def save_rv2_record(r: dict) -> bool:
+    """태블릿이 다시 보낸 채점 결과(이벤트 grade_record의 grade)를 rv2_gradings에 넣는다.
+    같은 answer_id가 이미 있으면(서버 보류 행이 먼저 들어간 경우 등) 넣지 않고 저장된 것으로 본다.
+    응답 원문(raw_responses)은 태블릿에 없으므로 비어 있다. 저장됐으면 True."""
+    if not r.get("answer_id"):
+        return False
+    if not db.enabled():
+        log.info("[채점 결과 재전송] DB 없음: %s", r.get("answer_id"))
+        return False
+    row = {k: r.get(k) for k in RV2_SAVE_KEYS + RV2_SAVE_KEYS_V13 if k != "raw_responses"}
+    try:
+        inserted = db.insert_rv2_if_absent(row)
+        log.info(f"[DB] 태블릿이 다시 보낸 채점 결과 {'저장' if inserted else '이미 있음'} ({r.get('answer_id')})")
+        return True
+    except Exception as e:
+        log.error(f"[DB] 태블릿이 다시 보낸 채점 결과 저장 실패 ({r.get('answer_id')}): {type(e).__name__}: {e}")
+        return False
 
 
 # ─── 수업 이벤트 (lesson_events) ───
@@ -186,30 +208,32 @@ def save_ocr(row: dict) -> bool:
         return False
 
 
-def save_rv2_to_supabase(r: dict) -> None:
+def save_rv2_to_supabase(r: dict) -> bool:
     sb = clients.get_supabase()
     if not sb:
         log.warning("[Supabase] 클라이언트 없음, R v2 저장 스킵")
-        return
+        return False
     row = {k: r.get(k) for k in RV2_SAVE_KEYS + RV2_SAVE_KEYS_V13}
     try:
         # returning="minimal": RLS에서 insert만 허용(select 정책 없음)해도 저장되도록.
         # 기본값(representation)은 저장한 행을 다시 읽어 오므로 select 권한이 없으면 RLS 오류가 난다.
         sb.table("rv2_gradings").insert(row, returning="minimal").execute()
         log.info(f"[Supabase] rv2_gradings 저장 완료 ({r.get('answer_id')})")
-        return
+        return True
     except Exception as e:
         msg = str(e)
         if not any(t in msg for t in ("column", "PGRST204", "schema cache")):
             log.warning(f"[Supabase] rv2_gradings 저장 실패: {e}")
-            return
+            return False
         log.warning("[Supabase] 새 컬럼이 없어 기존 컬럼만 저장합니다 — "
                     "sql/2026-11-24_rv2_gradings_add_columns.sql 실행 필요")
     try:
         sb.table("rv2_gradings").insert({k: r.get(k) for k in RV2_SAVE_KEYS}, returning="minimal").execute()
         log.info(f"[Supabase] rv2_gradings 저장 완료(기존 컬럼만) ({r.get('answer_id')})")
+        return True
     except Exception as e:
         log.warning(f"[Supabase] rv2_gradings 저장 실패: {e}")
+        return False
 
 
 def load_rv2_problems() -> None:

@@ -27,6 +27,7 @@ EXPECTED_ROUTES = {
     "POST /results", "GET /results", "GET /results/<rid>", "GET /stats/error_distribution",
     "GET /results/export", "GET /health", "GET /admin/usage", "GET /admin", "GET /student", "GET /manifest.json",
     "POST /lesson_events",   # 2026-12 추가 (학생 화면 수업 이벤트)
+    "POST /ocr_image",       # 2026-12-05 추가 (태블릿이 보관한 손글씨 이미지 재전송)
 }
 
 
@@ -459,6 +460,7 @@ def test_failed_db_saves_are_kept_and_retried_in_order(env, monkeypatch):
             raise ConnectionError("db down")
         saved.append(row["answer_id"])
     monkeypatch.setattr(db, "insert_rv2", insert)
+    monkeypatch.setattr(db, "insert_rv2_if_absent", insert)   # 보류 행은 같은 answer_id면 한 번만 넣는 쪽으로
     monkeypatch.setattr(db, "check", lambda: {"ok": not down["v"], "backend": "postgres"})
     ids = [env.client.post("/grade", json={"problem_id": "INV-R-01", "solution_text": ""}).get_json()["answer_id"]
            for _ in range(3)]
@@ -649,3 +651,110 @@ def test_postgres_ocr_image_roundtrip(env, monkeypatch):
     with psycopg.connect(url) as conn:
         img, steps = conn.execute("SELECT image, gemini_steps FROM ocr_images WHERE ocr_id = %s", [d["ocr_id"]]).fetchone()
     assert bytes(img) == base64.b64decode(PNG) and steps == d["steps"]
+
+
+# ── 12/5: 기록이 빠지지 않게 (태블릿 보관함 재전송과 중복 방지) ───────────────
+
+
+def test_grade_response_says_whether_db_saved(env, monkeypatch):
+    """/grade 응답의 saved: DB에 실제로 들어갔을 때만 true. false면 태블릿이 grade_record로 다시 보낸다."""
+    import hongsu.db as db
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    monkeypatch.setattr(db, "insert_rv2", lambda row: None)
+    j = env.client.post("/grade", json={"problem_id": "INV-R-01", "solution_text": ANSWER}).get_json()
+    assert j["saved"] is True and j["answer_text"] == ANSWER
+
+    def down(row):
+        raise RuntimeError("db down")
+    monkeypatch.setattr(db, "insert_rv2", down)
+    j = env.client.post("/grade", json={"problem_id": "INV-R-01", "solution_text": ANSWER}).get_json()
+    assert j["success"] and j["saved"] is False
+
+
+def test_event_batch_reports_saved_per_event(env, monkeypatch):
+    import hongsu.db as db
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    saved = []
+    monkeypatch.setattr(db, "insert_event", lambda row: saved.append(row))
+    evs = [dict(HINT_EVENT, event_id="e-1"), dict(HINT_EVENT, event="problem_done", event_id="e-2"),
+           {"event": "Bad Name", "event_id": "e-3"}]
+    j = env.client.post("/lesson_events", json={"events": evs}).get_json()
+    assert [(r["event_id"], r["saved"]) for r in j["results"]] == [("e-1", True), ("e-2", True), ("e-3", False)]
+    assert "rejected" in j["results"][2]
+    assert [r["event_id"] for r in saved] == ["e-1", "e-2"]
+
+
+def test_grade_record_event_also_saves_ai_result(env, monkeypatch):
+    """서버가 DB에 못 넣은 채점 결과를 태블릿이 grade_record로 다시 보내면 rv2_gradings에도 넣는다."""
+    import hongsu.db as db
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    monkeypatch.setattr(db, "insert_event", lambda row: None)
+    got = []
+    monkeypatch.setattr(db, "insert_rv2_if_absent", lambda row: got.append(row) or True)
+    grade = {"answer_id": "A-1", "problem_id": "INV-R-01", "lines": [{"no": 1, "judgment": "wrong", "code": "R8"}],
+             "main_error_code": "R8", "justification_level": "J1", "answer_text": ANSWER}
+    ev = dict(HINT_EVENT, event="grade_record", answer_id="A-1", event_id="e-9", grade=grade)
+    assert env.client.post("/lesson_events", json={"events": [ev]}).get_json()["results"][0]["saved"] is True
+    assert got[0]["answer_id"] == "A-1" and got[0]["main_error_code"] == "R8" and got[0]["student_id"] == "S01"
+    assert "raw_responses" not in got[0]
+
+    def down(row):
+        raise RuntimeError("db down")
+    monkeypatch.setattr(db, "insert_rv2_if_absent", down)
+    assert env.client.post("/lesson_events", json={"events": [ev]}).get_json()["results"][0]["saved"] is False
+
+
+def test_ocr_image_resend_saves_image_once_by_id(env, monkeypatch):
+    import hongsu.db as db
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    saved = []
+    monkeypatch.setattr(db, "insert_ocr", lambda row: saved.append(row))
+    body = {"ocr_id": "abcdef0123456789", "image": PNG, "student_id": "S01", "problem_id": "INV-R-G1",
+            "attempt": 1, "steps": [{"index": 1, "text": "x"}], "note": "image_saved=false"}
+    j = env.client.post("/ocr_image", json=body).get_json()
+    assert j["saved"] is True and saved[0]["ocr_id"] == "abcdef0123456789"
+    assert saved[0]["image"] == base64.b64decode(PNG) and saved[0]["gemini_steps"] == body["steps"]
+    assert saved[0]["error"].startswith("태블릿 재전송")
+    assert env.client.post("/ocr_image", json=dict(body, ocr_id="../x")).status_code == 400
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="실제 PostgreSQL이 있을 때만 (TEST_DATABASE_URL)")
+def test_postgres_resends_are_stored_once(env, monkeypatch):
+    """같은 event_id·ocr_id·answer_id를 여러 번 보내도 한 행만. 매번 저장된 것으로 답한다."""
+    import psycopg
+    import hongsu.db as db
+    url = os.environ["TEST_DATABASE_URL"]
+    with psycopg.connect(url) as conn:
+        for t in ("lesson_events", "ocr_images", "rv2_gradings"):
+            conn.execute(f"DROP TABLE IF EXISTS {t}")
+    monkeypatch.setattr(db, "DATABASE_URL", url)
+    for flag in ("_ready", "_events_ready", "_ocr_ready"):
+        monkeypatch.setattr(db, flag, False)
+    ev = dict(HINT_EVENT, event_id="same-1")
+    for _ in range(3):
+        assert env.client.post("/lesson_events", json={"events": [ev]}).get_json()["results"][0]["saved"] is True
+    env.client.post("/lesson_events", json=dict(HINT_EVENT))            # 번호 없는 옛 이벤트는 그대로 쌓인다
+    env.client.post("/lesson_events", json=dict(HINT_EVENT))
+    body = {"ocr_id": "ocr-same-0001", "image": PNG, "student_id": "S01"}
+    for _ in range(2):
+        assert env.client.post("/ocr_image", json=body).get_json()["saved"] is True
+    g = env.client.post("/grade", json={"problem_id": "INV-R-01", "solution_text": ANSWER}).get_json()
+    rec = dict(HINT_EVENT, event="grade_record", answer_id=g["answer_id"], event_id="rec-1", grade=g)
+    assert env.client.post("/lesson_events", json={"events": [rec]}).get_json()["results"][0]["saved"] is True
+    rec2 = dict(rec, event_id="rec-2", answer_id="A-only-on-tablet", grade=dict(g, answer_id="A-only-on-tablet"))
+    assert env.client.post("/lesson_events", json={"events": [rec2]}).get_json()["results"][0]["saved"] is True
+    with psycopg.connect(url) as conn:
+        n_same = conn.execute("SELECT count(*) FROM lesson_events WHERE event_id='same-1'").fetchone()[0]
+        n_old = conn.execute("SELECT count(*) FROM lesson_events WHERE event_id IS NULL").fetchone()[0]
+        n_img = conn.execute("SELECT count(*) FROM ocr_images WHERE ocr_id='ocr-same-0001'").fetchone()[0]
+        n_g = conn.execute("SELECT count(*) FROM rv2_gradings WHERE answer_id=%s", [g["answer_id"]]).fetchone()[0]
+        t = conn.execute("SELECT main_error_code, lines->1->>'code', raw_responses IS NULL FROM rv2_gradings "
+                         "WHERE answer_id='A-only-on-tablet'").fetchone()
+    assert (n_same, n_old, n_img, n_g) == (1, 2, 1, 1)
+    assert t == ("R8", "R8", True)
+    # 서버 보류 행(응답 원문 있음)이 나중에 들어오면 원문만 채운다
+    db.insert_rv2_if_absent({"answer_id": "A-only-on-tablet", "raw_responses": [{"x": 1}], "main_error_code": "R1"})
+    with psycopg.connect(url) as conn:
+        r = conn.execute("SELECT count(*), max(main_error_code), bool_and(raw_responses IS NOT NULL) FROM rv2_gradings "
+                         "WHERE answer_id='A-only-on-tablet'").fetchone()
+    assert r == (1, "R8", True)

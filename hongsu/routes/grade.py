@@ -145,8 +145,10 @@ def grade_rv2_endpoint() -> ResponseReturnValue:
         }
 
         # 응답 원문 포함 전체 저장 (원문은 응답 JSON에는 싣지 않음 — 용량)
-        storage.save_rv2({**result, "answer_text": rec.get("answer_text"),
-                          "raw_responses": rec.get("raw_responses")})
+        # saved: DB에 실제로 들어갔는지. false면 태블릿이 이 결과를 grade_record 이벤트로 저장될 때까지 다시 보낸다.
+        result["answer_text"] = rec.get("answer_text")   # 태블릿이 grade_record로 다시 보낼 때 함께 보낸다
+        result["saved"] = storage.save_rv2({**result, "answer_text": rec.get("answer_text"),
+                                            "raw_responses": rec.get("raw_responses")})
 
         log.info(f"[R v2 완료] outcome={outcome} sources={review_sources} main={result['main_error_code']} J={result['justification_level']} "
               f"complete={result['response_complete']} missing={result['missing_criteria']} "

@@ -1,6 +1,7 @@
 # coding: utf-8
 """풀이 OCR(/ocr)과 자연어 수정(/refine). 학생이 OCR 결과를 확인·수정하는 단계."""
 import base64
+import re
 import hashlib
 import json
 import uuid
@@ -118,8 +119,43 @@ def ocr_endpoint() -> ResponseReturnValue:
     except Exception as e:
         log.exception("[OCR 에러]")
         rec["error"] = f"{type(e).__name__}: {e}"[:500]
-        storage.save_ocr(rec)   # 인식이 실패해도 원본 이미지는 남긴다
-        return jsonify({"success": False, "error": str(e), "ocr_id": rec["ocr_id"]}), 500
+        saved = storage.save_ocr(rec)   # 인식이 실패해도 원본 이미지는 남긴다
+        return jsonify({"success": False, "error": str(e), "ocr_id": rec["ocr_id"], "image_saved": saved}), 500
+
+
+@bp.route("/ocr_image", methods=["POST"])
+@rate_limited
+def ocr_image_endpoint() -> ResponseReturnValue:
+    """손글씨 원본 이미지만 저장한다(인식은 하지 않음). /ocr 응답이 image_saved=false였거나 /ocr 요청 자체가
+    서버에 닿지 않았을 때, 태블릿이 보관해 둔 이미지를 저장될 때까지 다시 보낸다.
+    입력: ocr_id(태블릿이 받은 값 또는 태블릿이 만든 값), image(base64), mime_type, student_id·problem_id·attempt,
+    선택 steps(태블릿이 받은 인식 결과), note(왜 다시 보내는지). 같은 ocr_id는 한 번만 저장된다."""
+    data = json_body()
+    ocr_id = get_str(data, "ocr_id", max_len=64)
+    if not re.match(r"^[A-Za-z0-9_-]{8,64}$", ocr_id or ""):
+        raise BadInput("ocr_id: 영문·숫자·-·_ 8~64자")
+    image_b64 = get_str(data, "image")
+    if not image_b64:
+        raise BadInput("image: base64 이미지가 필요함")
+    try:
+        image_bytes = base64.b64decode(image_b64)
+    except (ValueError, TypeError):
+        raise BadInput("image: base64가 아님")
+    attempt = data.get("attempt")
+    steps = data.get("steps") if isinstance(data.get("steps"), list) else None
+    rec = {
+        "ocr_id": ocr_id,
+        "student_id": get_str(data, "student_id", max_len=100) or None,
+        "problem_id": get_str(data, "problem_id", max_len=50) or None,
+        "attempt": None if attempt is None else get_int(data, "attempt", 0, 0, 1000),
+        "mime_type": get_str(data, "mime_type", "image/jpeg", max_len=50), "image": image_bytes,
+        "image_bytes": len(image_bytes), "image_sha256": hashlib.sha256(image_bytes).hexdigest(),
+        "gemini_steps": steps,
+        "error": ("태블릿 재전송: " + (get_str(data, "note", max_len=200) or ""))[:500],
+        "request_id": current_request_id(), "git_commit": rv2_grader.code_commit(),
+    }
+    saved = storage.save_ocr(rec)
+    return jsonify({"success": True, "saved": saved, "ocr_id": ocr_id, "request_id": current_request_id()})
 
 
 @bp.route("/refine", methods=["POST"])
