@@ -126,8 +126,11 @@ test('INV-R-G1 has four figures and the statement/answer from the lesson plan', 
   const g1 = C.MOCK_PROBLEMS.find(p => p.id === 'INV-R-G1');
   assert.deepEqual([...g1.figures.map(f => f.label)], ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ']);
   assert.ok(g1.figures.every(f => /^M[\d\s.LCQ]+$/.test(f.path)));
-  assert.equal(g1.correct_answer, 'ㄱ, ㄷ');
+  assert.equal(g1.correct_answer, 'ㄱ, ㄹ');   // 12/5: 교과서 그림으로 바뀌어 정답 ㄱ, ㄹ
   assert.match(g1.statement, /^아래 네 함수의 그래프 ㄱ~ㄹ 가운데 역함수가 존재하는 것을 모두 고르고/);
+  assert.match(g1.statement, /\(각 함수의 공역은 치역과 같다\.\)$/);
+  assert.equal(g1.figure_source, '동아출판 공통수학2 108쪽');
+  assert.deepEqual([...g1.figures.map(f => f.src)], ['a', 'b', 'c', 'd'].map(c => '/static/figures/INV-R-G1_tb_' + c + '.png'));
 });
 test('demo ocr for G1 uses the lesson-plan lines', () => {
   C.setModelSolutions({});

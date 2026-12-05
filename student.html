@@ -64,6 +64,10 @@ button{cursor:pointer;background:none;border:0}
 @keyframes write-on{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @media (prefers-reduced-motion:reduce){.num strong.write-on{animation:none}}
 /* 문항 그림(2x2) */
+.fig{position:relative}
+.fig-img{position:absolute;left:0;top:0;width:100%;aspect-ratio:1/1;object-fit:contain;background:#fff;border-radius:inherit}
+.fig-src{grid-column:1/-1;margin:0;font-size:14px;line-height:1.4;color:var(--chalk);opacity:.75}
+.modal-board .fig-src{color:var(--ink-soft);opacity:1}
 .figs{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 24px;margin-top:28px;max-width:560px}
 .fig{display:flex;flex-direction:column;gap:6px;margin:0}
 .fig svg{display:block;width:100%;height:auto;aspect-ratio:1;background:var(--paper);border-radius:12px}
@@ -666,10 +670,10 @@ var HongsuCore = (function () {
   // INV-R-G1 그림 ㄱ~ㄹ. 교수님이 보내실 INV-R-G1_a~d.png(각 867x867)가 오면 바꿀 자리표시 그림이다.
   // path는 viewBox 0 0 100 100 안의 곡선 하나(식은 넣지 않는다).
   var G1_FIGURES = [
-    { label: 'ㄱ', path: 'M18 82 L82 18' },
-    { label: 'ㄴ', path: 'M24 20 Q50 100 76 20' },
-    { label: 'ㄷ', path: 'M16 84 C36 66 64 34 84 16' },
-    { label: 'ㄹ', path: 'M18 22 L50 78 L82 22' }
+    { label: 'ㄱ', path: 'M18 82 L82 18', src: '/static/figures/INV-R-G1_tb_a.png' },
+    { label: 'ㄴ', path: 'M24 20 Q50 100 76 20', src: '/static/figures/INV-R-G1_tb_b.png' },
+    { label: 'ㄷ', path: 'M16 84 C36 66 64 34 84 16', src: '/static/figures/INV-R-G1_tb_c.png' },
+    { label: 'ㄹ', path: 'M18 22 L50 78 L82 22', src: '/static/figures/INV-R-G1_tb_d.png' }
   ];
 
   var MOCK_PROBLEMS = [
@@ -683,7 +687,7 @@ var HongsuCore = (function () {
     {"id": "INV-R-08", "title": "역함수 8번 (난도 중상)", "statement": "f(x)=−x²+1 (x≤0)의 역함수를 구하고, 역함수의 정의역과 치역을 쓰시오.", "correct_answer": "f⁻¹(x)=−√(1−x), 정의역 (−∞,1], 치역 (−∞,0]", "unit": "역함수", "type": "서술형"},
     {"id": "INV-R-09", "title": "역함수 9번 (난도 상)", "statement": "f(x)=x²−5x+8 (x≥3)에 대하여 y=f(x)와 y=f⁻¹(x)의 그래프가 만나는 점의 좌표를 구하고, y=x와의 교점으로 바꾸어 풀어도 되는 이유를 쓰시오.", "correct_answer": "(4, 4) / 이유: x가 커질수록 f(x)도 커지므로", "unit": "역함수", "type": "서술형"},
     {"id": "INV-R-10", "title": "역함수 10번 (난도 상)", "statement": "「y=f(x)와 y=f⁻¹(x)의 교점은 항상 y=x 위에 있다」가 옳은가? 옳지 않다면 반례를 찾는 과정을 쓰시오.", "correct_answer": "항상 옳지는 않다. 반례 f(x)=1−x, 교점 (0,1) (유효 반례는 f(x)=1−x 외에도 교점이 y=x 밖에 생기는 임의의 함수, 예: f(x)=3−x, f(x)=−x, 허용)", "unit": "역함수", "type": "서술형"}
-    ,{"id": "INV-R-G1", "title": "역함수 신설 (난도 중)", "statement": "아래 네 함수의 그래프 ㄱ~ㄹ 가운데 역함수가 존재하는 것을 모두 고르고, 그렇게 판단한 과정을 한 줄에 한 단계씩 쓰시오. (네 함수의 정의역과 공역은 모두 실수 전체이다.)", "correct_answer": "ㄱ, ㄷ", "unit": "역함수", "type": "서술형", "figures": G1_FIGURES}
+    ,{"id": "INV-R-G1", "title": "역함수 신설 (난도 중)", "statement": "아래 네 함수의 그래프 ㄱ~ㄹ 가운데 역함수가 존재하는 것을 모두 고르고, 그렇게 판단한 과정을 한 줄에 한 단계씩 쓰시오. (각 함수의 공역은 치역과 같다.)", "correct_answer": "ㄱ, ㄹ", "figure_source": "동아출판 공통수학2 108쪽", "unit": "역함수", "type": "서술형", "figures": G1_FIGURES}
   ];
 
   var MOCK_LINES = [
@@ -1167,10 +1171,13 @@ function go(screen) {
 function figuresHtml(problem) {
   const f = problem && Array.isArray(problem.figures) ? problem.figures : [];
   if (!f.length) return '';
+  // src(교과서 그림 PNG)가 있으면 그것을 위에 얹고, 파일이 없으면(onerror) 자리표시 곡선이 그대로 보인다.
+  const img = g => g.src ? `<img class="fig-img" src="${esc(g.src)}" alt="그래프 ${esc(g.label)}" onerror="this.remove()">` : '';
+  const src = problem.figure_source ? `<p class="fig-src">출처: ${esc(problem.figure_source)}</p>` : '';
   return '<div class="figs" role="group" aria-label="그래프">' + f.map(g => `
     <figure class="fig"><svg viewBox="0 0 100 100" role="img" aria-label="그래프 ${esc(g.label)}">
-      <path class="ax" d="M8 50 H92 M50 8 V92"/><path class="cv" d="${esc(g.path)}"/></svg>
-      <figcaption>${esc(g.label)}</figcaption></figure>`).join('') + '</div>';
+      <path class="ax" d="M8 50 H92 M50 8 V92"/><path class="cv" d="${esc(g.path)}"/></svg>${img(g)}
+      <figcaption>${esc(g.label)}</figcaption></figure>`).join('') + src + '</div>';
 }
 
 function renderBoard(problem, seqIndex, total, attempt, opts) {
@@ -1859,8 +1866,8 @@ let gradingTimer = null, gradeToken = 0;
 function skipGrading() {
   if (app.busy) return;
   const p = currentProblem();
-  logEvent('grade_skipped', { extra: { reason: 'timeout' } });
-  submitInBackground(p, HongsuCore.summarizeEdits(app.ocrOriginal, app.rows));
+  logEvent('grade_skipped', { extra: { reason: 'timeout', no_second_attempt: true } });
+  submitInBackground(p, HongsuCore.summarizeEdits(app.ocrOriginal, app.rows), { noSecondAttempt: true });
 }
 
 function setGradingView(mode, why) {  // 'waiting' | 'failed' (why: 'timeout')
@@ -1965,12 +1972,13 @@ function setResult(pid, kind, extra) {
   HongsuCore.saveProgress(localStorage, { byProblem: app.results }, STORE.results);
 }
 
-function submitInBackground(p, edits) {
+function submitInBackground(p, edits, opts) {
+  const noSecond = !!(opts && opts.noSecondAttempt);   // 1차 채점이 늦어 넘어간 문항: 2회차가 없었다는 표시를 기록에 남긴다
   app.queue.jobs.push({ problem_id: p ? p.id : '', seq_index: app.seqIndex, attempt: app.attempt, student_id: app.studentId,
-    steps: edits.steps, retries: 0, wait_until: 0 });
+    steps: edits.steps, retries: 0, wait_until: 0, no_second_attempt: noSecond });
   saveQueue();
   if (p) setResult(p.id, 'pending');  // 결과가 오기 전까지는 끝 화면에 표시하지 않는다
-  advanceFrom(undefined);           // problem_done은 제출 때 남긴다
+  advanceFrom(undefined, noSecond ? { no_second_attempt: true, reason: 'grading_timeout' } : undefined);  // problem_done은 제출 때 남긴다
   pumpQueue();
 }
 
@@ -2000,7 +2008,8 @@ async function pumpQueue() {
         app.queue.jobs.shift(); saveQueue();
         setResult(job.problem_id, HongsuCore.resultKind(d));
         sendEvent('grade_done', Object.assign({ answer_id: d.answer_id,
-          extra: { codes: HongsuCore.gradeCodes(d), line_mapping: HongsuCore.lineMapping(d), unjudged: HongsuCore.unjudgedKind(d) } }, ctx));
+          extra: Object.assign({ codes: HongsuCore.gradeCodes(d), line_mapping: HongsuCore.lineMapping(d), unjudged: HongsuCore.unjudgedKind(d) },
+            job.no_second_attempt ? { no_second_attempt: true } : {}) }, ctx));
         if (app.phase === 'done') renderEndResults();  // 시간 초과로 끝 화면이 먼저 나왔다면 늦게 끝난 문항을 더한다
       } else if (job.retries < CFG.BG_RETRIES) {
         job.wait_until = Date.now() + CFG.BG_BACKOFF_MS[Math.min(job.retries, CFG.BG_BACKOFF_MS.length - 1)];
@@ -2171,10 +2180,10 @@ function goNext() {
 }
 
 // problem_done을 남기고 다음 문항(또는 끝)으로. 결과 화면에서 누를 때와 결과 화면을 건너뛸 때 같이 쓴다.
-function advanceFrom(answerId) {
+function advanceFrom(answerId, doneExtra) {
   setBusy(true);
   try {
-    logEvent('problem_done', { answer_id: answerId, extra: { hint_used: app.hintUsed } });
+    logEvent('problem_done', { answer_id: answerId, extra: Object.assign({ hint_used: app.hintUsed }, doneExtra || {}) });
     app.lastGrade = null;
     const nxt = app.seqIndex + 1;
     if (nxt >= app.items.length) {
