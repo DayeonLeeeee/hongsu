@@ -504,6 +504,9 @@ var HongsuCore = (function () {
     for (var i = 0; i < steps.length; i++) {
       if (steps[i].status === 'wrong') {
         var c = steps[i].code;
+        // 12/6 교수님: 그 문항의 코드 목록(allowed_codes)에 없는 코드면 질문 없이 줄 표시만 한다.
+        var allowed = grade && grade.allowed_codes;
+        if (c && Array.isArray(allowed) && allowed.length && allowed.indexOf(c) < 0) return null;
         var e = (c && c.charAt(0) !== '_' && Object.prototype.hasOwnProperty.call(qmap, c)) ? qmap[c] : null;
         if (!e || typeof e.q1 !== 'string' || !e.q1.trim()) return null;
         return { q1: e.q1.trim(), q2: (typeof e.q2 === 'string' && e.q2.trim()) ? e.q2.trim() : '' };

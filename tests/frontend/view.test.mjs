@@ -163,6 +163,15 @@ test('no question/hint: no code, no entry, diagnostics on, attempt 2, pass', () 
   }
   assert.equal(core.questionFor(retryG, { R5: { q1: ' ', q2: 'x' } }), null);
 });
+test('code outside the problem\'s allowed_codes: no question, no hint (12/6 professor)', () => {
+  const out = { ...retryG, allowed_codes: ['R8'] };
+  assert.equal(core.questionFor(out, qmap), null);
+  const v = core.studentView(out, 1, {}, qmap);
+  assert.deepEqual([v.question, v.hint], ['', '']);
+  assert.equal(v.message, '2번째 줄을 다시 살펴보고 고쳐 써 보세요.');   // 줄 표시는 그대로
+  assert.deepEqual({ ...core.questionFor({ ...retryG, allowed_codes: ['R1', 'R5'] }, qmap) }, { q1: '질문1', q2: '질문2' });
+  assert.deepEqual({ ...core.questionFor({ ...retryG, allowed_codes: [] }, qmap) }, { q1: '질문1', q2: '질문2' });   // 목록이 없으면 예전대로
+});
 test('end screen marks and extra line for INV-R-05 / INV-R-10', () => {
   assert.deepEqual([core.verdictMark('pass'), core.verdictMark('retry')], ['○', '×']);
   const m = { 'INV-R-05': ['a'], 'INV-R-10': ['b'], 'INV-R-02': ['c'] };
