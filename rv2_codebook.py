@@ -121,7 +121,10 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
                     if k != "code" and k in r:
                         r[k] = _cell(v)
                 patched.append(pt["code"])
-    # 발문 바꾸기 (12/6 교수님 학생 문항지): 엑셀·추가 문항의 '문항'을 문항지 발문으로. 표·제시 풀이는 따로 둔다.
+    # 발문 (12/6 교수님 학생 문항지): 학생 화면은 늘 문항지 발문(문항_문항지·표·제시_풀이).
+    # 채점 프롬프트의 '문항'은 기본이 엑셀 발문 그대로(확인을 마친 프롬프트). RV2_STATEMENTS=sheet 일 때만 문항지 발문으로
+    # (실험 비교용: experiments/run.py v31 --statements sheet). 교수님 확인 전에는 서버에서 켜지 않는다.
+    sheet = os.environ.get("RV2_STATEMENTS", "").strip().lower() == "sheet"
     patched_ids = []
     by_id = {p["problem_id"]: p for p in mats["problems"]}
     for row in (add.get("problem_patches") or {}).get("rows", []):
@@ -129,8 +132,10 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
         if not p:
             continue
         if row.get("문항"):
-            p.setdefault("문항_원본", p.get("문항", ""))
-            p["문항"] = _cell(row["문항"])
+            p["문항_문항지"] = _cell(row["문항"])
+            if sheet:
+                p.setdefault("문항_원본", p.get("문항", ""))
+                p["문항"] = p["문항_문항지"]
         if row.get("표"):
             p["표"] = [[_cell(c) for c in r] for r in row["표"]]
         if row.get("제시_풀이"):
@@ -139,7 +144,9 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
     excluded = sorted(set((add.get("field_excluded") or {}).get("problems", [])))
     mats["field_excluded"] = excluded
     mats["additions"] = {"path": path, "sha8": hashlib.sha256(raw).hexdigest()[:8], "problems": sorted(ids),
-                         "codebook_patched": patched, "field_excluded": excluded, "statement_patched": patched_ids,
+                         "codebook_patched": patched, "field_excluded": excluded,
+                         "statement_patched": patched_ids if sheet else [],   # 채점 프롬프트 발문을 바꾼 문항(sheet일 때만)
+                         "statement_display": patched_ids,                    # 학생 화면 발문을 문항지로 바꾼 문항
                          "patches_sha8": hashlib.sha256(json.dumps((add.get("problem_patches") or {}).get("rows", []),
                                                                    ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:8]}
 
@@ -224,7 +231,7 @@ def problems_for_server_db() -> list:
             "unit": "역함수",
             "type": "서술형",
             "title": f"역함수 {p.get('번호', '')}번 (난도 {p.get('난도', '')})",
-            "statement": p.get("문항", ""),
+            "statement": p.get("문항_문항지") or p.get("문항", ""),   # 학생 화면: 12/6 문항지 발문
             # 12/6 문항지: 함숫값 표(행 목록)와 제시된 학생 풀이(①~⑥). 없으면 빈 값
             "table": p.get("표") or [],
             "given_steps": p.get("제시_풀이") or [],

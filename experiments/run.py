@@ -452,6 +452,7 @@ def cmd_v31(a):
     os.environ["RV2_XLSX"] = V31_XLSX      # run_batch.py가 이 자료로 프롬프트를 만든다
     os.environ["RV2_C1"] = a.c1            # narrow(기본) = 1.10 C-1 수정안, original = 1.9 (prompts/rv2.py)
     os.environ["RV2_OTHER_CODES"] = a.other_codes   # off(기본) = 1.10, on = 1.11 다른 R코드 오개념 칸
+    os.environ["RV2_STATEMENTS"] = a.statements     # kit(기본) = 엑셀 발문, sheet = 12/6 학생 문항지 발문 (버전 끝 -s…)
     sets = []
     for name, (code_col, first_col) in V31_COLS.items():
         p = os.path.join(ANSWERS, name)
@@ -463,7 +464,7 @@ def cmd_v31(a):
             stop(f"answers/{name}에 v3.1 라벨 열이 없음: {miss}")
         sets.append((name, p, code_col, first_col))
     s = stamp()
-    tag = f"_{a.problem}" if a.problem else ""
+    tag = (f"_{a.problem}" if a.problem else "") + ("_sheet" if a.statements == "sheet" else "")
     for name, p, code_col, first_col in sets:
         stem = os.path.splitext(name)[0]
         if a.problem:   # 한 문항만: 그 문항 행만 뽑은 사본으로 채점·집계 (원본 answers/는 그대로)
@@ -520,6 +521,8 @@ def main(argv=None):
     ap.add_argument("--other-codes", choices=["on", "off"], default="off",
                     help="v31: 다른 R코드 오개념 기록 칸. on(기본) = 프롬프트 1.11, off = 1.10 (--c1 narrow일 때)")
     ap.add_argument("--problem", default="", help="v31: 이 문항(problem_id)만 채점·집계. 예: INV-R-03")
+    ap.add_argument("--statements", choices=["kit", "sheet"], default="kit",
+                    help="v31: 채점 프롬프트의 문항 칸. kit(기본) = 엑셀 발문, sheet = 12/6 학생 문항지 발문")
     ap.add_argument("--engines", default="gemini,mathpix,claude,azure", help="1-8: 비교할 OCR 엔진")
     a = ap.parse_args(argv)
     os.environ.setdefault("PYTHONUTF8", "1")

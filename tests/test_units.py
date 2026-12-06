@@ -330,18 +330,23 @@ def test_field_additions_add_g1_without_touching_kit(tmp_path, monkeypatch):
     monkeypatch.setattr(rv2_codebook, "ADDITIONS_PATH", "")
     plain = rv2_codebook.load(rv2_codebook.XLSX_PATH)
     assert plain["additions"] is None and plain["figures"] == {}
-    # 12/6 문항지 발문(problem_patches)은 '문항'만 바꾸고 원래 발문은 '문항_원본'에 둔다. 그 밖의 칸은 엑셀 그대로
-    patched = [dict(p) for p in base["problems"] if p["problem_id"] != "INV-R-G1"]
-    for p in patched:
-        if "문항_원본" in p:
-            p["문항"] = p.pop("문항_원본")
-        p.pop("표", None)
-        p.pop("제시_풀이", None)
-    assert patched == plain["problems"]
+    # 12/6 문항지 발문(problem_patches): 기본은 학생 화면용 칸(문항_문항지·표·제시_풀이)만 더하고 채점용 '문항'은 엑셀 그대로
+    shown = [dict(p) for p in base["problems"] if p["problem_id"] != "INV-R-G1"]
+    for p in shown:
+        for k in ("문항_문항지", "표", "제시_풀이"):
+            p.pop(k, None)
+    assert shown == plain["problems"]
     by = {p["problem_id"]: p for p in base["problems"]}
     assert by["INV-R-03"]["제시_풀이"][0].startswith("① 모든 함수는") and len(by["INV-R-03"]["제시_풀이"]) == 6
     assert by["INV-R-01"]["표"][1] == ["f(x)", "3", "5", "1", "2", "4"]
-    assert "-s" in p_rv2.build_prompt(base, "INV-R-03")["version"] and "-s" not in p_rv2.build_prompt(plain, "INV-R-03")["version"]
+    assert p_rv2.build_prompt(base, "INV-R-03")["user_template"] == p_rv2.build_prompt(plain, "INV-R-03")["user_template"]
+    assert "-s" not in p_rv2.build_prompt(base, "INV-R-03")["version"]
+    # 실험용 RV2_STATEMENTS=sheet: 채점 프롬프트도 문항지 발문 + 제시 풀이, 버전 끝 -s…
+    monkeypatch.setattr(rv2_codebook, "ADDITIONS_PATH", base["additions"]["path"])
+    monkeypatch.setenv("RV2_STATEMENTS", "sheet")
+    sheet = rv2_codebook.load(rv2_codebook.XLSX_PATH)
+    b3 = p_rv2.build_prompt(sheet, "INV-R-03")
+    assert "[제시된 학생 풀이]" in b3["user_template"] and "‘없다’" in b3["user_template"] and "-s" in b3["version"]
     assert [r for r in base["line_judgment"] if r["problem_id"] != "INV-R-G1"] == plain["line_judgment"]
     assert base["xlsx_sha8"] == plain["xlsx_sha8"]
 

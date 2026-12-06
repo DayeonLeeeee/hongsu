@@ -296,8 +296,11 @@ def tool_schema(mode: str) -> dict:
 
 
 def _statement_extras(p: dict) -> str:
-    """12/6 문항지: 발문 아래에 함숫값 표와 제시된 학생 풀이를 글로 붙인다. 없으면 빈 문자열(프롬프트 그대로)."""
+    """12/6 문항지: 발문 아래에 함숫값 표와 제시된 학생 풀이를 글로 붙인다. 문항지 발문으로 채점할 때(RV2_STATEMENTS=sheet,
+    '문항_원본'이 있을 때)만. 기본(엑셀 발문)에서는 빈 문자열이라 프롬프트가 그대로다."""
     out = ""
+    if "문항_원본" not in p:
+        return out
     if p.get("표"):
         out += "[표]\n" + "\n".join(" | ".join(r) for r in p["표"]) + "\n"
     if p.get("제시_풀이"):
