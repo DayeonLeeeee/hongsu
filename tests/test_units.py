@@ -370,7 +370,9 @@ def test_g1_textbook_figure_sent_to_front():
     g1 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-G1"][0]
     assert g1["figure_image"] == "/static/problems/INV-R-G1_tb_all.png"
     assert g1["figure_source"] == "출처: 동아출판 공통수학2 108쪽"
-    assert g1["correct_answer"] == "ㄱ, ㄹ" and g1["statement"].endswith("(각 함수의 공역은 치역과 같다.)")
+    # 12/6 교수님: 정답 칸에 J1·J2 주석을 덧붙임(학생 화면에서는 studentAnswer가 J 주석 괄호를 지운다)
+    assert g1["correct_answer"].startswith("ㄱ, ㄹ (") and "J2" in g1["correct_answer"]
+    assert g1["statement"].endswith("(각 함수의 공역은 치역과 같다.)")
     assert len(g1["figure_slots"]) == 4
     p01 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-01"][0]
     assert "figure_image" not in p01 and "figures" not in p01 and "figure_source" not in p01
