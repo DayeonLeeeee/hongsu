@@ -2153,6 +2153,14 @@ function radHtml(h) {
     i = j + 1;
   }
 }
+// 보기용(12/7): 끝 화면 기준 풀이 한 줄. a/3, −2/a, (x−3)/a, 1/f(8) 같은 '/' 분수와 ⅓ 같은 분수 글자를 쌓은 분수로,
+// √(…)는 근호 가로선으로. 분자·분모는 괄호 묶음, 또는 숫자·영문자(뒤에 ⁻¹·(…) 가능). 괄호 묶음은 겉 괄호를 뗀다. 원문은 그대로.
+const SOL_FRAC = /(\([^()]+\)|[0-9A-Za-z]+(?:⁻¹)?(?:\([^()\s]*\))?)\/(\([^()]+\)|[0-9A-Za-z]+(?:⁻¹)?(?:\([^()\s]*\))?)/g;
+function mathHtml(t) {
+  const strip = x => /^\([^()]+\)$/.test(x) ? x.slice(1, -1) : x;
+  return radHtml(esc(String(t == null ? '' : t)).replace(VULGAR_FRAC, fracHtml)
+    .replace(SOL_FRAC, (m, n, d) => fracPair(strip(n), strip(d))));
+}
 // 12/7: 문항지처럼 발문 끝에 [3분] (time_label, 채점 프롬프트에는 없음)
 function timeHtml(p) {
   const t = p && p.time_label ? String(p.time_label) : '';
@@ -2670,7 +2678,7 @@ function openSolModal(i, trigger) {
   const m = HongsuCore.solutionModal(p, i, app.model);
   document.getElementById('sol-modal-title').textContent = m.title;
   const lines = m.lines.length
-    ? '<ol class="lines">' + m.lines.map((t, j) => `<li><span class="n">${j + 1}</span><span class="t">${esc(t)}</span></li>`).join('') + '</ol>' +
+    ? '<ol class="lines">' + m.lines.map((t, j) => `<li><span class="n">${j + 1}</span><span class="t">${mathHtml(t)}</span></li>`).join('') + '</ol>' +
       (m.alt ? '<p class="res-alt">다른 답도 가능해요.</p>' : '')
     : '<p class="res-h">기준 풀이를 불러오지 못했어요.</p>';
   document.getElementById('sol-modal-body').innerHTML =
