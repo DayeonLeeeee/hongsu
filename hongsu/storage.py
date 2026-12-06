@@ -36,9 +36,9 @@ RV2_SAVE_KEYS_V13 = ["request_id", "outcome", "review_sources", "grader_version"
                      "response_models", "extraction", "first_issues",
                      "reveal_answer", "feedback",   # 학생이 실제로 본 것 (공개 기준·피드백이 바뀌어도 복원 가능)
                      "git_commit", "cost_usd",
-                     "code_candidates",   # 프롬프트 1.8~ (sql/2026-11-26_rv2_gradings_code_candidates.sql)
-                     "justification_reason",    # 프롬프트 1.9~ (sql/2026-12-04_rv2_gradings_justification_reason.sql)
-                     "other_code_candidates"]   # 프롬프트 1.11~ (sql/2026-12-05_rv2_gradings_other_code_candidates.sql)
+                     "code_candidates",   # 프롬프트 1.8~
+                     "justification_reason",    # 프롬프트 1.9~
+                     "other_code_candidates"]   # 프롬프트 1.11~  (표 구조: sql/schema_hongsu_field.sql)
 
 # DB에 못 쓴 행: 메모리에 잡아 두고 다음 저장(또는 /health?deep=1) 때 다시 넣는다.
 # 서버가 재시작되면 사라지므로, 행 전체를 로그에도 남긴다 ("[DB 보류 행]" 줄로 복구 가능).
@@ -226,7 +226,7 @@ def save_rv2_to_supabase(r: dict) -> bool:
             log.warning(f"[Supabase] rv2_gradings 저장 실패: {e}")
             return False
         log.warning("[Supabase] 새 컬럼이 없어 기존 컬럼만 저장합니다 — "
-                    "sql/2026-11-24_rv2_gradings_add_columns.sql 실행 필요")
+                    "sql/schema_hongsu_field.sql의 rv2_gradings 칸을 맞출 것")
     try:
         sb.table("rv2_gradings").insert({k: r.get(k) for k in RV2_SAVE_KEYS}, returning="minimal").execute()
         log.info(f"[Supabase] rv2_gradings 저장 완료(기존 컬럼만) ({r.get('answer_id')})")

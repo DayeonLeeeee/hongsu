@@ -20,7 +20,7 @@ hongsu-rv2-1.2: 코드북 R-v3 대응 — 진단 결과에 response_complete(요
 hongsu-rv2-1.3: 안정화(응답 정제·재시도·로깅·상태 점검)와 구조 분리.
                 코드는 hongsu/ 패키지로 옮겼고, 이 파일은 진입점만 남긴다
                 (gunicorn hongsu_server:app). 구조는 hongsu/__init__.py 참고.
-                Supabase: sql/2026-11-24_rv2_gradings_add_columns.sql 실행할 것.
+                표 구조: sql/schema_hongsu_field.sql (12/7에 날짜별 SQL 파일을 이 한 파일로 정리).
 """
 import os
 
