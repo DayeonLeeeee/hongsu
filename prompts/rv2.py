@@ -295,6 +295,16 @@ def tool_schema(mode: str) -> dict:
     }
 
 
+def _statement_extras(p: dict) -> str:
+    """12/6 문항지: 발문 아래에 함숫값 표와 제시된 학생 풀이를 글로 붙인다. 없으면 빈 문자열(프롬프트 그대로)."""
+    out = ""
+    if p.get("표"):
+        out += "[표]\n" + "\n".join(" | ".join(r) for r in p["표"]) + "\n"
+    if p.get("제시_풀이"):
+        out += "[제시된 학생 풀이]\n" + "\n".join(p["제시_풀이"]) + "\n"
+    return out
+
+
 def build_prompt(mats: dict, problem_id: str, mode: str = "with_codebook") -> dict:
     assert mode in ("grade_only", "with_codebook")
     p = _problem(mats, problem_id)
@@ -315,6 +325,7 @@ def build_prompt(mats: dict, problem_id: str, mode: str = "with_codebook") -> di
     parts.append(
         "<문항>\n"
         f"{p['문항']}\n"
+        + _statement_extras(p) +
         f"정답: {p['정답']} / 요구 항목: {p['required_evidence']}\n"
         "</문항>"
     )
@@ -357,7 +368,10 @@ def build_prompt(mats: dict, problem_id: str, mode: str = "with_codebook") -> di
         "system": system,
         "user_template": "\n\n".join(parts),
         "version": f"{mats.get('codebook_version') or CODEBOOK_VERSION}-{mode}-{BUILDER_VERSION}"
-                   f"-{PORT_VERSION}-x{mats.get('xlsx_sha8', 'na')}",
+                   f"-{PORT_VERSION}-x{mats.get('xlsx_sha8', 'na')}"
+                   # 12/6: 문항지 발문으로 바꿨으면 그 내용의 지문(s…)을 붙여, 엑셀 발문으로 채점한 결과와 구분한다
+                   + (f"-s{(mats.get('additions') or {}).get('patches_sha8')}"
+                      if (mats.get('additions') or {}).get('statement_patched') else ""),
         "allowed_codes": codes,
         "problem_id": problem_id,
     }

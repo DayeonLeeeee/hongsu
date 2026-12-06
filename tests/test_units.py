@@ -147,6 +147,7 @@ PROMPT_FINGERPRINT = {
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.9-xdfcadb76": "c3c2c24628b988a0",  # 1.9: justification_reason 칸
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76": "2f318f687cd13797",  # 1.10: C-1 수정안 (12/4 기본값)
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.11-xdfcadb76": "45a861bc78e95cfb",  # 1.11: 다른 R코드 오개념 칸 (12/5, 코드 비운 wrong 줄에만)
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76-s1662b906": "db0f45eef73a075f",  # 1.10 + 12/6 교수님 학생 문항지 발문(3번 ①~⑥, 1번 표)
 }
 
 
@@ -329,7 +330,18 @@ def test_field_additions_add_g1_without_touching_kit(tmp_path, monkeypatch):
     monkeypatch.setattr(rv2_codebook, "ADDITIONS_PATH", "")
     plain = rv2_codebook.load(rv2_codebook.XLSX_PATH)
     assert plain["additions"] is None and plain["figures"] == {}
-    assert [p for p in base["problems"] if p["problem_id"] != "INV-R-G1"] == plain["problems"]
+    # 12/6 문항지 발문(problem_patches)은 '문항'만 바꾸고 원래 발문은 '문항_원본'에 둔다. 그 밖의 칸은 엑셀 그대로
+    patched = [dict(p) for p in base["problems"] if p["problem_id"] != "INV-R-G1"]
+    for p in patched:
+        if "문항_원본" in p:
+            p["문항"] = p.pop("문항_원본")
+        p.pop("표", None)
+        p.pop("제시_풀이", None)
+    assert patched == plain["problems"]
+    by = {p["problem_id"]: p for p in base["problems"]}
+    assert by["INV-R-03"]["제시_풀이"][0].startswith("① 모든 함수는") and len(by["INV-R-03"]["제시_풀이"]) == 6
+    assert by["INV-R-01"]["표"][1] == ["f(x)", "3", "5", "1", "2", "4"]
+    assert "-s" in p_rv2.build_prompt(base, "INV-R-03")["version"] and "-s" not in p_rv2.build_prompt(plain, "INV-R-03")["version"]
     assert [r for r in base["line_judgment"] if r["problem_id"] != "INV-R-G1"] == plain["line_judgment"]
     assert base["xlsx_sha8"] == plain["xlsx_sha8"]
 

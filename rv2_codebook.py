@@ -121,10 +121,27 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
                     if k != "code" and k in r:
                         r[k] = _cell(v)
                 patched.append(pt["code"])
+    # 발문 바꾸기 (12/6 교수님 학생 문항지): 엑셀·추가 문항의 '문항'을 문항지 발문으로. 표·제시 풀이는 따로 둔다.
+    patched_ids = []
+    by_id = {p["problem_id"]: p for p in mats["problems"]}
+    for row in (add.get("problem_patches") or {}).get("rows", []):
+        p = by_id.get(row.get("problem_id"))
+        if not p:
+            continue
+        if row.get("문항"):
+            p.setdefault("문항_원본", p.get("문항", ""))
+            p["문항"] = _cell(row["문항"])
+        if row.get("표"):
+            p["표"] = [[_cell(c) for c in r] for r in row["표"]]
+        if row.get("제시_풀이"):
+            p["제시_풀이"] = [_cell(x) for x in row["제시_풀이"]]
+        patched_ids.append(p["problem_id"])
     excluded = sorted(set((add.get("field_excluded") or {}).get("problems", [])))
     mats["field_excluded"] = excluded
     mats["additions"] = {"path": path, "sha8": hashlib.sha256(raw).hexdigest()[:8], "problems": sorted(ids),
-                         "codebook_patched": patched, "field_excluded": excluded}
+                         "codebook_patched": patched, "field_excluded": excluded, "statement_patched": patched_ids,
+                         "patches_sha8": hashlib.sha256(json.dumps((add.get("problem_patches") or {}).get("rows", []),
+                                                                   ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:8]}
 
 
 def figures_for(problem_id: str) -> list:
@@ -208,6 +225,9 @@ def problems_for_server_db() -> list:
             "type": "서술형",
             "title": f"역함수 {p.get('번호', '')}번 (난도 {p.get('난도', '')})",
             "statement": p.get("문항", ""),
+            # 12/6 문항지: 함숫값 표(행 목록)와 제시된 학생 풀이(①~⑥). 없으면 빈 값
+            "table": p.get("표") or [],
+            "given_steps": p.get("제시_풀이") or [],
             "correct_answer": p.get("정답", ""),
             "required_reasoning": p.get("required_evidence", ""),
             "expected_errors": re.findall(r"R\d+", p.get("주_R코드", "")),
