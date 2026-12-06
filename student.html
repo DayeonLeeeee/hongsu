@@ -929,7 +929,7 @@ var HongsuCore = (function () {
     </ol>
     <div id="ocr-error" hidden>
       <p class="status"><strong>글씨를 읽지 못했어요.</strong> 다시 읽거나 풀이를 다시 써 주세요.</p>
-      <button class="btn-line" type="button" style="margin-top:16px" onclick="doOcr()">다시 시도</button>
+      <button class="btn-line" type="button" style="margin-top:16px" onclick="retryOcr()">다시 시도</button>
     </div>
     <div id="ocr-edit" hidden>
       <ol class="lines edit-lines" id="ocr-result" aria-label="읽은 풀이 줄"></ol>
@@ -1563,6 +1563,9 @@ function renderRetryRef() {
 }
 
 function backToProblem() {
+  // 12/7: 인식 화면에서 '다시 쓰기'(필기판으로 돌아감). after: 인식 실패 화면에서 눌렀는지, 읽은 줄을 보고 눌렀는지
+  try { logEvent('ocr_rewrite', { extra: { ocr_id: app.ocrId || null,
+    after: !document.getElementById('ocr-error').hidden ? 'failed' : (!document.getElementById('ocr-edit').hidden ? 'read' : 'loading') } }); } catch (e) { /* 기록은 흐름을 막지 않는다 */ }
   ocrToken++;  // 읽는 중이던 응답은 버린다
   redrawBoard();
   updatePreview();
@@ -2064,7 +2067,17 @@ async function doOcr() {
   app.ocrOriginal = steps.map(s => String(s.text == null ? '' : s.text));
   app.rows = app.ocrOriginal.map(t => ({ k: ++app.rowSeq, orig: t, text: t }));
   if (steps.length) { renderRows(); setOcrView('result'); }
-  else setOcrView('error');
+  else {
+    setOcrView('error');
+    // 12/7: 학생이 '글씨를 읽지 못했어요'를 봤다는 기록. 그 이미지는 ocr_images에 ocr_id로 남는다
+    try { logEvent('ocr_failed', { extra: { ocr_id: app.ocrId || null,
+      reason: !d ? 'no_response' : (d.error ? 'error' : 'no_lines') } }); } catch (e) { /* 기록은 흐름을 막지 않는다 */ }
+  }
+}
+// 12/7: 인식 실패 화면에서 '다시 시도'(같은 그림을 다시 읽음)
+function retryOcr() {
+  try { logEvent('ocr_retry', { extra: { ocr_id: app.ocrId || null } }); } catch (e) { /* 기록은 흐름을 막지 않는다 */ }
+  doOcr();
 }
 
 // ─── 줄 직접 수정 ───
@@ -2152,6 +2165,14 @@ function radHtml(h) {
     out += h.slice(i, k) + `<span class="rad" role="math" aria-label="루트 ${h.slice(k + 2, j).replace(/<[^>]*>/g, '')}">√<span class="rad-b">${h.slice(k + 2, j)}</span></span>`;
     i = j + 1;
   }
+}
+// 보기용(12/7): 끝 화면 기준 풀이 한 줄. a/3, −2/a, (x−3)/a, 1/f(8) 같은 '/' 분수와 ⅓ 같은 분수 글자를 쌓은 분수로,
+// √(…)는 근호 가로선으로. 분자·분모는 괄호 묶음, 또는 숫자·영문자(뒤에 ⁻¹·(…) 가능). 괄호 묶음은 겉 괄호를 뗀다. 원문은 그대로.
+const SOL_FRAC = /(\([^()]+\)|[0-9A-Za-z]+(?:⁻¹)?(?:\([^()\s]*\))?)\/(\([^()]+\)|[0-9A-Za-z]+(?:⁻¹)?(?:\([^()\s]*\))?)/g;
+function mathHtml(t) {
+  const strip = x => /^\([^()]+\)$/.test(x) ? x.slice(1, -1) : x;
+  return radHtml(esc(String(t == null ? '' : t)).replace(VULGAR_FRAC, fracHtml)
+    .replace(SOL_FRAC, (m, n, d) => fracPair(strip(n), strip(d))));
 }
 // 12/7: 문항지처럼 발문 끝에 [3분] (time_label, 채점 프롬프트에는 없음)
 function timeHtml(p) {
@@ -2364,8 +2385,12 @@ async function startGrading() {
   if (p) setResult(p.id, HongsuCore.resultKind(d));
   persist('result');  // 화면을 그리기 전에 먼저 저장: 새로고침해도 같은 결과
   showResult();
+  // 12/7: 질문(1차 질문 문장)과 '힌트 한 번 더' 버튼을 실제로 보여 줬는지. 질문 표가 바뀌어도 그때 화면을 알 수 있게
+  let shown = { question: false, hint: false };
+  try { const v = resultView(); shown = { question: !!v.question, hint: !!v.hint }; } catch (e) { /* 기록은 흐름을 막지 않는다 */ }
   logEvent('grade_shown', { answer_id: d.answer_id, extra: { result_status: HongsuCore.resultStatus(d), review_needed: !!d.review_needed,
-    codes: HongsuCore.gradeCodes(d), line_mapping: HongsuCore.lineMapping(d), unjudged: HongsuCore.unjudgedKind(d) } });
+    codes: HongsuCore.gradeCodes(d), line_mapping: HongsuCore.lineMapping(d), unjudged: HongsuCore.unjudgedKind(d),
+    question_shown: shown.question, hint_offered: shown.hint } });
 }
 
 // ─── 2차 뒤에서 채점: 순서대로 하나씩, 실패하면 BG_RETRIES번까지 자동으로 다시 ───
@@ -2670,7 +2695,7 @@ function openSolModal(i, trigger) {
   const m = HongsuCore.solutionModal(p, i, app.model);
   document.getElementById('sol-modal-title').textContent = m.title;
   const lines = m.lines.length
-    ? '<ol class="lines">' + m.lines.map((t, j) => `<li><span class="n">${j + 1}</span><span class="t">${esc(t)}</span></li>`).join('') + '</ol>' +
+    ? '<ol class="lines">' + m.lines.map((t, j) => `<li><span class="n">${j + 1}</span><span class="t">${mathHtml(t)}</span></li>`).join('') + '</ol>' +
       (m.alt ? '<p class="res-alt">다른 답도 가능해요.</p>' : '')
     : '<p class="res-h">기준 풀이를 불러오지 못했어요.</p>';
   document.getElementById('sol-modal-body').innerHTML =

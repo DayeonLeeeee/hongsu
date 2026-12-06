@@ -11,7 +11,7 @@ from typing import Any
 from hongsu.config import DATABASE_URL
 from hongsu.logging_setup import log
 
-# rv2_gradings 컬럼 → 타입. 순서는 sql/2026-11-24_rv2_gradings_create.sql과 같다.
+# rv2_gradings 컬럼 → 타입. sql/schema_hongsu_field.sql과 같다.
 RV2_COLUMNS = {
     "answer_id": "text", "problem_id": "text", "student_id": "text", "attempt_count": "integer",
     "mode": "text", "input_status": "text", "answer_text": "text",
