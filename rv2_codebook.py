@@ -140,6 +140,8 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
             p["표"] = [[_cell(c) for c in r] for r in row["표"]]
         if row.get("제시_풀이"):
             p["제시_풀이"] = [_cell(x) for x in row["제시_풀이"]]
+        if row.get("시간"):
+            p["시간"] = _cell(row["시간"])   # 문항지 [3분] 표기 — 학생 화면에만, 채점 프롬프트에는 쓰지 않음
         patched_ids.append(p["problem_id"])
     excluded = sorted(set((add.get("field_excluded") or {}).get("problems", [])))
     mats["field_excluded"] = excluded
@@ -235,6 +237,7 @@ def problems_for_server_db() -> list:
             # 12/6 문항지: 함숫값 표(행 목록)와 제시된 학생 풀이(①~⑥). 없으면 빈 값
             "table": p.get("표") or [],
             "given_steps": p.get("제시_풀이") or [],
+            "time_label": p.get("시간", ""),   # 12/6 문항지: 발문 끝 [3분]
             "correct_answer": p.get("정답", ""),
             "required_reasoning": p.get("required_evidence", ""),
             "expected_errors": re.findall(r"R\d+", p.get("주_R코드", "")),

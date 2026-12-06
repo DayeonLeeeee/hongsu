@@ -59,6 +59,9 @@ button{cursor:pointer;background:none;border:0}
 .num strong.potato{font-size:124px;font-weight:400;letter-spacing:0;line-height:.86}
 .num span{font-size:22px;font-weight:500;color:var(--chalk-dim)}
 .nw{white-space:nowrap}
+.rad{white-space:nowrap}
+.rad-b{display:inline-block;border-top:.065em solid currentColor;padding:0 .08em 0 .06em;margin-left:-.06em;line-height:1}
+.ptime{white-space:nowrap;font-weight:400;opacity:.8}
 .frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;font-size:.74em;line-height:1.1;margin:0 .12em;position:relative;top:-.08em}
 .frac .fn{border-bottom:.09em solid currentColor;padding:0 .18em}
 .frac .fd{padding:0 .18em}
@@ -75,6 +78,9 @@ button{cursor:pointer;background:none;border:0}
 .fig .cv{fill:none;stroke:var(--ink);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
 .sync-badge{margin:10px 0 0;font-size:13px;color:var(--ink-soft)}
 .figs.one{grid-template-columns:1fr;max-width:400px}
+/* 12/7: 묶음 그림을 한 줄 네 칸(1x4)으로 */
+.figs.row4{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:760px}
+.figs.row4 .tile{display:block;width:100%;aspect-ratio:593/680;background-color:#fff;background-repeat:no-repeat;background-size:200% 200%;border-radius:10px}
 /* 묶음 그림은 첫 화면 안에 다 보이게: 화면 높이에서 위쪽 지문·아래 버튼 몫을 뺀 만큼까지만 키운다 */
 .figs.one .fig{align-items:flex-start}
 .figs.one img{width:auto;height:auto;max-width:100%;max-height:max(240px,calc(100vh - 470px))}
@@ -1268,8 +1274,11 @@ function extrasHtml(problem) {
 function figuresHtml(problem) {
   const src = problem && problem.figure_source ? `<p class="fig-src">${esc(problem.figure_source)}</p>` : '';
   if (problem && problem.figure_image) {
-    return `<div class="figs one" role="group" aria-label="그래프"><figure class="fig">` +
-      `<img src="${esc(problem.figure_image)}" alt="그래프 ㄱ, ㄴ, ㄷ, ㄹ"></figure>${src}</div>`;
+    // 12/7: 묶음 그림(2x2)을 네 칸으로 잘라 한 줄(1x4)로 — 필기판 위 문항 띠(cqFiguresHtml)와 같은 방식
+    const url = esc(problem.figure_image), labels = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ'], pos = ['0% 0%', '100% 0%', '0% 100%', '100% 100%'];
+    return '<div class="figs row4" role="group" aria-label="그래프 ㄱ, ㄴ, ㄷ, ㄹ">' + pos.map((ps, i) =>
+      `<span class="tile" role="img" aria-label="그래프 ${labels[i]}" style="background-image:url('${url}');background-position:${ps}"></span>`).join('') +
+      src + '</div>';
   }
   const f = problem && Array.isArray(problem.figures) ? problem.figures : [];
   if (!f.length) return '';
@@ -1295,7 +1304,7 @@ function renderBoard(problem, seqIndex, total, attempt, opts) {
     <div class="ticks" role="img" aria-label="진행 ${n} / ${total}">${ticks}</div>
     <div class="meta"><span><b>문항 ${n}</b> / ${total}<span class="sep">·</span>${esc(label)}</span>${exit}</div>
     <div class="num"><strong class="${numCls}">${n}</strong><span>번 문제</span></div>
-    <p class="statement">${statementHtml(problem && problem.statement)}</p>${extrasHtml(problem)}${figuresHtml(problem)}`;
+    <p class="statement">${statementHtml(problem && problem.statement)}${timeHtml(problem)}</p>${extrasHtml(problem)}${figuresHtml(problem)}`;
   const plain = html('');
   const firstHtml = first ? html('potato write-on') : plain;
   document.querySelectorAll('.board-host').forEach(el => {
@@ -2115,8 +2124,29 @@ function fracPair(n, d) {
 const SLASH_FRAC = /(^|[^\w)])(\d+)\/(\d+|[a-zA-Z](?:⁻¹)?\([^()\s]*\))/g;
 function statementHtml(t) {
   // 분수가 든 식 덩어리(띄어쓰기 사이)는 줄이 중간에 끊기지 않게 묶는다
-  return esc(statementLines(t)).replace(/[^\s]*(?:[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒]|\d\/[\w])[^\s]*/g,
-    w => `<span class="nw">${w.replace(VULGAR_FRAC, fracHtml).replace(SLASH_FRAC, (m, pre, n, d) => pre + fracPair(n, d))}</span>`);
+  return radHtml(esc(statementLines(t)).replace(/[^\s]*(?:[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒]|\d\/[\w])[^\s]*/g,
+    w => `<span class="nw">${w.replace(VULGAR_FRAC, fracHtml).replace(SLASH_FRAC, (m, pre, n, d) => pre + fracPair(n, d))}</span>`));
+}
+// 보기용(12/7): √(1+x) → 근호 위에 가로선을 덮은 모양(문항지처럼). 괄호 짝을 찾아 안쪽만 덮고, 원문은 그대로 둔다.
+function radHtml(h) {
+  let out = '', i = 0;
+  for (;;) {
+    const k = h.indexOf('√(', i);
+    if (k < 0) return out + h.slice(i);
+    let depth = 0, j = k + 1;
+    for (; j < h.length; j++) {
+      if (h[j] === '(') depth++;
+      else if (h[j] === ')' && --depth === 0) break;
+    }
+    if (j >= h.length) return out + h.slice(i);
+    out += h.slice(i, k) + `<span class="rad" role="math" aria-label="루트 ${h.slice(k + 2, j).replace(/<[^>]*>/g, '')}">√<span class="rad-b">${h.slice(k + 2, j)}</span></span>`;
+    i = j + 1;
+  }
+}
+// 12/7: 문항지처럼 발문 끝에 [3분] (time_label, 채점 프롬프트에는 없음)
+function timeHtml(p) {
+  const t = p && p.time_label ? String(p.time_label) : '';
+  return t ? ` <span class="ptime">[${esc(t)}]</span>` : '';
 }
 // 12/6 추가: x^2 → x², y^10 → y¹⁰, ^(-2) → ⁻² 처럼 숫자 지수도 화면에서만 위첨자로. 저장은 다시 ^ 꼴로 되돌린다.
 const SUP = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
@@ -2634,7 +2664,7 @@ function openSolModal(i, trigger) {
       (m.alt ? '<p class="res-alt">다른 답도 가능해요.</p>' : '')
     : '<p class="res-h">기준 풀이를 불러오지 못했어요.</p>';
   document.getElementById('sol-modal-body').innerHTML =
-    `<div class="modal-board"><p class="statement">${statementHtml(m.statement)}</p>${extrasHtml(p)}${figuresHtml(p)}</div>` +
+    `<div class="modal-board"><p class="statement">${statementHtml(m.statement)}${timeHtml(p)}</p>${extrasHtml(p)}${figuresHtml(p)}</div>` +
     `<div class="modal-sol"><p class="res-h">기준 풀이</p>${lines}</div>`;
   solFocus = trigger || null;
   document.documentElement.classList.add('modal-open');
