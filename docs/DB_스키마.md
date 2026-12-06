@@ -21,17 +21,19 @@
 
 ```
 problem_start (attempt 1)                      → lesson_events
-  풀이를 쓰고 '다 썼어요'                        → ocr_images 1행 (ocr_id)
+  풀이를 쓰고 '다 썼어요'                        → ocr_images 1행 (ocr_id) — 글씨 인식이 실패해도 이미지는 남는다
+  (인식 실패 화면)                              → lesson_events: ocr_failed / 이어서 ocr_retry(다시 시도) 또는 ocr_rewrite(다시 쓰기)
   인식된 줄을 확인·수정하고 제출                 → lesson_events: lines_edited (ocr_id, 인식 원문, 제출본)
   채점                                          → rv2_gradings 1행 (answer_id)
-  결과 화면                                     → lesson_events: grade_shown (answer_id)
+  결과 화면                                     → lesson_events: grade_shown (answer_id, 질문을 보여 줬는지)
   (힌트 한 번 더)                               → lesson_events: hint_used
   '고쳐 쓰기' → problem_start (attempt 2, retry_reason)
   다시 쓰고 제출                                 → ocr_images, lines_edited
   뒤에서 채점(학생은 결과를 보지 않음)            → rv2_gradings, lesson_events: grade_done
 problem_done                                   → lesson_events
 ```
-1차에 맞으면 2차 없이 problem_done으로 넘어간다. 10문항이 끝나면 lesson_done, 끝 화면에서 모범풀이를 열면 solution_viewed.
+1차에 맞으면 2차 없이 problem_done으로 넘어간다. 10문항이 끝나면 lesson_done. 끝 화면의 '문제·풀이 보기'는 기록하지 않는다(12/7: 열람은 분석 대상이 아님).
+1차 채점이 시간 초과된 뒤 '다시 시도'를 누르면 채점 요청이 한 번 더 가서 `rv2_gradings`가 2행 생길 수 있다(앞 요청도 서버에서 끝난 경우). 학생이 실제로 본 결과는 `grade_shown`의 `answer_id`로 고른다.
 
 ### 표를 잇는 키
 
@@ -70,7 +72,7 @@ problem_done                                   → lesson_events
 
 | 칸 | 형식 | 값 |
 |---|---|---|
-| `event` | text | 사건 종류(3절의 15종) |
+| `event` | text | 사건 종류(3절의 18종) |
 | `student_id`, `problem_id`, `attempt` | text, text, integer | |
 | `answer_id` | text | 채점 관련 사건일 때 |
 | `client_ts` | text | 태블릿 시각. 사건 순서는 이 값으로 본다(`created_at`은 서버가 받은 시각이라 와이파이가 끊겼다 붙으면 늦을 수 있음) |
@@ -89,7 +91,7 @@ problem_done                                   → lesson_events
 | `gemini_steps` | jsonb | 줄별 인식 결과(학생에게 보여 준 줄) |
 | `mathpix_raw` | text | 보조 인식 결과 원문 |
 
-## 3. `lesson_events` 사건 15종과 payload
+## 3. `lesson_events` 사건 18종과 payload
 
 payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_id`, `attempt`, `event`, `answer_id`, `ts`(= client_ts), `client`, `event_id`. 아래는 공통 항목 외에 더 붙는 항목이다.
 
@@ -98,9 +100,12 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 | `lesson_start` | 연구 ID를 넣고 시작 | 없음 |
 | `problem_start` | 문항을 열 때(1차), '고쳐 쓰기'를 누를 때(2차) | 2차만 `retry_reason`: retry(틀린 줄) / incomplete(미완) / abstain(기권) |
 | `page_turn` | 필기판에서 위로·아래로 | `dir`: up / down |
+| `ocr_failed` | 글씨 인식이 줄을 못 돌려줘 '글씨를 읽지 못했어요'를 보여 줌 (12/7) | `ocr_id`(그 이미지), `reason`: no_lines(읽은 줄 없음) / error(인식 오류) / no_response(서버 응답 없음) |
+| `ocr_retry` | 인식 실패 화면에서 '다시 시도'(같은 그림을 다시 읽음) (12/7) | `ocr_id`(실패했던 이미지) |
+| `ocr_rewrite` | 인식 화면에서 '다시 쓰기'(필기판으로 돌아감) (12/7) | `ocr_id`, `after`: failed(실패 화면에서) / read(읽은 줄을 보고) / loading(읽는 중에) |
 | `lines_edited` | 인식된 줄을 확인하고 제출(고쳤든 안 고쳤든 제출마다 1번) | `ocr_id`, `ocr_original`(인식 원문 줄 배열), `submitted`(제출한 줄 배열), `added`, `deleted`, `edited`(줄 수) |
-| `grade_shown` | 1차 결과 화면을 보여 줌 | `result_status`: pass / retry / incomplete / abstain / rewrite, `review_needed`, `codes`(틀린 줄의 코드 배열), `line_mapping`([{`student_line`, `matched_criterion`, `code`}]: 학생 줄 번호와 기준 번호의 대응), `unjudged`(incomplete / abstain / null) |
-| `grade_done` | 2차 풀이의 뒤쪽 채점이 끝남(학생은 보지 않음) | grade_shown의 항목 전부 + `no_second_attempt`, `skipped`, `retries` |
+| `grade_shown` | 1차 결과 화면을 보여 줌 | `result_status`: pass / retry / incomplete / abstain / rewrite, `review_needed`, `codes`(틀린 줄의 코드 배열), `line_mapping`([{`student_line`, `matched_criterion`, `code`}]: 학생 줄 번호와 기준 번호의 대응), `unjudged`(incomplete / abstain / null), `question_shown`(질문 문장을 보여 줬는가), `hint_offered`('힌트 한 번 더' 버튼이 있었는가) — 뒤의 둘은 12/7 추가. 질문을 띄우는 코드 표가 바뀌어도 그때 화면을 알 수 있다 |
+| `grade_done` | 2차 풀이의 뒤쪽 채점이 끝남(학생은 보지 않음) | grade_shown의 `result_status`~`unjudged` + `no_second_attempt`, `skipped`, `retries` |
 | `grade_failed` | 채점 실패 | `final`(true = 더 보내지 않음), `still_retrying`, `http_status`, `error`, `steps`(final일 때 학생 줄), `no_second_attempt`, `skipped` |
 | `grade_timeout` | 1차 채점이 제한 시간을 넘김 | `waited_ms` |
 | `grade_skipped` | 시간 초과 뒤 '다음 문제로'(그 풀이는 뒤에서 채점, 2차 없음) | `reason`: timeout, `no_second_attempt`: true |
@@ -108,7 +113,7 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 | `hint_used` | '힌트 한 번 더'를 누름 | `code`(그 줄의 오류 코드. 학생 화면에는 코드가 나오지 않음) |
 | `problem_done` | 문항을 마치고 다음으로 | `hint_used`(true/false), 시간 초과로 넘어갔으면 `no_second_attempt`, `reason`: grading_timeout |
 | `lesson_done` | 10문항을 모두 제출 | `timed_out`, `pending_jobs`(아직 채점 중인 수) |
-| `solution_viewed` | 끝 화면에서 문항의 모범풀이를 엶 | 없음 |
+| `solution_viewed` | 결과 화면의 해설 보기(현장 설정에서는 꺼져 있어 남지 않음) | 없음 |
 | `reset` | 교사가 태블릿을 초기화 | 없음 |
 
 ## 4. 이미지 저장 (회사가 정함)
