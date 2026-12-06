@@ -81,7 +81,23 @@ button{cursor:pointer;background:none;border:0}
 .fig img{display:block;width:100%;height:auto;background:#fff;border-radius:12px}
 .fig-src{grid-column:1/-1;margin:0;font-size:14px;color:var(--chalk)}
 .fig figcaption{font-size:30px;line-height:1;font-weight:700;color:var(--chalk)}  /* 한글 자모(ㄱ~ㄹ)는 대체 글꼴이라 작게 보여 크게 둔다 */
-.board.compact .figs{display:none}
+.board.compact .figs,.board.compact .extras{display:none}
+/* 12/6 문항지: 함숫값 표와 제시된 학생 풀이 */
+.extras{margin-top:22px;max-width:720px}
+.ptable-wrap{overflow-x:auto}
+.ptable{border-collapse:collapse;font-size:20px;color:var(--chalk);background:transparent}
+.ptable th,.ptable td{border:1.5px solid rgba(255,255,255,.38);padding:6px 18px;text-align:center;font-weight:600;min-width:48px}
+.ptable th{font-weight:700}
+.given-steps{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 24px;font-size:20px;line-height:1.55;color:var(--chalk)}
+.given-steps li{display:flex;gap:8px;min-width:0}
+.given-steps li:first-child{grid-column:1 / -1}
+.given-steps .gs-n{flex:0 0 auto;font-weight:700;font-size:1.2em;line-height:1.3}
+.modal-board .extras{margin-top:16px}
+.cq .cq-extra{display:none;grid-column:1 / -1;margin-top:8px}
+.cq.expanded .cq-extra{display:block}
+.cq .extras{margin-top:0}
+.cq .ptable,.cq .given-steps{font-size:17px}
+.cq .ptable th,.cq .ptable td{padding:3px 14px}
 .cq .figs{display:none;max-width:420px;margin-top:10px}
 .cq.expanded .figs{display:grid}
 /* 필기 화면 문제 칸: 그림을 한 줄로 작게, 좌우로 밀어 ㄱ~ㄹ을 본다(12/6). 펼쳐도 쓸 칸이 넉넉히 남게 */
@@ -860,6 +876,7 @@ var HongsuCore = (function () {
   <button class="cq" id="canvas-question" type="button" onclick="toggleCanvasQuestion(event)" aria-expanded="false">
     <span class="cq-label" id="canvas-question-label">문제</span>
     <span class="cq-text" id="canvas-question-text"></span>
+    <span class="cq-extra" id="canvas-extra"></span>
     <span class="figs" id="canvas-figs" aria-label="그래프"></span>
     <span class="cq-toggle"><span id="canvas-question-toggle">펼치기</span>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
@@ -1224,6 +1241,27 @@ function go(screen) {
 // 다른 화면(인식 확인·채점 중·결과·해설)의 판은 언제나 Pretendard 800 번호로 그린다.
 // 문항의 그림. 서버가 figure_image(묶음 한 장, 기호 포함)를 주면 그것을, 아니면 figures([{label, url}] 또는 [{label, path}])를 2x2로 그린다.
 // figure_source(출처)는 그림 아래에 한 줄. 모두 esc()를 거친다.
+// 12/6 문항지: 발문 아래 함숫값 표와 제시된 학생 풀이(①~⑥)
+function extrasHtml(problem) {
+  if (!problem) return '';
+  let h = '';
+  const t = Array.isArray(problem.table) ? problem.table : [];
+  if (t.length) {
+    h += '<div class="ptable-wrap"><table class="ptable">' + t.map(r =>
+      '<tr>' + r.map((c, i) => i === 0 ? `<th scope="row">${esc(c)}</th>` : `<td>${esc(c)}</td>`).join('') + '</tr>').join('') +
+      '</table></div>';
+  }
+  const g = Array.isArray(problem.given_steps) ? problem.given_steps : [];
+  if (g.length) {
+    h += '<ol class="given-steps" aria-label="제시된 학생 풀이">' + g.map(x => {
+      const m = String(x).match(/^([①-⑳])\s*(.*)$/);
+      return m ? `<li><span class="gs-n">${m[1]}</span><span class="gs-t">${statementHtml(m[2])}</span></li>`
+               : `<li><span class="gs-t">${statementHtml(x)}</span></li>`;
+    }).join('') + '</ol>';
+  }
+  return h ? `<div class="extras">${h}</div>` : '';
+}
+
 function figuresHtml(problem) {
   const src = problem && problem.figure_source ? `<p class="fig-src">${esc(problem.figure_source)}</p>` : '';
   if (problem && problem.figure_image) {
@@ -1254,7 +1292,7 @@ function renderBoard(problem, seqIndex, total, attempt, opts) {
     <div class="ticks" role="img" aria-label="진행 ${n} / ${total}">${ticks}</div>
     <div class="meta"><span><b>문항 ${n}</b> / ${total}<span class="sep">·</span>${esc(label)}</span>${exit}</div>
     <div class="num"><strong class="${numCls}">${n}</strong><span>번 문제</span></div>
-    <p class="statement">${statementHtml(problem && problem.statement)}</p>${figuresHtml(problem)}`;
+    <p class="statement">${statementHtml(problem && problem.statement)}</p>${extrasHtml(problem)}${figuresHtml(problem)}`;
   const plain = html('');
   const firstHtml = first ? html('potato write-on') : plain;
   document.querySelectorAll('.board-host').forEach(el => {
@@ -1611,12 +1649,15 @@ function openCanvas() {
   if (p) {
     document.getElementById('canvas-question-label').textContent = '문항 ' + (app.seqIndex + 1);
     document.getElementById('canvas-question-text').innerHTML = statementHtml(p.statement);
+    document.getElementById('canvas-extra').innerHTML = extrasHtml(p);
     const figs = document.getElementById('canvas-figs');
     const strip = cqFiguresHtml(p);
     figs.className = strip ? 'figs strip-wrap' : 'figs';
     figs.innerHTML = strip;
   }
-  setCanvasQuestionExpanded(false);
+  // 표·제시 풀이가 있는 문항(1·3번)은 풀 때 꼭 봐야 하므로 펼친 채로 연다(그림 문항은 접힌 채)
+  const pp = currentProblem();
+  setCanvasQuestionExpanded(!!(pp && ((pp.table && pp.table.length) || (pp.given_steps && pp.given_steps.length))));
   if (!drawCtx) initCanvas();
   requestAnimationFrame(() => { updateCqToggle(); fitCanvas(); });
   setTool(currentTool);
@@ -1657,9 +1698,10 @@ function setCanvasQuestionExpanded(on) {
 // 펼칠 것이 없으면(그림 없음 + 접힌 상태에서 글이 다 보임) 펼치기 버튼을 숨기고 눌러도 아무 일 없게(12/6)
 function updateCqToggle() {
   const el = document.getElementById('canvas-question');
-  if (!el || el.classList.contains('expanded')) return;
+  if (!el) return;
+  if (el.classList.contains('expanded')) { el.classList.remove('no-toggle'); return; }   // 펼친 채 열면 접기 버튼은 있어야 한다
   const txt = document.getElementById('canvas-question-text');
-  const hasFigs = !!document.getElementById('canvas-figs').innerHTML.trim();
+  const hasFigs = !!document.getElementById('canvas-figs').innerHTML.trim() || !!document.getElementById('canvas-extra').innerHTML.trim();
   const clipped = txt.scrollHeight > txt.clientHeight + 1;
   const need = hasFigs || clipped;
   el.classList.toggle('no-toggle', !need);
@@ -1668,7 +1710,7 @@ function updateCqToggle() {
 function toggleCanvasQuestion(e) {
   const el = document.getElementById('canvas-question');
   if (el.classList.contains('no-toggle')) return;
-  if (e && e.target && e.target.closest && e.target.closest('#canvas-figs')) return;   // 그림을 밀거나 눌러도 접히지 않게
+  if (e && e.target && e.target.closest && e.target.closest('#canvas-figs, #canvas-extra')) return;   // 그림을 밀거나 눌러도 접히지 않게
   setCanvasQuestionExpanded(!el.classList.contains('expanded'));
   requestAnimationFrame(() => fitCanvas());
 }
@@ -2589,7 +2631,7 @@ function openSolModal(i, trigger) {
       (m.alt ? '<p class="res-alt">다른 답도 가능해요.</p>' : '')
     : '<p class="res-h">기준 풀이를 불러오지 못했어요.</p>';
   document.getElementById('sol-modal-body').innerHTML =
-    `<div class="modal-board"><p class="statement">${statementHtml(m.statement)}</p>${figuresHtml(p)}</div>` +
+    `<div class="modal-board"><p class="statement">${statementHtml(m.statement)}</p>${extrasHtml(p)}${figuresHtml(p)}</div>` +
     `<div class="modal-sol"><p class="res-h">기준 풀이</p>${lines}</div>`;
   solFocus = trigger || null;
   document.documentElement.classList.add('modal-open');

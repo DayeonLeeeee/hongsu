@@ -452,6 +452,7 @@ def cmd_v31(a):
     os.environ["RV2_XLSX"] = V31_XLSX      # run_batch.py가 이 자료로 프롬프트를 만든다
     os.environ["RV2_C1"] = a.c1            # narrow(기본) = 1.10 C-1 수정안, original = 1.9 (prompts/rv2.py)
     os.environ["RV2_OTHER_CODES"] = a.other_codes   # off(기본) = 1.10, on = 1.11 다른 R코드 오개념 칸
+    os.environ["RV2_STATEMENTS"] = a.statements     # kit(기본) = 엑셀 발문, sheet = 12/6 학생 문항지 발문 (버전 끝 -s…)
     sets = []
     for name, (code_col, first_col) in V31_COLS.items():
         p = os.path.join(ANSWERS, name)
@@ -463,7 +464,8 @@ def cmd_v31(a):
             stop(f"answers/{name}에 v3.1 라벨 열이 없음: {miss}")
         sets.append((name, p, code_col, first_col))
     s = stamp()
-    tag = f"_{a.problem}" if a.problem else ""
+    tag = (f"_{a.problem}" if a.problem else "") + ("_sheet" if a.statements == "sheet" else "")
+    made = []
     for name, p, code_col, first_col in sets:
         stem = os.path.splitext(name)[0]
         if a.problem:   # 한 문항만: 그 문항 행만 뽑은 사본으로 채점·집계 (원본 answers/는 그대로)
@@ -487,7 +489,78 @@ def cmd_v31(a):
             new = run_batch(p)
         argv = ["--results", new, "--answers", p, "--code-col", code_col] + (["--first-col", first_col] if first_col else [])
         report(argv, f"v31_{stem}{tag}_{result_ver(new)}_{s}")
+        made.append((name, p, new, code_col, first_col))
     say("\n결과 파일 이름에 'R-v3.1'이 들어간다. 라벨은 v3.1 열(교수님 22건 판정 반영), 원래·통일 열은 그대로.")
+    return made
+
+
+# ── 12/6: 엑셀 발문 vs 학생 문항지 발문 (3번·8번) 한 번에 ──
+STMT_PROBLEMS = ["INV-R-03", "INV-R-G1"]
+
+
+def _count_rows(problem):
+    n = 0
+    for name in V31_COLS:
+        p = os.path.join(ANSWERS, name)
+        if os.path.exists(p):
+            n += sum(1 for r in read_csv(p) if r.get("problem_id") == problem and (r.get("학생_답안") or "").strip())
+    return n
+
+
+def _summ(rec):
+    """결과 한 줄 → (주 코드, 첫 wrong 줄, J, 검토, outcome)"""
+    r = rec.get("result") or {}
+    wrong = [l.get("no") for l in (r.get("lines") or []) if l.get("judgment") == "wrong"]
+    return (r.get("main_error_code") or "없음", str(wrong[0]) if wrong else "없음", r.get("justification_level") or "",
+            "검토" if r.get("review_needed") else "", rec.get("outcome") or "")
+
+
+def cmd_statements(a):
+    """12/6: 3번·8번을 엑셀 발문(kit)과 문항지 발문(sheet)으로 각각 채점하고, 답안별로 나란히 비교한 표를 만든다."""
+    import argparse as _ap
+    calls = sum(_count_rows(p) for p in STMT_PROBLEMS) * 3 * 2
+    if not a.reuse:
+        need_api_key()
+        confirm(calls, "발문 비교 (3번·8번 × 엑셀 발문·문항지 발문)", a.yes)
+    runs = {}
+    for st in ("kit", "sheet"):
+        for prob in STMT_PROBLEMS:
+            say(f"\n━━ {prob} / {'엑셀 발문' if st == 'kit' else '문항지 발문'} ━━")
+            ns = _ap.Namespace(**dict(vars(a), problem=prob, statements=st, yes=True))
+            runs[(st, prob)] = cmd_v31(ns)
+    # 답안별 비교표
+    labels, rows = {}, []
+    for (st, prob), made in runs.items():
+        for name, p, new, code_col, first_col in made:
+            for r in read_csv(p):
+                labels[r["answer_id"]] = (prob, r.get(code_col, ""), r.get(first_col, "") if first_col else r.get("전문가_첫오류", ""),
+                                          r.get("전문가_J") or r.get("확정_J") or "")
+    res = {}
+    for (st, prob), made in runs.items():
+        for name, p, new, code_col, first_col in made:
+            with open(new, encoding="utf-8") as f:
+                for line in f:
+                    if line.strip():
+                        rec = json.loads(line)
+                        res.setdefault((rec.get("answer_id"), st), []).append(_summ(rec))
+    out = os.path.join(OUT, f"1206_발문비교_{stamp()}.csv")
+    os.makedirs(OUT, exist_ok=True)
+    head = ["answer_id", "문항", "라벨_코드", "라벨_첫오류", "라벨_J",
+            "엑셀발문_코드", "엑셀발문_첫오류", "엑셀발문_J", "엑셀발문_검토",
+            "문항지발문_코드", "문항지발문_첫오류", "문항지발문_J", "문항지발문_검토", "달라짐"]
+    with open(out, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(head)
+        for aid in sorted(labels, key=lambda x: (labels[x][0], x)):
+            prob, lc, lf, lj = labels[aid]
+            k, sh = res.get((aid, "kit"), []), res.get((aid, "sheet"), [])
+            col = lambda xs, i: " / ".join(x[i] for x in xs)
+            diff = "예" if sorted(x[:4] for x in k) != sorted(x[:4] for x in sh) else ""
+            w.writerow([aid, prob, lc, lf, lj, col(k, 0), col(k, 1), col(k, 2), col(k, 3),
+                        col(sh, 0), col(sh, 1), col(sh, 2), col(sh, 3), diff])
+            say(f"{aid:10} 라벨 {lc or '-'}/{lf or '-'}/{lj or '-'} | 엑셀 {col(k, 0)} · {col(k, 2)} {col(k, 3)} | "
+                f"문항지 {col(sh, 0)} · {col(sh, 2)} {col(sh, 3)} {'← 달라짐' if diff else ''}")
+    say(f"\n비교표: {os.path.relpath(out, ROOT)}  (회차 3번은 ' / '로 이어 씀. 결과 원본은 results/, 각 실행 보고서는 out/)")
 
 
 def cmd_1_8(a):
@@ -508,7 +581,8 @@ def cmd_1_8(a):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["setup", "status", "baseline", "1-2", "1-1b", "1-4", "1-8", "v31"])
+    ap.add_argument("command", choices=["setup", "status", "baseline", "1-2", "1-1b", "1-4", "1-8", "v31", "statements"],
+                    help="statements: 12/6 3번·8번을 엑셀 발문과 문항지 발문으로 한 번에 돌려 비교")
     ap.add_argument("--kit", default="", help="rv2_kit 폴더 (setup 후에는 생략 가능)")
     ap.add_argument("--yes", action="store_true", help="API 비용 확인 질문을 건너뜀")
     ap.add_argument("--force", action="store_true", help="setup: answers/ 파일을 새로 만듦 (고친 라벨이 지워짐)")
@@ -520,6 +594,8 @@ def main(argv=None):
     ap.add_argument("--other-codes", choices=["on", "off"], default="off",
                     help="v31: 다른 R코드 오개념 기록 칸. on(기본) = 프롬프트 1.11, off = 1.10 (--c1 narrow일 때)")
     ap.add_argument("--problem", default="", help="v31: 이 문항(problem_id)만 채점·집계. 예: INV-R-03")
+    ap.add_argument("--statements", choices=["kit", "sheet"], default="kit",
+                    help="v31: 채점 프롬프트의 문항 칸. kit(기본) = 엑셀 발문, sheet = 12/6 학생 문항지 발문")
     ap.add_argument("--engines", default="gemini,mathpix,claude,azure", help="1-8: 비교할 OCR 엔진")
     a = ap.parse_args(argv)
     os.environ.setdefault("PYTHONUTF8", "1")
@@ -531,7 +607,7 @@ def main(argv=None):
     if a.command != "setup":
         check_answer_csvs()
     {"setup": cmd_setup, "status": cmd_status, "baseline": cmd_baseline, "1-2": cmd_1_2,
-     "1-1b": cmd_1_1b, "1-4": cmd_1_4, "1-8": cmd_1_8, "v31": cmd_v31}[a.command](a)
+     "1-1b": cmd_1_1b, "1-4": cmd_1_4, "1-8": cmd_1_8, "v31": cmd_v31, "statements": cmd_statements}[a.command](a)
 
 
 if __name__ == "__main__":

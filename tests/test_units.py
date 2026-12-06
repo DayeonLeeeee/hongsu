@@ -147,6 +147,7 @@ PROMPT_FINGERPRINT = {
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.9-xdfcadb76": "c3c2c24628b988a0",  # 1.9: justification_reason 칸
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76": "2f318f687cd13797",  # 1.10: C-1 수정안 (12/4 기본값)
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.11-xdfcadb76": "45a861bc78e95cfb",  # 1.11: 다른 R코드 오개념 칸 (12/5, 코드 비운 wrong 줄에만)
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76-s1662b906": "db0f45eef73a075f",  # 1.10 + 12/6 교수님 학생 문항지 발문(3번 ①~⑥, 1번 표)
 }
 
 
@@ -329,7 +330,23 @@ def test_field_additions_add_g1_without_touching_kit(tmp_path, monkeypatch):
     monkeypatch.setattr(rv2_codebook, "ADDITIONS_PATH", "")
     plain = rv2_codebook.load(rv2_codebook.XLSX_PATH)
     assert plain["additions"] is None and plain["figures"] == {}
-    assert [p for p in base["problems"] if p["problem_id"] != "INV-R-G1"] == plain["problems"]
+    # 12/6 문항지 발문(problem_patches): 기본은 학생 화면용 칸(문항_문항지·표·제시_풀이)만 더하고 채점용 '문항'은 엑셀 그대로
+    shown = [dict(p) for p in base["problems"] if p["problem_id"] != "INV-R-G1"]
+    for p in shown:
+        for k in ("문항_문항지", "표", "제시_풀이"):
+            p.pop(k, None)
+    assert shown == plain["problems"]
+    by = {p["problem_id"]: p for p in base["problems"]}
+    assert by["INV-R-03"]["제시_풀이"][0].startswith("① 모든 함수는") and len(by["INV-R-03"]["제시_풀이"]) == 6
+    assert by["INV-R-01"]["표"][1] == ["f(x)", "3", "5", "1", "2", "4"]
+    assert p_rv2.build_prompt(base, "INV-R-03")["user_template"] == p_rv2.build_prompt(plain, "INV-R-03")["user_template"]
+    assert "-s" not in p_rv2.build_prompt(base, "INV-R-03")["version"]
+    # 실험용 RV2_STATEMENTS=sheet: 채점 프롬프트도 문항지 발문 + 제시 풀이, 버전 끝 -s…
+    monkeypatch.setattr(rv2_codebook, "ADDITIONS_PATH", base["additions"]["path"])
+    monkeypatch.setenv("RV2_STATEMENTS", "sheet")
+    sheet = rv2_codebook.load(rv2_codebook.XLSX_PATH)
+    b3 = p_rv2.build_prompt(sheet, "INV-R-03")
+    assert "[제시된 학생 풀이]" in b3["user_template"] and "‘없다’" in b3["user_template"] and "-s" in b3["version"]
     assert [r for r in base["line_judgment"] if r["problem_id"] != "INV-R-G1"] == plain["line_judgment"]
     assert base["xlsx_sha8"] == plain["xlsx_sha8"]
 
@@ -370,7 +387,9 @@ def test_g1_textbook_figure_sent_to_front():
     g1 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-G1"][0]
     assert g1["figure_image"] == "/static/problems/INV-R-G1_tb_all.png"
     assert g1["figure_source"] == "출처: 동아출판 공통수학2 108쪽"
-    assert g1["correct_answer"] == "ㄱ, ㄹ" and g1["statement"].endswith("(각 함수의 공역은 치역과 같다.)")
+    # 12/6 교수님: 정답 칸에 J1·J2 주석을 덧붙임(학생 화면에서는 studentAnswer가 J 주석 괄호를 지운다)
+    assert g1["correct_answer"].startswith("ㄱ, ㄹ (") and "J2" in g1["correct_answer"]
+    assert g1["statement"].endswith("(각 함수의 공역은 치역과 같다.)")
     assert len(g1["figure_slots"]) == 4
     p01 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-01"][0]
     assert "figure_image" not in p01 and "figures" not in p01 and "figure_source" not in p01
