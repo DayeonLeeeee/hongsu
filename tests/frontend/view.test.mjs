@@ -172,6 +172,22 @@ test('code outside the problem\'s allowed_codes: no question, no hint (12/6 prof
   assert.deepEqual({ ...core.questionFor({ ...retryG, allowed_codes: ['R1', 'R5'] }, qmap) }, { q1: '질문1', q2: '질문2' });
   assert.deepEqual({ ...core.questionFor({ ...retryG, allowed_codes: [] }, qmap) }, { q1: '질문1', q2: '질문2' });   // 목록이 없으면 예전대로
 });
+test('question codes follow the 12/5 lesson-plan table first (12/7): R6 on 4·5·9번 gets the line mark only', () => {
+  const qm = { R6: { q1: 'R6질문', q2: '' }, R7: { q1: 'R7질문', q2: '' }, R2: { q1: 'R2질문', q2: '' } };
+  const w = (pid, code, allowed) => g({ problem_id: pid, allowed_codes: allowed, math_result_correct: false,
+    steps: [{ status: 'ok', text: 'a' }, { status: 'wrong', text: 'b', code }] });
+  for (const pid of ['INV-R-06', 'INV-R-07', 'INV-R-09']) {
+    assert.equal(core.questionFor(w(pid, 'R6', ['R3', 'R6', 'R7', 'R2', 'R9']), qm), null, pid);   // 서버 목록에 있어도 표가 우선
+  }
+  assert.equal(core.questionFor(w('INV-R-02', 'R6', ['R6']), qm).q1, 'R6질문');
+  assert.equal(core.questionFor(w('INV-R-05', 'R6', ['R6', 'R7', 'R11']), qm).q1, 'R6질문');
+  assert.equal(core.questionFor(w('INV-R-09', 'R7', ['R6', 'R7', 'R9']), qm).q1, 'R7질문');
+  assert.equal(core.questionFor(w('INV-R-07', 'R2', ['R2', 'R6']), qm).q1, 'R2질문');
+  assert.equal(core.questionFor(w('INV-X', 'R6', ['R6']), qm).q1, 'R6질문');   // 표에 없는 문항은 서버 목록
+  const v = core.studentView(w('INV-R-09', 'R6', ['R6', 'R7', 'R9']), 1, {}, qm);
+  assert.deepEqual([v.question, v.hint], ['', '']);
+  assert.equal(v.message, '2번째 줄을 다시 살펴보고 고쳐 써 보세요.');
+});
 test('end screen marks and extra line for INV-R-05 / INV-R-10', () => {
   assert.deepEqual([core.verdictMark('pass'), core.verdictMark('retry')], ['○', '×']);
   const m = { 'INV-R-05': ['a'], 'INV-R-10': ['b'], 'INV-R-02': ['c'] };

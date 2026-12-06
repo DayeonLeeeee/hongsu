@@ -405,7 +405,14 @@ var HongsuCore = (function () {
     BG_RETRIES: 3,                          // 2차 뒤에서 채점: 실패하면 자동으로 다시 보내는 횟수
     BG_BACKOFF_MS: [2000, 5000, 10000],     // 다시 보내기 전 기다리는 시간
     // INV-R-08은 이번 적용에서 뺀다(자료에서는 지우지 않음). INV-R-G1이 새 8번째 문항이다.
-    LESSON_SEQUENCE: ['INV-R-01','INV-R-04','INV-R-03','INV-R-06','INV-R-07','INV-R-02','INV-R-05','INV-R-G1','INV-R-09','INV-R-10']
+    LESSON_SEQUENCE: ['INV-R-01','INV-R-04','INV-R-03','INV-R-06','INV-R-07','INV-R-02','INV-R-05','INV-R-G1','INV-R-09','INV-R-10'],
+    // 질문(힌트)을 띄우는 코드: 수업안 12/5 문항 배치표의 '코드' 열(12/7 결정). 여기 없는 코드는 질문 없이 줄 표시만.
+    // 채점(모델이 붙이는 코드)은 그대로 — 예: 4·5·9번의 R6은 기록에 남고 학생 화면에는 줄 표시만 나온다.
+    // 이 표에 없는 문항만 서버 grade.allowed_codes(기준 판정표)를 쓴다.
+    QUESTION_CODES: {
+      'INV-R-01': ['R8'], 'INV-R-04': ['R10'], 'INV-R-03': ['R5', 'R1'], 'INV-R-06': ['R3', 'R7'], 'INV-R-07': ['R2'],
+      'INV-R-02': ['R6'], 'INV-R-05': ['R11', 'R6', 'R7'], 'INV-R-G1': ['R4'], 'INV-R-09': ['R9', 'R7'], 'INV-R-10': ['R9']
+    }
   };
 
   var AFTER_MODES = ['next', 'result', 'solution'];
@@ -510,8 +517,11 @@ var HongsuCore = (function () {
     for (var i = 0; i < steps.length; i++) {
       if (steps[i].status === 'wrong') {
         var c = steps[i].code;
-        // 12/6 교수님: 그 문항의 코드 목록(allowed_codes)에 없는 코드면 질문 없이 줄 표시만 한다.
-        var allowed = grade && grade.allowed_codes;
+        // 12/6 교수님: 그 문항의 코드 목록에 없는 코드면 질문 없이 줄 표시만 한다.
+        // 목록은 수업안 표(CONFIG.QUESTION_CODES)가 먼저, 표에 없는 문항만 서버 allowed_codes (12/7)
+        var pid = grade && grade.problem_id;
+        var allowed = (pid && Object.prototype.hasOwnProperty.call(CONFIG.QUESTION_CODES, pid)) ? CONFIG.QUESTION_CODES[pid]
+                    : (grade && grade.allowed_codes);
         if (c && Array.isArray(allowed) && allowed.length && allowed.indexOf(c) < 0) return null;
         var e = (c && c.charAt(0) !== '_' && Object.prototype.hasOwnProperty.call(qmap, c)) ? qmap[c] : null;
         if (!e || typeof e.q1 !== 'string' || !e.q1.trim()) return null;
