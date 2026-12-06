@@ -138,7 +138,7 @@ CREATE TABLE IF NOT EXISTS human_labels (
     main_error_code      text,              -- R1~R11 또는 NULL(없음)
     first_error_line     integer,           -- 학생 답안의 처음 틀린 줄 번호, 없으면 NULL
     justification_level  text,              -- J0 | J1 | J2
-    line_labels          jsonb,             -- 줄별 라벨 [{no, judgment, code}] (선택)
+    line_labels          jsonb,             -- 틀린 줄의 사람 라벨 [{no, code, out_of_list, note}] (out_of_list: 문항 코드 목록 밖 오류면 true)
     agrees_with_model    boolean,           -- 모델 결과에 동의하는가 (선택)
     note                 text,
     created_at           timestamptz NOT NULL DEFAULT now(),
