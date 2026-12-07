@@ -24,8 +24,10 @@
 
 ```
 problem_start (attempt 1)                      → lesson_events
-  풀이를 쓰고 '다 썼어요'                        → ocr_images 1행 (ocr_id) — 글씨 인식이 실패해도 이미지는 남는다
+  풀이를 쓰고 '다 썼어요'                        → lesson_events: canvas_process (필기 과정, 길면 여러 건)
+                                                 + ocr_images 1행 (ocr_id) — 글씨 인식이 실패해도 이미지는 남는다
   (인식 실패 화면)                              → lesson_events: ocr_failed / 이어서 ocr_retry(다시 시도) 또는 ocr_rewrite(다시 쓰기)
+                                                   ocr_retry는 같은 그림을 다시 읽으므로 ocr_images가 새 ocr_id로 1행 더 생긴다
   인식된 줄을 확인·수정하고 제출                 → lesson_events: lines_edited (ocr_id, 인식 원문, 제출본)
   채점                                          → rv2_gradings 1행 (answer_id)
   결과 화면                                     → lesson_events: grade_shown (answer_id, 질문을 보여 줬는지)
@@ -36,7 +38,8 @@ problem_start (attempt 1)                      → lesson_events
 problem_done                                   → lesson_events
 ```
 1차에 맞으면 2차 없이 problem_done으로 넘어간다. 10문항이 끝나면 lesson_done. 끝 화면의 '문제·풀이 보기'는 기록하지 않는다(12/7: 열람은 분석 대상이 아님).
-1차 채점이 시간 초과된 뒤 '다시 시도'를 누르면 채점 요청이 한 번 더 가서 `rv2_gradings`가 2행 생길 수 있다(앞 요청도 서버에서 끝난 경우). 학생이 실제로 본 결과는 `grade_shown`의 `answer_id`로 고른다.
+1차 채점이 30초를 넘기면(`grade_timeout`) 학생은 '다시 시도' 또는 '다음 문제로'를 고른다. 어느 쪽이든 늦게 끝난 앞 요청도 서버에 저장되므로 `rv2_gradings`가 같은 시도에 2행 생길 수 있다. '다시 시도'면 학생이 실제로 본 결과는 `grade_shown`의 `answer_id`로 고르고, '다음 문제로'(`grade_skipped`)면 그 풀이를 뒤에서 다시 채점해 `grade_done`(attempt 1, `skipped: true`)의 `answer_id`로 고른다(2차 없음).
+1차 채점이 서버 오류나 연결 끊김으로 실패하면 학생 화면에는 '채점 결과를 받지 못했어요'와 '다시 시도'만 나오고, 실패 자체는 `lesson_events`에 남지 않는다(12/7 확인). 학생 풀이는 `lines_edited`에 이미 있고, '다시 시도'가 성공하면 평소처럼 저장된다.
 
 ### 표를 잇는 키
 
@@ -104,18 +107,18 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 | `id_assigned` | 임시 번호로 시작한 학생이 나중에 서버 번호를 받음 (12/7) | `temp_id`, `assigned_id`(S…). 이 사건의 `student_id`는 임시 번호 |
 | `problem_start` | 문항을 열 때(1차), '고쳐 쓰기'를 누를 때(2차) | 2차만 `retry_reason`: retry(틀린 줄) / incomplete(미완) / abstain(기권) |
 | `page_turn` | 필기판에서 위로·아래로 | `dir`: up / down |
-| `canvas_process` | 필기판에서 '제출'을 누름(제출마다) (12/7) | 필기 과정: `canvas_id`, `part`/`parts`(길면 여러 건으로 나뉨, `canvas_id`가 같은 건을 `part` 순으로 이으면 전체), `strokes`/`erases`/`undos`/`clears`(횟수), `duration_ms`(첫 획부터 마지막 동작까지), `log`([{`t`(ms), `action`: stroke / erase / undo / clear, `tool`, `w`, `pts`[x,y,x,y…] 또는 `removed`(지운 획 좌표)}]). 좌표는 캔버스 단위 정수, 점은 하나 걸러 저장. 한 항목이 너무 크면 좌표를 줄이고 `thinned: true` |
+| `canvas_process` | 필기판에서 '제출'을 누름(제출마다) (12/7) | 필기 과정: `canvas_id`, `part`/`parts`(길면 여러 건으로 나뉨, `canvas_id`가 같은 건을 `part` 순으로 이으면 전체), `strokes`/`erases`/`undos`/`clears`(횟수), `started_at`(0초 = 첫 획에 펜을 댄 순간의 실제 시각, 12/7 추가: `problem_start`와의 차이가 첫 획 전 생각한 시간), `duration_ms`(첫 획부터 마지막 동작까지), `log`([{`t`(ms, 펜을 뗀·동작한 시각), `t0`(stroke·erase만, 펜을 댄 시각, 12/7 추가), `action`: stroke / erase / undo / clear, `tool`, `w`, `pts`[x,y,x,y…] 또는 `removed`(지운 획 좌표)}]). 획 사이 쉰 시간 = 다음 획 `t0` − 앞 획 `t`, 마지막 동작 뒤 제출까지 = 이 사건의 `ts` − (`started_at` + `duration_ms`). 캔버스는 1600×6400 단위. 좌표는 캔버스 단위 정수, 점은 하나 걸러 저장. 한 항목이 너무 크면 좌표를 줄이고 `thinned: true` |
 | `ocr_failed` | 글씨 인식이 줄을 못 돌려줘 '글씨를 읽지 못했어요'를 보여 줌 (12/7) | `ocr_id`(그 이미지), `reason`: no_lines(읽은 줄 없음) / error(인식 오류) / no_response(서버 응답 없음) |
 | `ocr_retry` | 인식 실패 화면에서 '다시 시도'(같은 그림을 다시 읽음) (12/7) | `ocr_id`(실패했던 이미지) |
 | `ocr_rewrite` | 인식 화면에서 '다시 쓰기'(필기판으로 돌아감) (12/7) | `ocr_id`, `after`: failed(실패 화면에서) / read(읽은 줄을 보고) / loading(읽는 중에) |
 | `lines_edited` | 인식된 줄을 확인하고 제출(고쳤든 안 고쳤든 제출마다 1번) | `ocr_id`, `ocr_original`(인식 원문 줄 배열), `submitted`(제출한 줄 배열), `added`, `deleted`, `edited`(줄 수) |
 | `grade_shown` | 1차 결과 화면을 보여 줌 | `result_status`: pass / retry / incomplete / abstain / rewrite, `review_needed`, `codes`(틀린 줄의 코드 배열), `line_mapping`([{`student_line`, `matched_criterion`, `code`}]: 학생 줄 번호와 기준 번호의 대응), `unjudged`(incomplete / abstain / null), `question_shown`(질문 문장을 보여 줬는가), `hint_offered`('힌트 한 번 더' 버튼이 있었는가) — 뒤의 둘은 12/7 추가. 질문을 띄우는 코드 표가 바뀌어도 그때 화면을 알 수 있다 |
-| `grade_done` | 2차 풀이의 뒤쪽 채점이 끝남(학생은 보지 않음) | grade_shown의 `result_status`~`unjudged` + `no_second_attempt`, `skipped`, `retries` |
-| `grade_failed` | 채점 실패 | `final`(true = 더 보내지 않음), `still_retrying`, `http_status`, `error`, `steps`(final일 때 학생 줄), `no_second_attempt`, `skipped` |
+| `grade_done` | 뒤에서 하는 채점이 끝남(학생은 보지 않음): 2차 풀이, 또는 시간 초과로 넘긴 1차 풀이(`skipped: true`) | grade_shown의 `result_status`~`unjudged` + `no_second_attempt`, `skipped`, `retries`(실패 뒤 다시 보낸 횟수) |
+| `grade_failed` | 뒤에서 하는 채점이 실패(1차 화면의 채점 실패는 남지 않음, 1절 참고) | `final`, `still_retrying`, `http_status`, `error`, `steps`(final일 때 학생 줄), `no_second_attempt`, `skipped`. 서버 오류·연결 끊김은 3번 실패하면 `final: false, still_retrying: true`로 1번 남기고 성공할 때까지 계속 보낸다(성공하면 `grade_done`). 다시 보내도 소용없는 오류(문항 없음·형식 오류)만 `final: true`로 남기고 그만둔다 |
 | `grade_timeout` | 1차 채점이 제한 시간을 넘김 | `waited_ms` |
 | `grade_skipped` | 시간 초과 뒤 '다음 문제로'(그 풀이는 뒤에서 채점, 2차 없음) | `reason`: timeout, `no_second_attempt`: true |
 | `grade_record` | 서버가 채점 결과를 DB에 못 넣었다고 답했을 때 태블릿이 결과 전체를 다시 보냄. 서버는 `rv2_gradings`에도 넣는다 | `grade`(채점 결과 전체) |
-| `hint_used` | '힌트 한 번 더'를 누름 | `code`(그 줄의 오류 코드. 학생 화면에는 코드가 나오지 않음) |
+| `hint_used` | '힌트 한 번 더'를 누름. 버튼은 1차 결과에서 문항의 질문 코드 표에 든 코드가 나왔을 때만 뜬다(`grade_shown.hint_offered`) | `code`(첫 오류 줄의 코드. 학생 화면에는 코드가 나오지 않음) |
 | `problem_done` | 문항을 마치고 다음으로 | `hint_used`(true/false), 시간 초과로 넘어갔으면 `no_second_attempt`, `reason`: grading_timeout |
 | `lesson_done` | 10문항을 모두 제출 | `timed_out`, `pending_jobs`(아직 채점 중인 수) |
 | `solution_viewed` | 결과 화면의 해설 보기(현장 설정에서는 꺼져 있어 남지 않음) | 없음 |
@@ -123,7 +126,9 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 
 ## 4. 이미지 저장 (회사가 정함)
 
-지금은 `ocr_images.image`(bytea)에 이미지 파일 내용을 그대로 넣는다. 한 장 수십~수백 KB, 학생 1명 × 10문항 × 최대 2회.
+지금은 `ocr_images.image`(bytea)에 이미지 파일 내용을 그대로 넣는다. 한 장 수십~수백 KB, 학생 1명 × 10문항 × 최대 2회(인식 '다시 시도'는 1장 더).
+
+용량 참고(12/7 실서버 시험, 학생 1명이 10문항을 1·2차까지 푼 경우): `ocr_images` 약 2.5MB, `lesson_events` 약 1MB(이 중 `canvas_process`가 대부분, 0.97MB). 시험 글씨는 실제 필기보다 획이 많아 실제는 이보다 작을 것으로 본다.
 
 | 방식 | 내용 |
 |---|---|

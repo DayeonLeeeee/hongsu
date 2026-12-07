@@ -1,5 +1,5 @@
 -- 홍수 현장 앱(역함수 오답 진단) DB 스키마 — 회사 인계용 전체본
--- 2026-12-06 기준. 설명은 docs/DB_스키마.md
+-- 2026-12-07 기준. 설명은 docs/DB_스키마.md
 -- PostgreSQL 14 이상. 여러 번 실행해도 안전하다(IF NOT EXISTS).
 --
 -- [A] 앱이 지금 쓰는 표 4개: rv2_gradings, lesson_events, ocr_images, student_ids(12/7 연구 ID 자동 배정)

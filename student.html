@@ -1655,7 +1655,7 @@ let currentTool = 'pen'; // 'pen' | 'eraser'
 let isDrawing = false;
 // 필기 과정 기록: 지우개·되돌리기·전체 지우기로 사라지는 내용까지 남긴다(12/6: 틀리거나 방향을 바꾼 풀이 과정을 저장).
 // 제출할 때 한 번 'canvas_process' 이벤트로 내보내고 비운다. 점은 정수 좌표로 줄여 저장한다.
-let canvasLog = [], canvasT0 = 0;
+let canvasLog = [], canvasT0 = 0, canvasPenDown = 0;
 function packPoints(pts) {
   const out = [];
   (pts || []).forEach((p, i) => { if (i % 2 === 0 || i === pts.length - 1) out.push(Math.round(p.x), Math.round(p.y)); });
@@ -1668,7 +1668,7 @@ function logCanvas(action, extra) {
 }
 function flushCanvasLog() {
   if (!canvasLog.length) return;
-  const log = canvasLog;
+  const log = canvasLog, startedAt = canvasT0;
   canvasLog = []; canvasT0 = 0;
   const count = a => log.filter(e => e.action === a).length;
   try {
@@ -1678,6 +1678,7 @@ function flushCanvasLog() {
     parts.forEach((chunk, i) => {
       logEvent('canvas_process', { extra: {
         canvas_id: canvasId, part: i + 1, parts: parts.length,
+        started_at: startedAt ? new Date(startedAt).toISOString() : undefined,   // 0초(첫 펜 댄 순간)의 실제 시각: problem_start와 맞춰 첫 획 전 생각한 시간을 잰다
         strokes: count('stroke'), erases: count('erase'), undos: count('undo'), clears: count('clear'),
         duration_ms: log[log.length - 1].t, log: chunk } });
     });
@@ -1958,6 +1959,8 @@ function onPointerDown(e) {
   const pos = getCanvasPos(e);
   const width = currentTool === 'eraser' ? ERASER_W : penWidth();
   currentStroke = { points: [pos], tool: currentTool, width, pointerType: e.pointerType };
+  canvasPenDown = Date.now();
+  if (!canvasT0) canvasT0 = canvasPenDown;   // 필기 과정의 0초 = 첫 획에 펜을 댄 순간
   drawCtx.beginPath();
   drawCtx.moveTo(pos.x, pos.y);
   if (currentTool === 'eraser') {
@@ -2002,8 +2005,10 @@ function onPointerUp(e) {
     finishSmooth(drawCtx, currentStroke);
     delete currentStroke._mid;
     strokes.push(currentStroke);
+    // t0: 펜을 댄 시각, t: 펜을 뗀 시각(둘 다 첫 획부터 ms). 획 사이 쉰 시간 = 다음 획 t0 - 앞 획 t
     logCanvas(currentStroke.tool === 'eraser' ? 'erase' : 'stroke',
-              { tool: currentStroke.tool, w: Math.round(currentStroke.width), pts: packPoints(currentStroke.points) });
+              { t0: canvasPenDown && canvasT0 ? canvasPenDown - canvasT0 : undefined,
+                tool: currentStroke.tool, w: Math.round(currentStroke.width), pts: packPoints(currentStroke.points) });
   }
   drawCtx.globalCompositeOperation = 'source-over';
   currentStroke = null;
