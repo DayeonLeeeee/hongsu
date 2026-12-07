@@ -2,7 +2,7 @@
 """환경변수와 서버 전역 상수."""
 import os
 
-# 저장소 루트 (student.html, admin.html, manifest.json 위치)
+# 저장소 루트 (student.html, manifest.json 위치)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
@@ -40,6 +40,6 @@ MAX_EVENT_BATCH_BYTES = int(os.environ.get("MAX_EVENT_BATCH_BYTES", "2097152")) 
 # 요청 횟수 제한 (1분당, 엔드포인트별). 0이면 끈다.
 RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "30"))        # 학생(student_id)별
 # 관리 기능(문항 추가·수정·삭제, 엑셀 다시 읽기, 사용량)을 막는 토큰. 설정하면 요청 헤더 X-Admin-Token이 같아야 한다.
-# 비워 두면 예전처럼 열려 있다 (지금 admin.html은 토큰을 보내지 않는다).
+# 비워 두면 예전처럼 열려 있다.
 ADMIN_TOKEN = os.environ.get("ADMIN_TOKEN", "")
 RATE_LIMIT_IP_PER_MIN = int(os.environ.get("RATE_LIMIT_IP_PER_MIN", "600"))  # IP별 (교실 = 공유기 IP 하나)

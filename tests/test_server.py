@@ -25,7 +25,7 @@ EXPECTED_ROUTES = {
     "PUT /admin/problems/<pid>", "DELETE /admin/problems/<pid>", "POST /admin/problems/bulk",
     "POST /admin/rv2/reload", "POST /master_solution",
     "POST /results", "GET /results", "GET /results/<rid>", "GET /stats/error_distribution",
-    "GET /results/export", "GET /health", "GET /admin/usage", "GET /admin", "GET /student", "GET /manifest.json",
+    "GET /results/export", "GET /health", "GET /admin/usage", "GET /student", "GET /manifest.json",
     "POST /lesson_events",   # 2026-12 추가 (학생 화면 수업 이벤트)
     "POST /ocr_image",       # 2026-12-05 추가 (태블릿이 보관한 손글씨 이미지 재전송)
     "POST /student_id",      # 2026-12-07 추가 (연구 ID 자동 배정)
@@ -146,7 +146,7 @@ def test_health_and_pages(env):
     assert c.get("/health").get_json()["status"] == "ok"
     j = c.get("/health?deep=1").get_json()
     assert j["checks"]["claude"]["ok"] is True and j["checks"]["supabase"]["ok"] is False
-    for path in ("/student", "/admin", "/manifest.json"):
+    for path in ("/student", "/manifest.json"):
         assert c.get(path).status_code == 200
 
 
