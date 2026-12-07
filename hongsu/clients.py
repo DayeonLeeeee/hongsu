@@ -1,11 +1,8 @@
 # coding: utf-8
-"""외부 API 클라이언트 (Claude, Gemini, Supabase). 처음 쓸 때 한 번 만든다.
-
-라우트·서비스는 `clients.get_claude()`처럼 모듈을 거쳐 호출한다 (테스트에서 가짜로 바꿀 수 있게).
-"""
+"""외부 API 클라이언트. 처음 쓸 때 만든다. 테스트에서 바꿔 끼울 수 있게 clients.get_claude()처럼 모듈을 거쳐 부른다."""
 from typing import TYPE_CHECKING, Optional
 
-if TYPE_CHECKING:  # 타입 표기용 (실행 시에는 처음 쓸 때 import)
+if TYPE_CHECKING:
     import anthropic
     import google.generativeai as genai
     from supabase import Client

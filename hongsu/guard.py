@@ -1,14 +1,11 @@
 # coding: utf-8
 """입력 검증과 요청 횟수 제한.
 
-입력 검증: 잘못된 요청은 500(서버 오류)이 아니라 400(요청 오류)과 이유로 돌려준다.
-  - BadInput을 던지면 app.py의 처리기가 {"success": false, "error": 이유}, 400으로 바꾼다.
+BadInput을 던지면 app.py가 400과 이유로 돌려준다.
 
-요청 횟수 제한 (@rate_limited): 비용이 드는 엔드포인트(/grade, /ocr, /refine, /measure_consistency)에만.
-  - 학생별(student_id) 1분당 RATE_LIMIT_PER_MIN회, IP별 1분당 RATE_LIMIT_IP_PER_MIN회. 엔드포인트마다 따로 센다.
-  - 교실은 학생 여럿이 IP 하나(학교 공유기)를 쓰므로 IP 한도는 넉넉하게 둔다.
-  - 0이면 끈다. 서버 안에서 다시 부르는 요청(/measure_consistency → /grade)은 세지 않는다.
-  - gunicorn 워커 1개 기준(Procfile)의 메모리 카운터다. 워커를 늘리면 워커마다 따로 센다.
+@rate_limited는 비용이 드는 엔드포인트에만 붙인다. 학생별, IP별로 1분 단위로 엔드포인트마다 센다.
+교실은 공유기 IP 하나를 같이 쓰므로 IP 한도를 넉넉하게 둔다. 카운터는 워커 메모리에 있어서
+워커를 늘리면 워커마다 따로 센다.
 """
 import hmac
 import threading
@@ -22,11 +19,11 @@ from flask import jsonify, request
 from hongsu import config
 from hongsu.config import RATE_LIMIT_IP_PER_MIN, RATE_LIMIT_PER_MIN
 
-INTERNAL_FLAG = "hongsu.internal"   # 서버 내부 호출 표시 (environ_base로만 넣을 수 있어 밖에서 꾸밀 수 없다)
+INTERNAL_FLAG = "hongsu.internal"   # 서버 안에서 다시 부른 요청. environ_base로만 넣을 수 있어 밖에서 꾸밀 수 없다
 
 
 class BadInput(ValueError):
-    """요청 형식 오류 → 400."""
+    """400으로 돌려줄 요청 오류."""
 
 
 def json_body() -> dict:
@@ -63,7 +60,7 @@ def get_int(data: dict, key: str, default: int, lo: int, hi: int) -> int:
 
 
 def admin_only(fn: Callable[..., Any]) -> Callable[..., Any]:
-    """ADMIN_TOKEN이 설정돼 있으면 X-Admin-Token 헤더가 같아야 한다 (아니면 401). 비어 있으면 통과."""
+    """ADMIN_TOKEN이 있으면 X-Admin-Token 헤더가 같아야 한다."""
     @wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         token = config.ADMIN_TOKEN
@@ -75,21 +72,19 @@ def admin_only(fn: Callable[..., Any]) -> Callable[..., Any]:
     return wrapper
 
 
-# ─── 요청 횟수 제한 ───
 _hits: Dict[str, Deque[float]] = defaultdict(deque)
 _lock = threading.Lock()
 WINDOW_S = 60.0
 
 
 def reset() -> None:
-    """테스트용: 카운터 비우기."""
+    """테스트용."""
     with _lock:
         _hits.clear()
 
 
 def _client_ip() -> str:
-    """Railway 엣지가 덮어쓰는 X-Real-IP를 먼저 쓴다 (클라이언트가 보낸 값은 엣지에서 바뀐다).
-    X-Forwarded-For의 첫 값은 클라이언트가 꾸밀 수 있어 X-Real-IP가 없을 때만 쓴다."""
+    """X-Real-IP는 Railway가 덮어쓰므로 믿을 수 있다. X-Forwarded-For는 꾸밀 수 있어 그다음에 본다."""
     real = (request.headers.get("X-Real-IP") or "").strip()
     if real:
         return real
@@ -111,7 +106,7 @@ def rate_limited(fn: Callable[..., Any]) -> Callable[..., Any]:
             checks.append((f"{request.path}|ip:{_client_ip()}", RATE_LIMIT_IP_PER_MIN, "IP"))
         now = time.monotonic()
         with _lock:
-            for key, limit, who in checks:   # 하나라도 넘으면 아무것도 기록하지 않고 거절
+            for key, limit, who in checks:   # 하나라도 넘으면 기록 없이 거절
                 q = _hits[key]
                 while q and now - q[0] >= WINDOW_S:
                     q.popleft()
