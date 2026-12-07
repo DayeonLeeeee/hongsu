@@ -61,7 +61,6 @@ button{cursor:pointer;background:none;border:0}
 .nw{white-space:nowrap}
 .rad{white-space:nowrap}
 .rad-b{display:inline-block;border-top:.065em solid currentColor;padding:0 .08em 0 .06em;margin-left:-.06em;line-height:1}
-.ptime{white-space:nowrap;font-weight:400;opacity:.8}
 .frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;font-size:.74em;line-height:1.1;margin:0 .12em;position:relative;top:-.08em}
 .frac .fn{border-bottom:.09em solid currentColor;padding:0 .18em}
 .frac .fd{padding:0 .18em}
@@ -1314,7 +1313,7 @@ function renderBoard(problem, seqIndex, total, attempt, opts) {
     <div class="ticks" role="img" aria-label="진행 ${n} / ${total}">${ticks}</div>
     <div class="meta"><span><b>문항 ${n}</b> / ${total}<span class="sep">·</span>${esc(label)}</span>${exit}</div>
     <div class="num"><strong class="${numCls}">${n}</strong><span>번 문제</span></div>
-    <p class="statement">${statementHtml(problem && problem.statement)}${timeHtml(problem)}</p>${extrasHtml(problem)}${figuresHtml(problem)}`;
+    <p class="statement">${statementHtml(problem && problem.statement)}</p>${extrasHtml(problem)}${figuresHtml(problem)}`;
   const plain = html('');
   const firstHtml = first ? html('potato write-on') : plain;
   document.querySelectorAll('.board-host').forEach(el => {
@@ -2174,11 +2173,6 @@ function mathHtml(t) {
   return radHtml(esc(String(t == null ? '' : t)).replace(VULGAR_FRAC, fracHtml)
     .replace(SOL_FRAC, (m, n, d) => fracPair(strip(n), strip(d))));
 }
-// 12/7: 문항지처럼 발문 끝에 [3분] (time_label, 채점 프롬프트에는 없음)
-function timeHtml(p) {
-  const t = p && p.time_label ? String(p.time_label) : '';
-  return t ? ` <span class="ptime">[${esc(t)}]</span>` : '';
-}
 // 12/6 추가: x^2 → x², y^10 → y¹⁰, ^(-2) → ⁻² 처럼 숫자 지수도 화면에서만 위첨자로. 저장은 다시 ^ 꼴로 되돌린다.
 const SUP = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
 const UNSUP = Object.fromEntries(Object.entries(SUP).map(([k, v]) => [v, k]));
@@ -2699,7 +2693,7 @@ function openSolModal(i, trigger) {
       (m.alt ? '<p class="res-alt">다른 답도 가능해요.</p>' : '')
     : '<p class="res-h">기준 풀이를 불러오지 못했어요.</p>';
   document.getElementById('sol-modal-body').innerHTML =
-    `<div class="modal-board"><p class="statement">${statementHtml(m.statement)}${timeHtml(p)}</p>${extrasHtml(p)}${figuresHtml(p)}</div>` +
+    `<div class="modal-board"><p class="statement">${statementHtml(m.statement)}</p>${extrasHtml(p)}${figuresHtml(p)}</div>` +
     `<div class="modal-sol"><p class="res-h">기준 풀이</p>${lines}</div>`;
   solFocus = trigger || null;
   document.documentElement.classList.add('modal-open');

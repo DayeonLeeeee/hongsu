@@ -333,15 +333,11 @@ def test_field_additions_add_g1_without_touching_kit(tmp_path, monkeypatch):
     # 12/6 문항지 발문(problem_patches): 기본은 학생 화면용 칸(문항_문항지·표·제시_풀이)만 더하고 채점용 '문항'은 엑셀 그대로
     shown = [dict(p) for p in base["problems"] if p["problem_id"] != "INV-R-G1"]
     for p in shown:
-        for k in ("문항_문항지", "표", "제시_풀이", "시간"):
+        for k in ("문항_문항지", "표", "제시_풀이"):
             p.pop(k, None)
     assert shown == plain["problems"]
     by = {p["problem_id"]: p for p in base["problems"]}
     assert by["INV-R-03"]["제시_풀이"][0].startswith("① 모든 함수는") and len(by["INV-R-03"]["제시_풀이"]) == 6
-    # 12/7: 문항지 [3분] 표기는 학생 화면 칸(time_label)으로만
-    assert by["INV-R-01"]["시간"] == "3분" and by["INV-R-09"]["시간"] == "5분"
-    sv = {p["id"]: p for p in rv2_codebook.problems_for_server_db()}
-    assert sv["INV-R-07"]["time_label"] == "4.5분"
     assert by["INV-R-01"]["표"][1] == ["f(x)", "3", "5", "1", "2", "4"]
     assert p_rv2.build_prompt(base, "INV-R-03")["user_template"] == p_rv2.build_prompt(plain, "INV-R-03")["user_template"]
     assert "-s" not in p_rv2.build_prompt(base, "INV-R-03")["version"]
