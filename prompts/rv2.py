@@ -1,47 +1,32 @@
 # -*- coding: utf-8 -*-
+"""채점 프롬프트 만들기
+
+키트 prompt_builder.py(kit-1.2-20261022) 옮겨 온 것. 다른 점은 엑셀 직접 읽기, JSON 대신 도구 응답 두 가지
+
+  p = build_prompt(rv2_codebook.get(), "INV-R-01", mode="with_codebook")
+  user = p["user_template"].replace("{STUDENT_ANSWER}", 답안)
+
+문구 고치면 PORT_VERSION 올리기 (안 올리면 test_units 지문 테스트 깨짐). 이력은 CHANGELOG.md
 """
-prompts/rv2.py — R v2 자료(엑셀)에서 문항별 채점 프롬프트를 조립한다. (hongsu 이식본)
-
-이용오 선생님 키트 prompt_builder.py(kit-1.2-20261022)를 그대로 옮긴 것.
-차이는 두 가지뿐:
-  (1) 자료 출처: materials.json 대신 rv2_codebook.get() (서버 시작 시 엑셀 직접 로드, 구조 동일)
-  (2) 출력 방식: "JSON만 출력" 지시 대신 rv2_diagnose tool_use 강제
-      (실험에서 Opus가 JSON 앞 수식 중괄호 때문에 파싱 실패한 사례가 있어, 구조화 출력으로 원천 차단)
-  나머지 프롬프트 문구·규칙·순서는 키트와 동일.
-
-hongsu-rv2-1.2 (코드북 R-v3, 2026-10-30 오세준 교수님 승인본 대응):
-  - 출력에 response_complete(요구 항목을 다 썼는지)·missing_criteria(대응 풀이가 없는 기준 번호) 추가
-    (R-v3 판정 규칙 12 — 미완 답안을 wrong 대신 기록할 칸)
-  - 판정 절차에 '안 쓴 기준' 처리 단계 추가 (인용할 원문이 없는 누락을 wrong 줄로 만들지 않음)
-  - C-3 적용 범위를 R-v3 판정 규칙 11에 맞춰 '결론이 옳은 답안'으로 한정
-  - prompt_version의 코드북 버전을 하드코딩 대신 엑셀(rv2_codebook)에서 읽음
-
---- 아래는 키트 원본 설명 ---
-prompt_builder.py — R v2 자료(materials.json)에서 문항별 채점 프롬프트를 조립한다.
-
-설계 원칙:
-  - 프롬프트에 하드코딩된 코드북 내용은 없다. 전부 materials.json(= 오세준 교수님
-    엑셀의 변환본)에서 읽는다. 엑셀이 바뀌면 convert 스크립트만 다시 돌리면 된다.
-  - mode="grade_only"   : 1·2단계용. 코드북 없이 줄별 정오 판정 + 이유 서술만.
-  - mode="with_codebook": 3단계용. 이 문항에 걸린 R코드만 발췌 주입 + J 수준 + 기권 규칙.
-  - 같은 답안을 두 모드로 돌린 차이 = 전문가 코드북의 기여분 (절제 실험).
-
-사용:
-    from prompt_builder import load_materials, build_prompt
-    mats = load_materials()
-    p = build_prompt(mats, "INV-R-01", mode="with_codebook")
-    # p["system"], p["user_template"], p["version"], p["allowed_codes"]
-    # 실제 호출 시 p["user_template"]의 {STUDENT_ANSWER} 를 답안으로 치환
-"""
+import os
 import re
 
 
-CODEBOOK_VERSION = "R-v2"             # 엑셀에 버전이 없을 때만 쓰는 기본값 (실제 값은 mats["codebook_version"])
-BUILDER_VERSION = "kit-1.2-20261022"  # v1.2: 33건 개발셋 교정 패치 (J 6규칙, C-1~C-5)
-PORT_VERSION = "hongsu-rv2-1.2"       # hongsu 이식본 버전 (1.2: R-v3 규칙 11·12 대응)
+CODEBOOK_VERSION = "R-v2"             # 엑셀에 버전 없을 때
+BUILDER_VERSION = "kit-1.2-20261022"
+_PORT_BASE = "hongsu-rv2-1.9"
+# 기본 1.10, RV2_C1=original이면 1.9 (비교용)
+C1_NARROW = os.environ.get("RV2_C1", "").strip().lower() != "original"
+# RV2_OTHER_CODES=on이면 1.11 (현장에선 끔)
+OTHER_CODES = os.environ.get("RV2_OTHER_CODES", "").strip().lower() in ("on", "1", "true")
+if not C1_NARROW:
+    PORT_VERSION = _PORT_BASE
+elif OTHER_CODES:
+    PORT_VERSION = "hongsu-rv2-1.11"
+else:
+    PORT_VERSION = "hongsu-rv2-1.10"
 
-# v1.2 패치 — 33건 개발셋(전문가 라벨)으로 교정된 추가 판정 규칙.
-# 주의: 사후 적합된 규칙이므로 홀드아웃(신규 합성답안)에서 검증 전까지는 잠정.
+# 개발셋 33건 보고 추가한 규칙. 사후 적합이라 holdout 검증 전까진 잠정
 V12_CODE_RULES = """<추가 판정 규칙 v1.2>
 C-1 (R1/R5 경계): '한 입력에 두 값' 문제를 인지하고 다루다가 틀리면 R1,
     역함수 존재 조건 자체를 인지하지 못한 채 통과·부정하면 R5.
@@ -57,6 +42,17 @@ C-5 (복수 후보): 한 줄에 코드가 둘 이상 성립하면 기준 판정�
     main으로 하고 나머지는 code_candidates에 병기한다.
 </추가 판정 규칙 v1.2>"""
 
+# 1.10: C-1을 v3.1 R5 정의, 규칙 13에 맞게 좁힘
+V12_CODE_RULES_C1_NARROW = V12_CODE_RULES.replace(
+    """C-1 (R1/R5 경계): '한 입력에 두 값' 문제를 인지하고 다루다가 틀리면 R1,
+    역함수 존재 조건 자체를 인지하지 못한 채 통과·부정하면 R5.""",
+    """C-1 (R1/R5 경계): '한 입력에 두 값' 문제를 인지하고 다루다가 틀리면 R1,
+    역함수 존재 조건을 잘못 일반화한 진술(예: "함수니까 역함수가 있다")을 실제로 쓴 경우에만 R5.
+    그런 진술 없이 통과시킨 답안에는 R5를 추론으로 붙이지 않는다(판정 규칙 13).
+    단, 오류 찾기 문항에서 결론만 쓰고 이유를 쓰지 않은 답안은 판정 규칙 13에 따라
+    기준 답 줄의 코드를 붙이고 J0으로 기록한다.""")
+assert V12_CODE_RULES_C1_NARROW != V12_CODE_RULES
+
 V12_J_RULES = """J 판정 세부 규칙 (v1.2):
 1. 조건·이유를 명시했거나, 옳은 수학적 전개가 문항 목표의 조건을 완결되게 담으면 J2
    (유효한 반례 제시 포함 — 말로 풀지 않아도 된다).
@@ -69,7 +65,6 @@ V12_J_RULES = """J 판정 세부 규칙 (v1.2):
 
 
 def load_materials() -> dict:
-    """키트와 같은 구조의 dict (엑셀에서 로드)."""
     import rv2_codebook
     return rv2_codebook.get()
 
@@ -86,11 +81,21 @@ def _lines_for(mats: dict, problem_id: str) -> list:
 
 
 def allowed_codes(mats: dict, problem_id: str) -> list:
-    """이 문항에서 판정 가능한 R코드 집합 = 01시트 주_R코드 + 06시트 wrong일_때에 등장하는 코드."""
+    # 01시트 주_R코드 + 06시트 wrong일_때
     codes = set(re.findall(r"R\d+", _problem(mats, problem_id).get("주_R코드", "")))
     for r in _lines_for(mats, problem_id):
         codes |= set(re.findall(r"R\d+", r.get("wrong일_때", "") or ""))
     return sorted(codes, key=lambda c: int(c[1:]))
+
+
+def _other_codes_block(mats: dict, codes: list) -> str:
+    # 1.11 전용
+    rows = [r for r in mats["r_codebook"] if r["code"] not in codes and re.fullmatch(r"R\d+", str(r["code"]))]
+    lines = [f"{r['code']}. {r['name']}: {r['definition']}" for r in rows]
+    return ("아래 코드는 이 문항의 오류 코드가 아니다. lines[].code, main_error_code, code_candidates에는 쓰지 않는다.\n"
+            "wrong 줄인데 이 문항의 오류 코드로는 설명되지 않아 code를 비운 줄이 있고, 그 줄의 학생 문장이 아래 오개념에 "
+            "분명히 해당할 때만(판정 규칙 13처럼 인용할 수 있을 때만) other_code_candidates에 코드·그 줄 번호·근거를 적는다. "
+            "이 문항의 코드가 붙은 줄에는 적지 않는다. 해당하는 줄이 없으면 [].\n" + "\n".join(lines))
 
 
 def _codebook_block(mats: dict, codes: list) -> str:
@@ -103,6 +108,7 @@ def _codebook_block(mats: dict, codes: list) -> str:
             f"- 포함: {r['include']}\n"
             f"- 제외: {r['exclude']}\n"
             f"- 예시: {r['example']}"
+            + (f"\n- 주의: {r['caution']}" if r.get("caution") else "")
         )
     return "\n\n".join(out)
 
@@ -127,8 +133,14 @@ def _criteria_block(mats: dict, problem_id: str, with_codes: bool) -> str:
     return "\n".join(out)
 
 
+def _incomplete_rule_ref(mats: dict) -> str:
+    # 보통 '판정 규칙 12', 이름이 '답안 상태'로 바뀐 자료면 그걸로
+    nums = {str(r.get("번호")) for r in mats.get("prompt_rules", [])}
+    return "판정 규칙 '답안 상태'" if "답안 상태" in nums else "판정 규칙 12"
+
+
 def _rules_block(mats: dict, with_codes: bool) -> str:
-    skip_for_grade_only = {"5", "9", "10"}  # 코드 선택·오탐검사·피드백 관련 규칙은 3단계부터
+    skip_for_grade_only = {"5", "9", "10"}
     out = []
     for r in mats["prompt_rules"]:
         if not with_codes and str(r["번호"]) in skip_for_grade_only:
@@ -139,7 +151,8 @@ def _rules_block(mats: dict, with_codes: bool) -> str:
 
 SCHEMA_GRADE_ONLY = """{
  "lines": [{"no": 1, "student_text": "...", "matched_criterion": 2 또는 null,
-            "judgment": "ok|wrong|depends", "quote": "wrong이면 원문 인용, 아니면 null",
+            "judgment": "ok|wrong|depends", "violated_criterion": "wrong이면 이 줄의 오류가 어긴 기준 번호, 아니면 null",
+            "quote": "wrong이면 원문 인용, 아니면 null",
             "reason": "wrong이면 무엇이 왜 틀렸는지 한 문장", "depends_on": 원인 줄 번호 또는 null}],
  "math_result_correct": true,
  "input_status": "confirmed|not_attempted|unreadable",
@@ -148,27 +161,47 @@ SCHEMA_GRADE_ONLY = """{
 
 SCHEMA_WITH_CODEBOOK = """{
  "lines": [{"no": 1, "student_text": "...", "matched_criterion": 2 또는 null,
-            "judgment": "ok|wrong|depends", "code": "R코드 또는 null",
+            "judgment": "ok|wrong|depends", "violated_criterion": "wrong이면 이 줄의 오류가 어긴 기준 번호, 아니면 null",
+            "code": "R코드 또는 null",
             "quote": "wrong이면 원문 인용, 아니면 null",
             "reason": "판정 근거 한 문장", "depends_on": 원인 줄 번호 또는 null}],
- "main_error_code": "첫 독립 wrong 줄(wrong 줄이 없으면 오류인 누락 기준)의 R코드, 없으면 null",
+ "main_error_code": "첫 독립 wrong 줄의 R코드, 없으면 null",
  "justification_level": "J0|J1|J2|not_applicable",
+ "justification_reason": "J를 그렇게 판정한 근거 한 문장",
  "math_result_correct": true,
  "input_status": "confirmed|not_attempted|unreadable",
  "review_needed": false,
  "review_reason": "",
  "response_complete": true 또는 false (문항의 요구 항목을 모두 썼으면 true),
- "missing_criteria": [대응하는 학생 풀이가 없는 기준 번호들, 없으면 []]
+ "missing_criteria": [대응하는 학생 풀이가 없는 기준 번호들, 없으면 []],
+ "code_candidates": [{"code": "R코드", "reason": "근거 한 문장"}] (main_error_code 줄에 함께 성립한 다른 코드 후보, 없으면 [])
 }"""
 
 
 TOOL_NAME = "rv2_diagnose"
+
+# 1.3 출력 형식 규칙. 파싱용이고 판정 기준은 안 건드림
+#
+# 1.3에서 뺀 규칙. 줄 나누는 방식이 바뀌어 판정에 영향 갈 수 있어서 안 넣음
+# 넣으려면 "- lines의 각 원소는 ..." 다음 줄에 넣고 PORT_VERSION 올리기
+#   - 학생 답안의 줄 하나 = lines 원소 하나.
+#   - 여러 줄을 한 원소에 합치지 않는다.
+FORMAT_RULES = """<출력 형식 규칙>
+- lines의 각 원소는 반드시 위 구조의 객체다. 줄을 문자열로 요약해 넣지 않는다.
+- true/false는 따옴표 없는 불리언으로 쓴다 ("true" 같은 문자열 금지).
+- 필드에 값이 없으면 null을 쓴다 ("null" 같은 문자열 금지). 학생 답안을 인용할 때는 학생이 쓴 글자 그대로 쓴다.
+- judgment는 ok, wrong, depends 중 하나를 소문자로 쓴다.
+- 번호 필드(no, matched_criterion, violated_criterion, depends_on, missing_criteria의 원소)는 정수로 쓴다 (①, "3" 금지).
+- 도구를 호출할 수 없는 경우에만, 위 구조의 JSON 객체 하나를 ```json 블록으로 출력하고 그 밖에는 아무것도 쓰지 않는다.
+</출력 형식 규칙>"""
 
 _LINE_PROPS = {
     "no": {"type": "integer", "description": "줄 번호 (학생 번호 매김/줄바꿈 순서, 1부터)"},
     "student_text": {"type": "string"},
     "matched_criterion": {"type": ["integer", "null"], "description": "대응되는 기준 번호, 없으면 null"},
     "judgment": {"type": "string", "enum": ["ok", "wrong", "depends"]},
+    # 해당 기준(matched)이랑 어긴 기준(violated) 따로. 코드북의 error_criterion = matched_criterion
+    "violated_criterion": {"type": ["integer", "null"], "description": "wrong이면 이 줄의 오류가 어긴 기준 번호, 아니면 null"},
     "quote": {"type": ["string", "null"], "description": "wrong이면 학생 답안 원문 인용, 아니면 null"},
     "reason": {"type": ["string", "null"]},
     "depends_on": {"type": ["integer", "null"], "description": "depends면 원인 줄 번호"},
@@ -176,7 +209,7 @@ _LINE_PROPS = {
 
 
 def tool_schema(mode: str) -> dict:
-    """SCHEMA_* 텍스트와 같은 필드를 tool input_schema로."""
+    # SCHEMA_* 텍스트랑 같은 필드
     line_props = dict(_LINE_PROPS)
     props = {
         "math_result_correct": {"type": "boolean"},
@@ -186,17 +219,32 @@ def tool_schema(mode: str) -> dict:
     if mode == "with_codebook":
         line_props["code"] = {"type": ["string", "null"], "description": "R코드 또는 null"}
         props.update({
-            "main_error_code": {"type": ["string", "null"], "description": "첫 독립 wrong 줄(wrong 줄이 없으면 오류인 누락 기준)의 R코드, 없으면 null"},
+            "main_error_code": {"type": ["string", "null"], "description": "첫 독립 wrong 줄의 R코드, 없으면 null"},
             "justification_level": {"type": "string", "enum": ["J0", "J1", "J2", "not_applicable"]},
+            "justification_reason": {"type": "string", "description": "J를 그렇게 판정한 근거 한 문장"},
             "review_needed": {"type": "boolean"},
             "review_reason": {"type": "string"},
             "response_complete": {"type": "boolean",
                                   "description": "문항의 요구 항목을 모두 썼으면 true, 중단·누락이 있으면 false"},
             "missing_criteria": {"type": "array", "items": {"type": "integer"},
                                  "description": "대응하는 학생 풀이가 없는 기준 번호 (코드 아님, 피드백용). 없으면 []"},
+            "code_candidates": {"type": "array",
+                                "items": {"type": "object",
+                                          "properties": {"code": {"type": "string"}, "reason": {"type": "string"}},
+                                          "required": ["code"]},
+                                "description": "main_error_code 줄에 함께 성립한 다른 코드 후보와 근거, 없으면 []"},
         })
-        required += ["main_error_code", "justification_level", "review_needed",
-                     "response_complete", "missing_criteria"]
+        required += ["main_error_code", "justification_level", "justification_reason", "review_needed",
+                     "response_complete", "missing_criteria", "code_candidates"]
+        if OTHER_CODES and C1_NARROW:
+            props["other_code_candidates"] = {
+                "type": "array",
+                "items": {"type": "object",
+                          "properties": {"code": {"type": "string"}, "line": {"type": ["integer", "null"]},
+                                         "reason": {"type": "string"}},
+                          "required": ["code"]},
+                "description": "이 문항의 코드로 설명되지 않아 code를 비운 wrong 줄이 다른 R코드 오개념에 해당할 때 코드·그 줄 번호·근거, 없으면 []"}
+            required.append("other_code_candidates")
     else:
         props["notes"] = {"type": "string"}
     props["lines"] = {"type": "array", "items": {"type": "object", "properties": line_props,
@@ -206,6 +254,18 @@ def tool_schema(mode: str) -> dict:
         "description": "학생 답안을 줄별로 판정하고 (코드북 모드면) R코드·J수준을 기록한다.",
         "input_schema": {"type": "object", "properties": props, "required": required},
     }
+
+
+def _statement_extras(p: dict) -> str:
+    # RV2_STATEMENTS=sheet일 때만. 기본은 ""
+    out = ""
+    if "문항_원본" not in p:
+        return out
+    if p.get("표"):
+        out += "[표]\n" + "\n".join(" | ".join(r) for r in p["표"]) + "\n"
+    if p.get("제시_풀이"):
+        out += "[제시된 학생 풀이]\n" + "\n".join(p["제시_풀이"]) + "\n"
+    return out
 
 
 def build_prompt(mats: dict, problem_id: str, mode: str = "with_codebook") -> dict:
@@ -228,13 +288,16 @@ def build_prompt(mats: dict, problem_id: str, mode: str = "with_codebook") -> di
     parts.append(
         "<문항>\n"
         f"{p['문항']}\n"
+        + _statement_extras(p) +
         f"정답: {p['정답']} / 요구 항목: {p['required_evidence']}\n"
         "</문항>"
     )
     parts.append("<줄별 기준 판정표>\n" + _criteria_block(mats, problem_id, with_codes) + "\n</줄별 기준 판정표>")
     parts.append("<판정 규칙>\n" + _rules_block(mats, with_codes) + "\n</판정 규칙>")
     if with_codes:
-        parts.append(V12_CODE_RULES)
+        parts.append(V12_CODE_RULES_C1_NARROW if C1_NARROW else V12_CODE_RULES)
+        if OTHER_CODES and C1_NARROW:
+            parts.append("<다른 R코드 오개념 (기록용)>\n" + _other_codes_block(mats, codes) + "\n</다른 R코드 오개념 (기록용)>")
 
     steps = [
         "1) 학생 답안을 줄로 나눈다 (학생의 번호 매김 또는 줄바꿈을 따른다)",
@@ -245,25 +308,32 @@ def build_prompt(mats: dict, problem_id: str, mode: str = "with_codebook") -> di
         steps += [
             "3) wrong 줄에는 원문 인용과 함께 코드 부여."
             " 기준 판정표로 설명되지 않는 오류는 코드를 억지로 고르지 말고 review_needed=true",
+            # 누락은 인용할 원문이 없음
             "4) 학생 풀이가 대응하지 않는 기준은 wrong 줄로 만들지 말고 missing_criteria에 기준 번호를 적는다"
-            " (인용할 원문이 없으므로). 그 누락이 기준 판정표의 'wrong일 때'에 해당하는 오류이면"
-            " 그 코드를 main_error_code에 적고, 그렇지 않은 누락·중단은 코드 없이"
-            " response_complete=false로만 기록한다 (판정 규칙 12)",
+            " (인용할 원문이 없으므로). 누락·중단은 코드 없이"
+            f" response_complete=false로만 기록한다 ({_incomplete_rule_ref(mats)})",
             "5) 풀이 전체의 근거 수준(J) 판정",
         ]
         schema = SCHEMA_WITH_CODEBOOK
+        if OTHER_CODES and C1_NARROW:
+            schema = schema.rstrip()[:-1].rstrip() + (',\n "other_code_candidates": [{"code": "R코드", "line": 줄 번호, "reason": "근거 한 문장"}]'
+                                                      ' (이 문항의 코드로 설명되지 않아 code를 비운 wrong 줄이 다른 R코드 오개념에 해당할 때만, 없으면 [])\n}')
     else:
         steps += ["3) wrong 줄에는 원문 인용과 함께 무엇이 왜 틀렸는지 한 문장으로 서술"]
         schema = SCHEMA_GRADE_ONLY
     parts.append("판정 절차:\n" + "\n".join(steps))
     parts.append(f"반드시 {TOOL_NAME} 도구로만 응답하세요. 필드 구조:\n" + schema)
+    parts.append(FORMAT_RULES)
     parts.append("<학생 답안>\n{STUDENT_ANSWER}\n</학생 답안>")
 
     return {
         "system": system,
         "user_template": "\n\n".join(parts),
         "version": f"{mats.get('codebook_version') or CODEBOOK_VERSION}-{mode}-{BUILDER_VERSION}"
-                   f"-{PORT_VERSION}-x{mats.get('xlsx_sha8', 'na')}",
+                   f"-{PORT_VERSION}-x{mats.get('xlsx_sha8', 'na')}"
+                   # 문항지 발문이면 -s
+                   + (f"-s{(mats.get('additions') or {}).get('patches_sha8')}"
+                      if (mats.get('additions') or {}).get('statement_patched') else ""),
         "allowed_codes": codes,
         "problem_id": problem_id,
     }

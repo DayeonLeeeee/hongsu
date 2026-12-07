@@ -5,382 +5,1908 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#5B5FEF">
+<meta name="theme-color" content="#1E3B34">
 <link rel="manifest" href="/manifest.json">
 <title>Hongik수학</title>
 <style>
-:root{--pri:#5B5FEF;--prid:#4245C9;--pris:#EEEEFD;--bg:#F6F6FC;--card:#fff;--bdr:#E9E9F5;--tx:#20212E;--sub:#767893;--ok:#17A673;--oks:#E7F8F1;--err:#E6493C;--errs:#FDEBEA;--warn:#F0A93C}
+@font-face{font-family:'Pretendard';font-weight:400;font-style:normal;font-display:swap;src:url('/static/fonts/Pretendard-Regular.subset.woff2') format('woff2')}
+@font-face{font-family:'Pretendard';font-weight:500;font-style:normal;font-display:swap;src:url('/static/fonts/Pretendard-Medium.subset.woff2') format('woff2')}
+@font-face{font-family:'Pretendard';font-weight:700;font-style:normal;font-display:swap;src:url('/static/fonts/Pretendard-Bold.subset.woff2') format('woff2')}
+@font-face{font-family:'Pretendard';font-weight:800;font-style:normal;font-display:swap;src:url('/static/fonts/Pretendard-ExtraBold.subset.woff2') format('woff2')}
+@font-face{font-family:'Tuktakpotato';font-weight:400;font-style:normal;font-display:swap;src:url('/static/fonts/Tuktakpotato.subset.woff2') format('woff2')}
+
+:root{
+  --board:#1E3B34; --board-line:#2C4C44; --board-edge:#18302A;
+  --chalk:#ECEDE4; --chalk-dim:#A9B5AC; --yellow:#F2D35B; --pink:#EE7B6A;
+  --paper:#FFFFFF; --ink:#1B2622; --ink-soft:#5E6B66; --rule:#E7E9E3; --wrong-bg:#FDF1EE;
+  /* 결과 화면 글자색. 스케치 색은 대비가 부족해서 조금 어둡게 */
+  --ink-dim:#6A7570;   /* 4.78:1 */
+  --pink-ink:#AD4535;  /* 5.16:1 */
+  --pad:56px;
+  --font:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
+}
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{font-family:'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;background:var(--bg);color:var(--tx);overflow-x:hidden;min-height:100vh;min-height:100dvh}
+html{background:var(--paper)}
+body{font-family:var(--font);background:var(--paper);color:var(--ink);overflow-x:hidden;
+  min-height:100vh;min-height:100dvh;-webkit-font-smoothing:antialiased;letter-spacing:-0.01em;
+  max-width:800px;margin:0 auto;caret-color:var(--ink)}
+::selection{background:var(--board);color:var(--chalk)}
+button,input{font:inherit;color:inherit;letter-spacing:inherit}
+button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.board :focus-visible,.cq :focus-visible{outline-color:var(--chalk)}
+.potato{font-family:'Tuktakpotato',var(--font);font-weight:400;letter-spacing:0}
+[hidden]{display:none !important}
+
 .screen{display:none;flex-direction:column;min-height:100vh;min-height:100dvh}
 .screen.active{display:flex}
-.topbar{padding:16px 20px 8px;position:sticky;top:0;background:var(--bg);z-index:10}
-.back{font-size:13px;color:var(--sub);font-weight:600;cursor:pointer;border:none;background:none;padding:4px 0}
-.title{font-size:20px;font-weight:800;margin-top:4px}
-.sub{font-size:13px;color:var(--sub);margin-top:2px}
-.scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 20px 100px}
-.card{background:var(--card);border:1px solid var(--bdr);border-radius:16px;padding:14px;margin-bottom:10px}
-.chip{display:inline-block;font-size:11px;font-weight:800;padding:3px 8px;border-radius:8px}
-.chip-u{background:#5B5FEF1a;color:#5B5FEF}.chip-d{background:var(--bg);color:var(--sub)}
-.chip-h{background:#E6493C1a;color:#E6493C}
-.btn{border:none;border-radius:14px;padding:14px;font-size:15px;font-weight:800;cursor:pointer;width:100%;text-align:center}
-.btn-pri{background:var(--pri);color:#fff}.btn-dark{background:var(--tx);color:#fff}
-.btn-sec{background:var(--card);border:1px solid var(--bdr);color:var(--tx)}
-.btn-sm{padding:8px 14px;font-size:13px;border-radius:10px}
-.bottom{position:fixed;bottom:0;left:0;right:0;padding:12px 20px;padding-bottom:max(12px,env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--bdr);z-index:20;display:flex;gap:10px}
-.bottom .btn{flex:1}
-.tag-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
-.stat-row{display:flex;gap:10px;margin-bottom:16px}
-.stat-box{flex:1;border-radius:16px;padding:14px}
-.stat-n{font-size:24px;font-weight:800;margin-top:4px}
-.stat-l{font-size:12px;font-weight:700}
-.input-row{display:flex;gap:8px}
-.input-row input{flex:1;border:1px solid var(--bdr);border-radius:100px;padding:11px 16px;font-size:13px;outline:none;background:var(--card)}
-.send-btn{width:42px;height:42px;border-radius:100%;background:var(--pri);border:none;color:#fff;font-size:16px;font-weight:700;cursor:pointer}
-.msg{max-width:85%;border-radius:12px;padding:9px 12px;margin-bottom:6px;font-size:13px;line-height:1.5}
-.msg-u{align-self:flex-end;background:var(--pri);color:#fff}
-.msg-a{align-self:flex-start;background:var(--bg)}
-.step-card{border:1px solid var(--bdr);border-radius:14px;overflow:hidden;background:var(--card);margin-bottom:10px}
-.step-row{display:flex;gap:10px;padding:12px;border-bottom:1px solid var(--bdr)}
-.step-row:last-child{border-bottom:none}
-.step-row.wrong{background:var(--errs)}
-.step-icon{width:24px;height:24px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;flex-shrink:0}
-.dist-row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
-.dist-bar-bg{flex:1;height:16px;background:var(--bg);border-radius:4px;overflow:hidden}
-.dist-bar{height:100%;border-radius:4px}
-.feedback-card{background:var(--pris);border-radius:14px;padding:14px}
-.canvas-preview{background:#fff;border:2px dashed var(--bdr);border-radius:12px;min-height:180px;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;margin-bottom:10px;position:relative}
-.canvas-preview img{width:100%;display:block}
-.canvas-preview .placeholder{color:var(--sub);font-size:14px;font-weight:600}
-.canvas-full{position:fixed;inset:0;background:#fff;z-index:100;display:none;flex-direction:column}
+
+/* 판 */
+.board{position:relative;flex:none;background:var(--board);color:var(--chalk);
+  padding:0 var(--pad) 58px;min-height:508px}
+.board::after{content:"";position:absolute;left:0;right:0;bottom:0;height:10px;background:var(--board-edge)}
+.ticks{display:flex;gap:8px;padding-top:20px}
+.ticks i{flex:1;height:4px;border-radius:2px;background:var(--board-line)}
+.ticks i.done{background:var(--chalk-dim)}
+.ticks i.now{background:var(--yellow)}
+.meta{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:18px;min-height:44px;
+  font-size:17px;font-weight:500;color:var(--chalk-dim);font-variant-numeric:tabular-nums}
+.meta b{color:var(--chalk);font-weight:700}
+.meta .sep{margin:0 8px}
+.meta-link{font-size:17px;font-weight:700;color:var(--chalk-dim);padding:10px 0 10px 12px;text-decoration:underline;text-underline-offset:5px}
+.num{margin-top:44px;display:flex;align-items:baseline;gap:14px}
+.num strong{font-size:112px;line-height:.9;font-weight:800;color:var(--yellow);letter-spacing:-0.04em;font-variant-numeric:tabular-nums}
+.num strong.potato{font-size:124px;font-weight:400;letter-spacing:0;line-height:.86}
+.num span{font-size:22px;font-weight:500;color:var(--chalk-dim)}
+.nw{white-space:nowrap}
+.rad{white-space:nowrap}
+.rad-b{display:inline-block;border-top:.065em solid currentColor;padding:0 .08em 0 .06em;margin-left:-.06em;line-height:1}
+.frac{display:inline-flex;flex-direction:column;align-items:center;vertical-align:middle;font-size:.74em;line-height:1.1;margin:0 .12em;position:relative;top:-.08em}
+.frac .fn{border-bottom:.09em solid currentColor;padding:0 .18em}
+.frac .fd{padding:0 .18em}
+.statement{white-space:pre-line;margin-top:36px;font-size:27px;line-height:1.75;font-weight:500;color:var(--chalk);
+  word-break:keep-all;overflow-wrap:anywhere;max-width:660px;white-space:pre-line}
+.num strong.write-on{animation:write-on .52s cubic-bezier(.16,1,.3,1) both}
+@keyframes write-on{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@media (prefers-reduced-motion:reduce){.num strong.write-on{animation:none}}
+/* 문항 그림(2x2) */
+.figs{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 24px;margin-top:28px;max-width:560px}
+.fig{display:flex;flex-direction:column;gap:6px;margin:0}
+.fig svg{display:block;width:100%;height:auto;aspect-ratio:1;background:var(--paper);border-radius:12px}
+.fig .ax{fill:none;stroke:var(--rule);stroke-width:1.5}
+.fig .cv{fill:none;stroke:var(--ink);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
+.sync-badge{margin:10px 0 0;font-size:13px;color:var(--ink-soft)}
+.figs.one{grid-template-columns:1fr;max-width:400px}
+/* 묶음 그림 1x4 */
+.figs.row4{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:760px}
+.figs.row4 .tile{display:block;width:100%;aspect-ratio:593/680;background-color:#fff;background-repeat:no-repeat;background-size:200% 200%;border-radius:10px}
+/* 첫 화면에 다 보이게 */
+.figs.one .fig{align-items:flex-start}
+.figs.one img{width:auto;height:auto;max-width:100%;max-height:max(240px,calc(100vh - 470px))}
+.fig img{display:block;width:100%;height:auto;background:#fff;border-radius:12px}
+.fig-src{grid-column:1/-1;margin:0;font-size:14px;color:var(--chalk)}
+.fig figcaption{font-size:30px;line-height:1;font-weight:700;color:var(--chalk)}  /* ㄱ~ㄹ은 대체 글꼴이라 작아 보임 */
+.board.compact .figs,.board.compact .extras{display:none}
+/* 함숫값 표, 제시 풀이 */
+.extras{margin-top:22px;max-width:720px}
+.ptable-wrap{overflow-x:auto}
+.ptable{border-collapse:collapse;font-size:20px;color:var(--chalk);background:transparent}
+.ptable th,.ptable td{border:1.5px solid rgba(255,255,255,.38);padding:6px 18px;text-align:center;font-weight:600;min-width:48px}
+.ptable th{font-weight:700}
+.given-steps{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 24px;font-size:20px;line-height:1.55;color:var(--chalk)}
+.given-steps li{display:flex;gap:8px;min-width:0}
+.given-steps li:first-child{grid-column:1 / -1}
+.given-steps .gs-n{flex:0 0 auto;font-weight:700;font-size:1.2em;line-height:1.3}
+.modal-board .extras{margin-top:16px}
+.cq .cq-extra{display:none;grid-column:1 / -1;margin-top:8px}
+.cq.expanded .cq-extra{display:block}
+.cq .extras{margin-top:0}
+.cq .ptable,.cq .given-steps{font-size:17px}
+.cq .ptable th,.cq .ptable td{padding:3px 14px}
+.cq .figs{display:none;max-width:420px;margin-top:10px}
+.cq.expanded .figs{display:grid}
+/* 필기 화면 위 문제 칸. 펼쳐도 쓸 자리는 남게 */
+.cq .figs.strip-wrap{max-width:none;grid-column:1 / -1}
+.cq.expanded .figs.strip-wrap{display:block}
+.cq .strip{display:flex;gap:10px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;touch-action:pan-x;padding-bottom:6px;cursor:grab}
+.cq .strip .tile{flex:0 0 auto;height:min(210px,24vh);background-color:#fff;background-repeat:no-repeat;border-radius:10px;scroll-snap-align:start}
+.cq .strip img.tile{width:auto;object-fit:contain}
+.cq .strip-wrap .fig-src{margin-top:6px}
+/* 작은 판 (인식 확인, 채점 중) */
+.board.compact{min-height:0;padding-bottom:36px}
+.board.compact .num{display:none}
+.board.compact .statement{margin-top:16px;font-size:21px;line-height:1.65;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+
+/* 연습장 */
+.note{flex:1;display:flex;flex-direction:column;padding:40px var(--pad) 172px}
+.note-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:14px}
+.note-head h2{font-size:20px;font-weight:700}
+.note-head p{font-size:16px;color:var(--ink-soft)}
+.text-btn{font-size:17px;font-weight:700;color:var(--ink);padding:10px 0;text-decoration:underline;
+  text-decoration-color:var(--ink-soft);text-underline-offset:5px;text-decoration-thickness:1.5px}
+.text-btn:disabled{color:var(--ink-soft);cursor:default}
+.head-actions{display:flex;gap:24px;align-items:baseline}
+
+/* 풀이 미리보기 */
+.preview{flex:1;min-height:380px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;
+  border:2px dashed var(--chalk-dim);border-radius:12px;padding:32px;text-align:left;width:100%;overflow:hidden;position:relative}
+.preview .ph-title{font-size:23px;font-weight:700;color:var(--ink)}
+.preview .ph-sub{margin-top:8px;font-size:18px;line-height:1.6;color:var(--ink-soft);word-break:keep-all}
+.preview.filled{border:1.5px solid var(--rule);padding:0}
+.preview.filled img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top left;display:block}
+/* 2차 */
+.preview .edit-cue{position:absolute;right:16px;top:16px;z-index:1;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;
+  background:var(--ink);color:var(--chalk);font-size:17px;font-weight:700}
+.preview .edit-cue svg{width:18px;height:18px;stroke:currentColor;stroke-width:2.2;fill:none}
+
+/* 줄 목록 */
+.lines{list-style:none;border-top:1px solid var(--rule)}
+.lines li{display:grid;grid-template-columns:44px 1fr;align-items:center;min-height:66px;padding:12px 0;
+  border-bottom:1px solid var(--rule);font-size:23px;font-weight:500;line-height:1.5}
+.lines .n{font-size:16px;font-weight:700;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.lines .t{overflow-wrap:anywhere}
+.lines.waiting li{border-bottom-style:dashed}
+.lines.waiting li .t{height:14px;width:62%;border-radius:7px;background:var(--rule)}
+.lines.waiting li:nth-child(2) .t{width:48%}
+.lines.waiting li:nth-child(3) .t{width:70%}
+.status{margin-top:20px;font-size:18px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
+.status strong{color:var(--ink);font-weight:700}
+
+/* 입력 칸 */
+.field{flex:1;min-width:0;height:60px;border:1.5px solid var(--ink-soft);border-radius:12px;padding:0 18px;
+  font-size:19px;background:var(--paper);outline:none}
+.field::placeholder{color:var(--ink-soft)}
+.field:focus{border-color:var(--board);box-shadow:0 0 0 2px var(--board)}
+.btn-line{flex:none;height:60px;padding:0 24px;border:1.5px solid var(--ink);border-radius:12px;
+  font-size:19px;font-weight:700;color:var(--ink);background:var(--paper)}
+.btn-line:disabled{border-color:var(--rule);color:var(--ink-soft);cursor:default}
+
+/* 줄 수정 */
+.edit-lines li{grid-template-columns:44px 1fr auto;column-gap:12px;align-items:start;padding:10px 0}
+.edit-lines .n{padding-top:15px}
+.line-input{display:block;width:100%;min-height:56px;resize:none;overflow:hidden;border:1.5px solid var(--ink-soft);
+  border-radius:12px;padding:12px 16px;font:500 23px/1.5 var(--font);letter-spacing:inherit;background:var(--paper);color:var(--ink);outline:none}
+.line-input:focus{border-color:var(--board);box-shadow:0 0 0 3px var(--board)}
+.line-del{min-width:56px;min-height:56px;padding:0 8px;font-size:17px;font-weight:700;color:var(--ink);
+  text-decoration:underline;text-decoration-color:var(--ink-soft);text-underline-offset:5px;text-decoration-thickness:1.5px}
+.line-del:disabled{opacity:.35;text-decoration:none;cursor:default}
+.retry-ref{margin:0 0 20px;padding-bottom:4px}
+.retry-ref .ref-title{font-size:17px;font-weight:700;color:var(--ink-soft);margin-bottom:4px}
+.retry-ref .ref-q{margin:18px 0 4px;font-size:19px;font-weight:700;line-height:1.55;color:var(--ink)}
+.cref{background:var(--paper);border-bottom:1.5px solid var(--rule);padding:0 20px;max-height:46vh;overflow:auto}
+.cref summary{min-height:48px;display:flex;align-items:center;font-size:17px;font-weight:700;color:var(--ink);cursor:pointer}
+.cref .retry-ref{margin:0;padding-bottom:16px}
+.sym-bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.sym-bar .sym{min-width:48px;min-height:48px;padding:0 10px;border:1.5px solid var(--ink-soft);border-radius:12px;background:var(--paper);
+  color:var(--ink);font:600 22px/1 var(--font);cursor:pointer}
+.sym-bar .sym:active{background:var(--rule)}
+.sym-label{flex-basis:100%;font-size:15px;color:var(--ink-soft)}
+.line-add{display:block;width:100%;height:56px;margin-top:16px;font-size:19px}
+.line-msg{margin-top:14px;font-size:17px;line-height:1.6;color:var(--ink-soft);min-height:26px}
+.line-msg .text-btn{padding:10px 8px;margin-left:4px}
+.line-help{margin-top:12px;font-size:17px;font-weight:700;color:var(--ink)}
+
+/* 하단 주 버튼 */
+.action{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:800px;z-index:20;
+  background:var(--paper);padding:20px var(--pad) max(40px,env(safe-area-inset-bottom))}
+.btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;height:76px;
+  border:0;border-radius:16px;background:var(--yellow);color:var(--ink);
+  font:800 24px/1 var(--font);letter-spacing:-0.01em}
+.btn svg{width:24px;height:24px;stroke:currentColor;stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.btn:active:not(:disabled){filter:brightness(.94)}
+a.btn{text-decoration:none}
+.survey-back{align-self:flex-start;min-height:48px;margin-top:12px}
+.btn:disabled{background:var(--rule);color:var(--ink-soft);cursor:default}
+
+/* 시작 */
+.board.start{min-height:620px;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:72px}
+.start-top{margin-bottom:auto;padding-bottom:28px}
+.start-title{font-size:76px;line-height:1.15;color:var(--chalk);word-break:keep-all;text-wrap:balance}
+.start-sub{margin-top:28px;font-size:22px;line-height:1.65;font-weight:500;color:var(--chalk-dim);word-break:keep-all;max-width:560px}
+.id-label{display:block;font-size:20px;font-weight:700;margin-bottom:12px}
+.id-field{height:76px;font-size:28px;font-weight:700;padding:0 24px;width:100%;flex:none;letter-spacing:.02em}
+.id-help{margin-top:12px;font-size:17px;line-height:1.6;color:var(--ink-soft)}
+
+/* 필기 오버레이 */
+.canvas-full{position:fixed;inset:0;background:var(--paper);z-index:100;display:none;flex-direction:column}
 .canvas-full.active{display:flex}
-.canvas-toolbar{display:flex;gap:6px;padding:10px 16px;padding-top:max(10px,env(safe-area-inset-top));background:#f5f5f5;border-bottom:1px solid var(--bdr);align-items:center;z-index:10}
-.canvas-toolbar .tb{height:36px;border-radius:10px;border:1px solid var(--bdr);background:#fff;font-size:13px;font-weight:700;padding:0 12px;cursor:pointer;display:flex;align-items:center;gap:4px}
-.canvas-toolbar .tb.active{background:var(--pri);color:#fff;border-color:var(--pri)}
-.draw-area{flex:1;overflow:hidden;touch-action:none;cursor:crosshair}
-.loading{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:60px 20px}
-.spinner{width:32px;height:32px;border:3px solid var(--bdr);border-top-color:var(--pri);border-radius:50%;animation:spin .8s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.correct-box{display:flex;flex-direction:column;align-items:center;justify-content:center;flex:1;gap:8px}
-.sol-step{background:var(--card);border:1px solid var(--bdr);border-radius:16px;padding:16px;margin-bottom:12px}
-.sol-num{width:28px;height:28px;border-radius:14px;background:var(--pri);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:800}
-.sol-formula{background:var(--bg);border-radius:10px;padding:12px;margin-top:8px;font-size:15px;text-align:center}
-/* 문제 상세: 상단 문항 고정 + 하단 풀이 영역 스크롤 */
-.detail-question{padding:0 20px 12px;background:var(--bg);border-bottom:1px solid var(--bdr);max-height:38vh;overflow-y:auto;flex-shrink:0}
-.detail-answer{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 20px 100px;background:var(--card)}
-.detail-answer .canvas-preview{min-height:calc(100vh - 420px)}
-/* 캔버스: 툴바 아래 문항 스트립 */
-.canvas-question{background:var(--pris);border-bottom:1px solid var(--bdr);padding:8px 16px;font-size:12px;color:var(--tx);cursor:pointer;flex-shrink:0;position:relative;line-height:1.4}
-.canvas-question .cq-label{font-size:10px;font-weight:800;color:var(--prid);margin-right:6px}
-.canvas-question .cq-text{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.canvas-question.expanded .cq-text{-webkit-line-clamp:unset;overflow:visible}
-.canvas-question .cq-toggle{position:absolute;right:12px;top:8px;font-size:10px;color:var(--sub);font-weight:700}
+.canvas-toolbar{display:flex;gap:10px;align-items:center;padding:12px 20px;padding-top:max(12px,env(safe-area-inset-top));
+  background:var(--paper);border-bottom:1px solid var(--rule);z-index:10}
+.canvas-toolbar .tb{height:52px;padding:0 20px;border-radius:12px;border:1.5px solid var(--rule);background:var(--paper);
+  font-size:17px;font-weight:700;color:var(--ink);display:flex;align-items:center}
+.canvas-toolbar .tb.active{background:var(--ink);border-color:var(--ink);color:var(--chalk)}
+.canvas-toolbar .tb-done{background:var(--board);border-color:var(--board);color:var(--chalk);padding:0 28px}
+.canvas-toolbar .gap{flex:1}
+.canvas-toolbar .div{width:1px;height:32px;background:var(--rule);margin:0 4px}
+.cq{background:var(--board);color:var(--chalk);padding:14px 24px 16px;flex-shrink:0;display:grid;
+  grid-template-columns:1fr auto;gap:6px 16px;align-items:start;cursor:pointer;text-align:left;width:100%;border-bottom:4px solid var(--board-edge)}
+.cq-label{font-size:16px;font-weight:700;color:var(--chalk-dim);grid-column:1}
+.cq-text{grid-column:1;font-size:23px;line-height:1.55;font-weight:500;word-break:keep-all;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.cq.expanded .cq-text{-webkit-line-clamp:unset;overflow:visible}
+.cq-toggle{grid-column:2;grid-row:1 / span 2;display:flex;align-items:center;gap:6px;font-size:16px;font-weight:700;color:var(--chalk-dim);padding:2px 0}
+.cq-toggle svg{width:18px;height:18px;stroke:currentColor;stroke-width:2.2;fill:none;transition:transform .2s ease-out}
+.cq.expanded .cq-toggle svg{transform:rotate(180deg)}
+.cq.no-toggle{cursor:default}
+.cq.no-toggle .cq-toggle{display:none}
+/* 필기 칸. 손으로 넘기면 쓰다가 자꾸 내려가서 버튼으로만 넘김 */
+.draw-wrap{flex:1;position:relative;min-height:0;display:flex}
+.draw-area{flex:1;overflow-x:hidden;overflow-y:hidden;touch-action:none;cursor:crosshair;position:relative;overscroll-behavior:contain}
+.draw-area canvas{display:block;touch-action:none;background-color:#fff;background-repeat:repeat-y}
+/* 지우개 범위 표시 */
+.eraser-ring{position:absolute;left:0;top:0;border:2px solid var(--ink);border-radius:50%;background:rgba(255,255,255,.35);pointer-events:none;z-index:4;display:none}
+html.canvas-open,html.canvas-open body{overflow:hidden;overscroll-behavior:none}
+.page-nav{position:absolute;right:16px;bottom:16px;display:flex;flex-direction:column;gap:10px;z-index:5}
+.page-nav button{width:72px;height:64px;border-radius:14px;border:1.5px solid var(--rule);background:rgba(255,255,255,.92);
+  font-size:16px;font-weight:700;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.page-nav button svg{width:22px;height:22px;stroke:currentColor;stroke-width:2.4;fill:none}
+.page-nav button:disabled{opacity:.35}
+.canvas-toolbar .tb-hint{font-size:14px;color:var(--ink-soft);margin-right:4px;flex:0 1 auto;min-width:0;text-align:right;line-height:1.35;word-break:keep-all}
+/* 좁은 화면: 버튼 글자 안 꺾이게 */
+.canvas-toolbar .tb{white-space:nowrap;flex-shrink:0}
+@media (max-width:640px){.canvas-toolbar .tb-hint{display:none}.canvas-toolbar{gap:8px;padding-left:12px;padding-right:12px}.canvas-toolbar .tb{padding:0 14px}}
+
+.action-row{display:flex;gap:16px}
+.action-row .btn{flex:1;width:auto}
+.action-row .btn-line{height:76px;border-radius:16px;padding:0 32px;font-size:22px}
+.start-warn{margin-top:20px;font-size:17px;font-weight:700;color:var(--ink)}
+.dev-tools{margin-top:28px}
+
+/* 채점 중 */
+.status.failed strong{display:block;font-size:24px;margin-bottom:6px}
+
+/* 결과 */
+.headline{font-size:44px;line-height:1.25;color:var(--ink);margin-bottom:28px;word-break:keep-all}
+.result-lines li{grid-template-columns:44px 1fr auto;position:relative}
+.result-lines .ok{width:22px;height:22px;stroke:var(--ink-soft);stroke-width:2.2;fill:none;margin-left:16px}
+.result-lines li.wrong{background:var(--wrong-bg);margin:0 calc(-1 * var(--pad));padding-left:var(--pad);padding-right:var(--pad)}
+.result-lines li.wrong::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--pink)}
+.result-lines li.wrong .n{color:var(--pink-ink)}
+.result-lines li.wrong .t{position:relative}
+/* 틀린 줄 물결 밑줄. 투명하게 겹친 층에만 그림 */
+.result-lines .wave{position:absolute;inset:0;color:transparent;pointer-events:none;user-select:none;
+  text-decoration:underline wavy var(--pink);text-decoration-thickness:2px;text-underline-offset:9px;text-decoration-skip-ink:none}
+.result-lines .wave.draw{animation:wave-draw .62s cubic-bezier(.16,1,.3,1) .35s both}
+@keyframes wave-draw{from{clip-path:inset(-6px 100% -24px 0)}to{clip-path:inset(-6px 0 -24px 0)}}
+@media (prefers-reduced-motion:reduce){.result-lines .wave.draw{animation:none}}
+.result-lines .tag{display:flex;align-items:center;gap:6px;margin-left:16px;white-space:nowrap;
+  font-size:15px;font-weight:700;color:var(--pink-ink)}
+.result-lines .tag::before{content:"";width:8px;height:8px;border-radius:4px;background:var(--pink)}
+.result-lines li.dep,.result-lines li.dep .n{color:var(--ink-dim)}
+.result-lines .aff{grid-column:2 / -1;margin-top:4px;font-size:15px;line-height:1.5;font-weight:500;color:var(--ink-dim);word-break:keep-all}
+.result-lines .ex{grid-column:2 / -1;margin-top:6px;font-size:18px;line-height:1.6;font-weight:400;color:var(--ink-soft);word-break:keep-all}
+.msg{margin-top:36px}
+.msg-body > p{font-size:24px;line-height:1.6;font-weight:700;color:var(--ink);word-break:keep-all}
+.msg-body > p.q{margin-top:14px;font-size:20px;line-height:1.6;font-weight:500;color:var(--ink);word-break:keep-all}
+.hint-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:20px}
+.hint-card{display:inline-flex;align-items:center;min-height:44px;padding:0 4px 0 0;font-size:16px;font-weight:500;color:var(--ink-soft)}
+.hint-btn{display:inline-flex;align-items:center;gap:8px;height:56px;font-size:19px}
+.hint-btn svg{width:18px;height:18px;stroke:currentColor;stroke-width:2.4;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.hint-title{font-size:30px;font-weight:800;margin-bottom:20px}
+.msg-body > p.hint-q1{font-size:18px;line-height:1.6;font-weight:400;color:var(--ink-soft);word-break:keep-all}
+.msg-body > p.hint-q2{margin-top:14px;font-size:24px;font-weight:700;line-height:1.55;color:var(--ink);word-break:keep-all}
+.msg-body small{display:block;margin-top:6px;font-size:17px;font-weight:400;color:var(--ink-soft)}
+.focus{list-style:none;margin-top:16px;display:flex;flex-direction:column;gap:8px}
+.focus li{position:relative;padding-left:18px;font-size:18px;line-height:1.6;color:var(--ink);word-break:keep-all}
+.focus li::before{content:"";position:absolute;left:0;top:.7em;width:7px;height:7px;border-radius:2px;background:var(--board)}
+.more{margin-top:14px}
+.more summary{display:inline-flex;align-items:center;gap:6px;padding:10px 0;cursor:pointer;list-style:none;
+  font-size:17px;font-weight:700;color:var(--ink)}
+.more summary::-webkit-details-marker{display:none}
+.more summary svg{width:18px;height:18px;stroke:currentColor;stroke-width:2.2;fill:none;transition:transform .2s ease-out}
+.more[open] summary svg{transform:rotate(180deg)}
+.more p{margin-top:4px;font-size:18px;line-height:1.7;color:var(--ink);word-break:keep-all;white-space:pre-line}
+.diag{margin-top:32px;border:1.5px dashed var(--ink-soft);border-radius:12px;padding:16px 20px;
+  display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:16px;line-height:1.6}
+.diag dt{font-weight:700;color:var(--ink-soft)}
+
+/* 해설 */
+.sol-block{padding:20px 0;border-top:1px solid var(--rule)}
+.sol-block:last-child{border-bottom:1px solid var(--rule)}
+.sol-block h3{font-size:17px;font-weight:700;color:var(--ink-soft)}
+.sol-block p{margin-top:8px;font-size:24px;line-height:1.6;font-weight:700;word-break:keep-all;overflow-wrap:anywhere}
+.sol-block p.model{font-size:20px;font-weight:500;white-space:pre-wrap}
+
+/* 끝 */
+.board.start.end-board{flex:1;min-height:0;padding-bottom:max(120px,14dvh)}
+.end-screen{height:100vh;height:100dvh;overflow:hidden}
+.board.start.end-head{min-height:0;padding-top:56px;padding-bottom:44px}
+.end-head .start-title{font-size:64px}
+.end-head .start-sub{margin-top:0;font-size:20px}
+.end-note{flex:1;min-height:0;overflow-y:auto;padding:12px var(--pad) max(132px,16dvh)}
+.res-list{list-style:none;border-top:1px solid var(--rule)}
+.res{border-bottom:1px solid var(--rule)}
+.res-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;width:100%;min-height:60px;padding:8px 0;text-align:left}
+.res-n{font-size:20px;font-weight:700}
+.res-v{font-size:28px;font-weight:700;color:var(--ink);text-align:right;line-height:1}
+.res-alt{margin-top:8px;font-size:17px;color:var(--ink-soft)}
+.res-act{text-align:right;font-size:16px;font-weight:500;color:var(--ink-soft);text-decoration:underline;text-underline-offset:4px;margin-right:4px}
+.modal{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:24px}
+.modal-backdrop{position:absolute;inset:0;background:rgba(27,38,34,.6)}
+.modal-card{position:relative;display:flex;flex-direction:column;width:100%;max-width:720px;max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);
+  background:var(--paper);border-radius:16px;overflow:hidden;outline:none}
+.modal-head{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 24px 8px 32px;background:var(--board);color:var(--chalk);flex:none}
+.modal-head h2{font-size:22px;font-weight:700}
+.modal-close{min-width:64px;min-height:48px;color:var(--chalk);text-decoration-color:var(--chalk-dim)}
+.modal-scroll{overflow-y:auto;overscroll-behavior:contain}
+.modal-board{background:var(--board);color:var(--chalk);padding:4px 32px 32px}
+.modal-board .statement{margin-top:8px;font-size:22px;line-height:1.7;max-width:none}
+.modal-board .figs{margin-top:20px;max-width:420px}
+.modal-sol{padding:20px 32px 32px}
+html.modal-open{overflow:hidden}
+html.modal-open .end-note{overflow:hidden}
+.res-h{font-size:16px;font-weight:700;color:var(--ink-soft);margin-bottom:4px}
+.res-body .lines li{min-height:52px;font-size:20px}
+
+/* 개발용 (FIELD_MODE=false) */
+.dev-head{padding:40px var(--pad) 20px;border-bottom:1px solid var(--rule)}
+.dev-head h1{font-size:28px;font-weight:800}
+.dev-head p{margin-top:6px;font-size:17px;color:var(--ink-soft)}
+.dev-body{padding:12px var(--pad) 60px;flex:1}
+.dev-row{display:block;width:100%;text-align:left;padding:18px 0;border-bottom:1px solid var(--rule)}
+.dev-row b{display:block;font-size:20px;font-weight:700}
+.dev-row span{display:block;margin-top:4px;font-size:16px;color:var(--ink-soft);line-height:1.5;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg{display:flex;gap:4px;flex-wrap:wrap;padding:16px var(--pad) 0}
+.seg button{height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--rule);font-size:16px;font-weight:700;color:var(--ink-soft)}
+.seg button[aria-pressed="true"]{border-color:var(--ink);color:var(--ink)}
+.back{font-size:17px;font-weight:700;color:var(--ink-soft);padding:8px 0;margin-bottom:8px;text-decoration:underline;text-underline-offset:5px}
+
+/* 낮은 화면 (가로 1280x800, 폰): 판만 줄이고 나머지는 스크롤
+   기준 기기(800×1280)는 이 블록에 걸리지 않아 위 값 그대로다. */
+.id-label,.id-field,.id-help,.note-head{flex-shrink:0}
+@media (max-height:1100px){
+  .board{min-height:min(508px,42dvh);padding-bottom:40px}
+  .board.compact{min-height:0;padding-bottom:28px}
+  .board.start{min-height:min(620px,46dvh);padding-bottom:48px}
+  .start-title{font-size:64px}
+  .start-sub{margin-top:18px;font-size:20px}
+  .meta{margin-top:12px}
+  .num{margin-top:20px}
+  .num strong{font-size:80px}
+  .num strong.potato{font-size:88px}
+  .statement{margin-top:20px;font-size:24px;line-height:1.6}
+  .board.compact .statement{margin-top:12px;font-size:20px}
+  .note{padding-top:28px;padding-bottom:124px}
+  .preview{min-height:min(380px,32dvh)}
+  .headline{font-size:38px;margin-bottom:20px}
+  .action{padding-top:14px;padding-bottom:max(20px,env(safe-area-inset-bottom))}
+  .btn,.action-row .btn-line{height:64px}
+}
+@media (max-width:520px){
+  :root{--pad:24px}
+  .start-title{font-size:52px}
+  .start-sub{font-size:19px}
+  .num strong{font-size:72px}
+  .num strong.potato{font-size:80px}
+  .statement{font-size:21px}
+  .action-row .btn-line{padding:0 20px;font-size:19px}
+}
 </style>
+<script id="hongsu-core">
+var HongsuCore = (function () {
+  'use strict';
+  var CONFIG = {
+    FIELD_MODE: true,
+    SHOW_DIAGNOSTICS: false,
+    MAX_ATTEMPTS: 2,
+    AFTER_SECOND: 'next',       // next / result / solution
+    ENABLE_SOLUTION: false,
+    HINT_CARD_LABEL: '힌트 한 번 더',   // 버튼 아님
+    HINT_LABEL: '무엇을 해야 할까요?',
+    UNJUDGED_VIEW: 'explain',   // explain / same
+    GRADING_TIMEOUT_MS: 30000,  // 보통 10~20초
+    PENDING_TIMEOUT_MS: 20000,  // '결과를 정리하고 있어요' 최대 대기
+    SHOW_AFFECTED_NOTE: true,
+    MAX_LINES: 20,
+    UNDO_MS: 8000,
+    EVENTS_ENDPOINT: '/lesson_events',
+    SURVEY_URL: 'https://forms.gle/JWMPgVnokwbjypzd9',   // 사후 설문 (끝 화면 다음 안내 화면)
+    BG_RETRIES: 3,                          // 뒤쪽 채점 자동 재시도
+    BG_BACKOFF_MS: [2000, 5000, 10000],
+    // 08 대신 G1
+    LESSON_SEQUENCE: ['INV-R-01','INV-R-04','INV-R-03','INV-R-06','INV-R-07','INV-R-02','INV-R-05','INV-R-G1','INV-R-09','INV-R-10'],
+    // 질문 띄우는 코드 (수업안 문항 배치표). 여기 없는 코드는 줄 표시만, 기록은 그대로 됨
+    QUESTION_CODES: {
+      'INV-R-01': ['R8'], 'INV-R-04': ['R10'], 'INV-R-03': ['R5', 'R1'], 'INV-R-06': ['R3', 'R7'], 'INV-R-07': ['R2'],
+      'INV-R-02': ['R6'], 'INV-R-05': ['R11', 'R6', 'R7'], 'INV-R-G1': ['R4'], 'INV-R-09': ['R9', 'R7'], 'INV-R-10': ['R9']
+    }
+  };
+
+  var AFTER_MODES = ['next', 'result', 'solution'];
+  var UNJUDGED_MODES = ['same', 'explain'];
+
+  function parseFlags(search) {
+    var params = new URLSearchParams(search || '');
+    return {
+      reset: params.get('reset') === '1',
+      dev: params.get('dev') === '1',
+      after2: AFTER_MODES.indexOf(params.get('after2')) >= 0 ? params.get('after2') : null,
+      sol: params.get('sol') === '1',
+      unjudged: UNJUDGED_MODES.indexOf(params.get('unjudged')) >= 0 ? params.get('unjudged') : null
+    };
+  }
+
+  // ?dev=1일 때만
+  function applyDevOverrides(flags, cfg) {
+    if (!flags || !flags.dev) return false;
+    if (flags.after2) cfg.AFTER_SECOND = flags.after2;
+    if (flags.sol) cfg.ENABLE_SOLUTION = true;
+    if (flags.unjudged) cfg.UNJUDGED_VIEW = flags.unjudged;
+    return true;
+  }
+
+  // 화면은 줄로 정함 (review_needed, J, 코드는 기록만)
+  // 틀린 줄 없어도 최종 답이 틀리면 통과 아님
+  // ① 틀린 줄 있음 → 줄 표시(⑥, 코드 없으면 ⑧) ② 틀린 줄 없이 끝까지 씀 → ⑤ ③ 틀린 줄 없이 덜 씀 → ⑫ ④ 풀이를 읽지 못함 → ⑬
+  function hasOkLine(grade) { return ((grade && grade.steps) || []).some(function (s) { return s.status === 'ok'; }); }
+
+  function classifyResult(grade) {
+    var st = grade.input_status;
+    if (st === 'not_attempted' || st === 'unreadable') return 'rewrite';
+    var steps = grade.steps || [];
+    var hasWrong = steps.some(function (s) { return s.status === 'wrong'; });
+    if (st === 'confirmed' && !hasWrong && grade.response_complete !== false && grade.stopped_midway !== true && hasOkLine(grade) &&
+        grade.math_result_correct !== false) return 'pass';
+    return 'retry';
+  }
+
+  function afterResult(kind, attempt) {
+    if (kind === 'pass') return 'next';
+    if (kind === 'rewrite') return 'rewrite';
+    return attempt >= CONFIG.MAX_ATTEMPTS ? 'next' : 'retry';
+  }
+
+  // 마지막 차수 뒤 화면
+  function afterGradeStep(kind, attempt, cfg) {
+    cfg = cfg || CONFIG;
+    if (attempt < cfg.MAX_ATTEMPTS || afterResult(kind, attempt) !== 'next') return 'result';
+    return (cfg.AFTER_SECOND === 'next' || cfg.AFTER_SECOND === 'solution') ? cfg.AFTER_SECOND : 'result';
+  }
+
+  function canShowSolution(kind, attempt) {
+    if (CONFIG.ENABLE_SOLUTION !== true) return false;
+    if (kind === 'pass') return true;
+    if (kind === 'rewrite') return false;
+    return attempt >= CONFIG.MAX_ATTEMPTS;
+  }
+
+  function scrubDiagnostics(text) {
+    return String(text == null ? '' : text)
+      .replace(/\(?\b[RJ]\d{1,2}\b\)?/g, '')
+      .replace(/\s+·/g, '').replace(/·\s*$/g, '')
+      .replace(/ {2,}/g, ' ').replace(/^[\s:]+|\s+$/g, '');
+  }
+
+  // 정답 칸에서 채점 메모 괄호('~경우도 정답', J1 등)만 지움. 수식 괄호는 둠
+  // '[1,∞)' 같은 건 짝 없음으로 처리
+  var ANSWER_NOTE = /경우도 정답|허용|\bJ[0-2]\b/;
+  function studentAnswer(text) {
+    var s = String(text == null ? '' : text);
+    var stack = [], pairs = [];
+    for (var i = 0; i < s.length; i++) {
+      if (s[i] === '(') stack.push(i);
+      else if (s[i] === ')' && stack.length) pairs.push([stack.pop(), i]);
+    }
+    pairs.sort(function (a, b) { return a[0] - b[0]; });
+    var cuts = [];
+    pairs.forEach(function (pr) {
+      var last = cuts[cuts.length - 1];
+      if (last && pr[0] < last[1]) return;
+      if (!ANSWER_NOTE.test(s.slice(pr[0] + 1, pr[1]))) return;
+      var from = pr[0];
+      while (from > 0 && /\s/.test(s[from - 1])) from--;
+      cuts.push([from, pr[1] + 1]);
+    });
+    var out = '', at = 0;
+    cuts.forEach(function (c) { out += s.slice(at, c[0]); at = c[1]; });
+    out += s.slice(at);
+    return /\b[RJ]\d{1,2}\b/.test(out) ? scrubDiagnostics(out) : out.trim();
+  }
+
+  // 줄 번호는 step.index 기준 (없으면 순서)
+  function lineNo(s, i) { return (s && Number.isInteger(s.index) && s.index > 0) ? s.index : i + 1; }
+
+  // 첫 틀린 줄 코드의 질문. 코드는 화면에 안 냄
+  function questionFor(grade, qmap) {
+    if (!qmap || typeof qmap !== 'object') return null;
+    var steps = (grade && grade.steps) || [];
+    for (var i = 0; i < steps.length; i++) {
+      if (steps[i].status === 'wrong') {
+        var c = steps[i].code;
+        // 문항 코드 목록에 없으면 질문 X (QUESTION_CODES 먼저, 없으면 allowed_codes)
+        var pid = grade && grade.problem_id;
+        var allowed = (pid && Object.prototype.hasOwnProperty.call(CONFIG.QUESTION_CODES, pid)) ? CONFIG.QUESTION_CODES[pid]
+                    : (grade && grade.allowed_codes);
+        if (c && Array.isArray(allowed) && allowed.length && allowed.indexOf(c) < 0) return null;
+        var e = (c && c.charAt(0) !== '_' && Object.prototype.hasOwnProperty.call(qmap, c)) ? qmap[c] : null;
+        if (!e || typeof e.q1 !== 'string' || !e.q1.trim()) return null;
+        return { q1: e.q1.trim(), q2: (typeof e.q2 === 'string' && e.q2.trim()) ? e.q2.trim() : '' };
+      }
+    }
+    return null;
+  }
+  function firstWrongCode(grade) {
+    var st = ((grade && grade.steps) || []).filter(function (s) { return s.status === 'wrong'; })[0];
+    return (st && st.code) || null;
+  }
+
+  // 기록용
+  function gradeCodes(grade) {
+    return ((grade && grade.steps) || []).filter(function (s) { return s.status === 'wrong' && s.code; })
+      .map(function (s) { return s.code; });
+  }
+  function lineMapping(grade) {
+    var lines = (grade && (grade.lines || grade.steps)) || [];
+    return lines.map(function (l, i) {
+      var mc = l.matched_criterion;
+      return { student_line: l.no || l.index || i + 1, matched_criterion: (mc === undefined ? null : mc), code: l.code || null };
+    });
+  }
+  function verdictText(kind) { return kind === 'pass' ? '맞았어요' : kind === 'unjudged' ? '채점하지 못했어요' : '다시 볼 곳이 있었어요'; }
+  // 끝 화면 팝업 (학생 풀이는 안 넣음)
+  function solutionModal(problem, index, model) {
+    var sol = solutionLines(problem && problem.id, model);
+    return { title: '문항 ' + (index + 1), statement: (problem && problem.statement) || '',
+             figures: (problem && Array.isArray(problem.figures)) ? problem.figures : [], lines: sol.lines, alt: sol.alt };
+  }
+  function verdictMark(kind) { return kind === 'pass' ? '○' : kind === 'unjudged' ? '–' : '×'; }
+  // 7번, 10번은 허용 대안 한 줄 추가
+  var ALT_OK = { 'INV-R-05': true, 'INV-R-10': true };
+  function solutionLines(pid, model) {
+    var l = (model && model[pid]) ? model[pid].slice() : [];
+    return { lines: l, alt: !!(l.length && ALT_OK[pid]) };
+  }
+
+  // 틀린 줄 없는 기권/미완. 틀린 줄 있으면 null
+  function unjudgedKind(grade) {
+    var steps = (grade && grade.steps) || [];
+    if (steps.some(function (s) { return s.status === 'wrong'; })) return null;
+    if (grade.response_complete === false || grade.stopped_midway === true) return 'incomplete';
+    if (!hasOkLine(grade)) return 'abstain';   // 읽은 줄이 하나도 없음
+    return null;
+  }
+  // 끝 화면 판정. unjudged는 학생 잘못이 아니라 따로 표시
+  function resultKind(grade) {
+    var k = classifyResult(grade);
+    return (k === 'retry' && unjudgedKind(grade)) ? 'unjudged' : k;
+  }
+
+  // result_status: pass / retry / incomplete / abstain / rewrite
+  function resultStatus(grade) {
+    var kind = classifyResult(grade);
+    if (kind !== 'retry') return kind;
+    return unjudgedKind(grade) || 'retry';
+  }
+
+  function studentView(grade, attempt, cfg, qmap) {
+    cfg = cfg || CONFIG;
+    var showDiag = cfg.SHOW_DIAGNOSTICS === true;
+    var kind = classifyResult(grade);
+    var qs = (!showDiag && attempt < CONFIG.MAX_ATTEMPTS && kind === 'retry') ? questionFor(grade, qmap) : null;
+    var steps = grade.steps || [];
+    var firstWrong = 0;
+    steps.forEach(function (s, i) { if (!firstWrong && s.status === 'wrong') firstWrong = lineNo(s, i); });
+    var showExpl = showDiag || attempt >= CONFIG.MAX_ATTEMPTS;
+    var headline, message;
+    var unj = (kind === 'retry' && attempt < CONFIG.MAX_ATTEMPTS) ? unjudgedKind(grade) : null;
+    var explainMode = (cfg.UNJUDGED_VIEW !== undefined ? cfg : CONFIG).UNJUDGED_VIEW === 'explain';
+    // 마지막 차수는 안내 문장 없이 줄만
+    var quiet = kind !== 'rewrite' && attempt >= CONFIG.MAX_ATTEMPTS;
+    if (quiet) {
+      headline = '';
+      message = '';
+    } else if (kind === 'pass') {
+      headline = '깔끔하게 통과!';
+      message = '풀이가 처음부터 끝까지 맞았어요.';
+    } else if (kind === 'rewrite') {
+      headline = '다시 써 줘!';
+      message = grade.input_status === 'not_attempted'
+        ? '풀이가 비어 있어요. 다시 써서 제출해 주세요.'
+        : '글씨를 읽지 못했어요. 조금 더 크게 다시 써 주세요.';
+    } else {
+      headline = '다시 시도해볼까요?';
+      if (unj && explainMode) headline = unj === 'incomplete' ? '이어서 써 볼까요?' : '한 번만 더 써 주세요';
+      message = firstWrong ? firstWrong + '번째 줄을 다시 살펴보고 고쳐 써 보세요.'
+                           : '풀이를 처음부터 다시 살펴보고 고쳐 써 보세요.';
+      if (unj && explainMode) {
+        message = unj === 'incomplete' ? '풀이가 중간에서 멈춘 것 같아요. 이어서 끝까지 써 보세요.'
+                                       : '풀이를 정확히 읽지 못했어요. 한 줄에 한 단계씩 다시 써 보세요.';
+      }
+    }
+    var fb = grade.feedback && grade.feedback.feedback;
+    if (fb && !quiet && !(unj && explainMode)) message = showDiag ? fb : scrubDiagnostics(fb);
+    var lines = steps.map(function (s, i) {
+      var showAff = (cfg.SHOW_AFFECTED_NOTE !== undefined ? cfg : CONFIG).SHOW_AFFECTED_NOTE === true;
+      var note = s.status === 'wrong' ? '다시 볼 줄'
+        : (s.status === 'depends' && showAff) ? '앞 줄 때문에 아직 보지 않았어요' : '';
+      return { n: lineNo(s, i), text: s.text, status: s.status, note: note,
+               explanation: showExpl ? (showDiag ? (s.explanation || '') : scrubDiagnostics(s.explanation)) : '' };
+    });
+    return {
+      kind: kind, headline: headline, message: message, quiet: quiet, lines: lines,
+      unjudged: unj, primaryLabel: (unj && explainMode) ? (unj === 'incomplete' ? '이어서 쓰기' : '다시 쓰기') : '',
+      question: qs ? qs.q1 : '', hint: qs ? qs.q2 : '',
+      canRetry: afterResult(kind, attempt) === 'retry',
+      canShowSolution: canShowSolution(kind, attempt),
+      diagnostics: showDiag ? {
+        code: grade.main_error_code, name: grade.main_error_name,
+        justification: grade.justification_level,
+        reviewNeeded: !!grade.review_needed, reviewReason: grade.review_reason
+      } : null
+    };
+  }
+
+  var PROGRESS_KEY = 'hongsu.progress', EVENTS_KEY = 'hongsu.events';
+
+  function normalizeStudentId(raw) {
+    if (raw === null || raw === undefined) return null;
+    var t = String(raw).trim();
+    return t ? t : null;
+  }
+
+  function resolveSequence(seq, problems) {
+    var byId = {};
+    (problems || []).forEach(function (p) { byId[p.id] = p; });
+    var items = [], missing = [];
+    (seq || []).forEach(function (id) {
+      if (byId[id]) items.push(byId[id]); else missing.push(id);
+    });
+    return { items: items, missing: missing };
+  }
+
+  function loadProgress(storage, key) {
+    try {
+      var raw = storage.getItem(key || PROGRESS_KEY);
+      if (!raw) return null;
+      var p = JSON.parse(raw);
+      return (p && typeof p === 'object') ? p : null;
+    } catch (e) { return null; }
+  }
+  function saveProgress(storage, p, key) {
+    try { storage.setItem(key || PROGRESS_KEY, JSON.stringify(p)); return true; } catch (e) { return false; }
+  }
+  function clearProgress(storage, key) {
+    try { storage.removeItem(key || PROGRESS_KEY); } catch (e) { /* */ }
+  }
+
+  function resumeTarget(p) {
+    if (!p) return { screen: 'start', seq_index: 0, attempt: 1 };
+    if (p.phase === 'done') return { screen: 'end', seq_index: p.seq_index, attempt: p.attempt };
+    if (p.phase === 'finishing') return { screen: 'pending', seq_index: p.seq_index, attempt: p.attempt };
+    if (p.phase === 'hint' && p.last_grade) return { screen: 'hint', seq_index: p.seq_index, attempt: p.attempt };
+    if (p.phase === 'solution' && p.last_grade) return { screen: 'solution', seq_index: p.seq_index, attempt: p.attempt };
+    if (p.phase === 'result' && p.last_grade) return { screen: 'result', seq_index: p.seq_index, attempt: p.attempt };
+    return { screen: 'problem', seq_index: p.seq_index, attempt: p.attempt };
+  }
+
+  // 재전송 중복 방지용 번호
+  function newId() {
+    try { if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID(); } catch (e) { /* */ }
+    var s = Date.now().toString(36) + '-';
+    for (var i = 0; i < 4; i++) s += Math.floor(Math.random() * 0x100000000).toString(36);
+    return s;
+  }
+
+  function makeEvent(type, ctx, nowIso) {
+    ctx = ctx || {};
+    var ev = {
+      student_id: ctx.student_id, problem_id: ctx.problem_id, attempt: ctx.attempt,
+      event: type, answer_id: ctx.answer_id, ts: nowIso, client: 'student.html@field-1',
+      event_id: ctx.event_id || newId()
+    };
+    if (ctx.extra) Object.keys(ctx.extra).forEach(function (k) { if (!(k in ev)) ev[k] = ctx.extra[k]; });
+    return ev;
+  }
+
+  // rows = [{orig, text}], orig가 null이면 새로 추가한 줄. 빈 줄은 뺌
+  function summarizeEdits(original, rows) {
+    var ocr = (original || []).map(function (t) { return String(t); });
+    var submitted = [], added = 0, edited = 0, kept = 0;
+    (rows || []).forEach(function (r) {
+      var t = String(r.text == null ? '' : r.text).trim();
+      if (r.orig !== null && r.orig !== undefined) {
+        kept++;
+        if (t && t !== String(r.orig).trim()) edited++;
+        if (!t) kept--;  // 비우면 삭제로 셈
+      } else if (t) added++;
+      if (t) submitted.push(t);
+    });
+    var deleted = ocr.length - kept;
+    return {
+      steps: submitted.map(function (t, i) { return { index: i + 1, text: t }; }),
+      ocr_original: ocr, submitted: submitted, added: added, deleted: deleted, edited: edited,
+      changed: !!(added || deleted || edited)
+    };
+  }
+
+  function readLocalEvents(storage, key) {
+    try {
+      var a = JSON.parse(storage.getItem(key || EVENTS_KEY) || '[]');
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
+  function appendLocalEvent(storage, ev, key) {
+    try {
+      var a = readLocalEvents(storage, key);
+      a.push(ev);
+      storage.setItem(key || EVENTS_KEY, JSON.stringify(a));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // 보낼 기록 보관함. 서버가 저장했다고 할 때만 지움 (학생 바뀌어도 유지)
+  var OUTBOX_KEY = 'hongsu.outbox';
+  function outboxRead(storage, key) {
+    try {
+      var a = JSON.parse(storage.getItem(key || OUTBOX_KEY) || '[]');
+      return Array.isArray(a) ? a : [];
+    } catch (e) { return []; }
+  }
+  // 공간 모자라면 사본(eventsKey)부터 줄임. 보관함은 안 건드림
+  function outboxWrite(storage, list, key, eventsKey) {
+    for (var tries = 0; tries < 6; tries++) {
+      try { storage.setItem(key || OUTBOX_KEY, JSON.stringify(list)); return true; } catch (e) {
+        var log = readLocalEvents(storage, eventsKey);
+        if (!log.length) return false;
+        try { storage.setItem(eventsKey || EVENTS_KEY, JSON.stringify(log.slice(Math.ceil(log.length / 2)))); } catch (e2) {
+          try { storage.removeItem(eventsKey || EVENTS_KEY); } catch (e3) { return false; }
+        }
+      }
+    }
+    return false;
+  }
+  function outboxAdd(storage, item, key, eventsKey) {
+    var a = outboxRead(storage, key);
+    a.push(item);
+    return outboxWrite(storage, a, key, eventsKey);
+  }
+  function outboxRemove(storage, ids, key, eventsKey) {
+    if (!ids || !ids.length) return true;
+    var drop = {};
+    ids.forEach(function (i) { drop[i] = true; });
+    return outboxWrite(storage, outboxRead(storage, key).filter(function (e) { return !drop[e.event_id]; }), key, eventsKey);
+  }
+  // saved, rejected인 것만 지움
+  function outboxDone(resp) {
+    var out = [];
+    ((resp && resp.results) || []).forEach(function (r) { if (r && r.event_id && (r.saved === true || r.rejected)) out.push(r.event_id); });
+    return out;
+  }
+  // 재전송 간격, 최대 1분
+  var RETRY_MS = [2000, 5000, 15000, 30000, 60000];
+  function retryDelay(n) { return RETRY_MS[Math.min(Math.max(n, 0), RETRY_MS.length - 1)]; }
+  // 429, 5xx는 다시 보냄
+  function isPermanentHttpError(status) { return status >= 400 && status < 500 && status !== 408 && status !== 429; }
+
+  async function postEvent(fetchFn, endpoint, ev) {
+    try {
+      var r = await fetchFn(endpoint, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ev)
+      });
+      return (r && r.ok) ? 'sent' : 'skipped';
+    } catch (e) { return 'skipped'; }
+  }
+
+  // 서버 한도(64KB)에 맞게 나눔. 한 항목이 너무 크면 좌표를 솎음 (thinned)
+  function thinCoords(a) {
+    if (!Array.isArray(a)) return a;
+    if (a.length && typeof a[0] === 'object') return a.map(function (o) { return o && o.pts ? Object.assign({}, o, { pts: thinCoords(o.pts) }) : o; });
+    if (a.length <= 8) return a;
+    var out = [];
+    for (var i = 0; i < a.length; i += 4) { out.push(a[i], a[i + 1]); }
+    if (a.length % 4 !== 0 || out.length < 2 || out[out.length - 2] !== a[a.length - 2]) out.push(a[a.length - 2], a[a.length - 1]);
+    return out;
+  }
+  function chunkCanvasLog(log, maxBytes) {
+    var chunks = [], cur = [], curSize = 2;
+    function size(x) { return JSON.stringify(x).length + 1; }
+    (log || []).forEach(function (e) {
+      var s = size(e), guard = 0;
+      while (s > maxBytes && guard++ < 12) {
+        var t = Object.assign({}, e, { thinned: true });
+        if (t.pts) t.pts = thinCoords(t.pts);
+        if (t.removed) t.removed = thinCoords(t.removed);
+        var s2 = size(t);
+        e = t;
+        if (s2 >= s) { s = s2; break; }
+        s = s2;
+      }
+      if (cur.length && curSize + s > maxBytes) { chunks.push(cur); cur = []; curSize = 2; }
+      cur.push(e); curSize += s;
+    });
+    if (cur.length) chunks.push(cur);
+    return chunks;
+  }
+
+  return { chunkCanvasLog: chunkCanvasLog, CONFIG: CONFIG, studentView: studentView, scrubDiagnostics: scrubDiagnostics, studentAnswer: studentAnswer, parseFlags: parseFlags,
+           classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution, afterGradeStep: afterGradeStep, questionFor: questionFor, firstWrongCode: firstWrongCode, verdictMark: verdictMark, solutionModal: solutionModal, unjudgedKind: unjudgedKind, resultKind: resultKind, solutionLines: solutionLines, gradeCodes: gradeCodes, lineMapping: lineMapping, verdictText: verdictText, resultStatus: resultStatus, applyDevOverrides: applyDevOverrides, summarizeEdits: summarizeEdits,
+           normalizeStudentId: normalizeStudentId, resolveSequence: resolveSequence, loadProgress: loadProgress,
+           saveProgress: saveProgress, clearProgress: clearProgress, resumeTarget: resumeTarget, makeEvent: makeEvent,
+           appendLocalEvent: appendLocalEvent, readLocalEvents: readLocalEvents, postEvent: postEvent,
+           newId: newId, outboxRead: outboxRead, outboxWrite: outboxWrite, outboxAdd: outboxAdd, outboxRemove: outboxRemove,
+           outboxDone: outboxDone, retryDelay: retryDelay, isPermanentHttpError: isPermanentHttpError };
+})();
+</script>
 </head>
 <body>
 
-<!-- ══════ 홈 ══════ -->
-<div id="s-home" class="screen active">
-  <div class="topbar">
-    <div style="font-size:14px;color:var(--sub);font-weight:600">안녕하세요</div>
-    <div class="title">오늘도 함수 문제 풀어볼까요?</div>
-  </div>
-  <div class="scroll">
-    <div class="stat-row">
-      <div class="stat-box" style="background:var(--pris)">
-        <div class="stat-l" style="color:var(--prid)">등록 문제</div>
-        <div class="stat-n" style="color:var(--prid)" id="home-total">-</div>
-      </div>
-      <div class="stat-box" style="background:var(--oks)">
-        <div class="stat-l" style="color:var(--ok)">정답률</div>
-        <div class="stat-n" style="color:var(--ok)" id="home-rate">-</div>
-      </div>
+<!-- 시작 -->
+<div id="s-start" class="screen">
+  <section class="board start" aria-label="시작">
+    <div class="start-top">
+      <div class="ticks" id="start-ticks" role="img" aria-label="문항 10개"></div>
     </div>
-    <button class="btn btn-pri" onclick="go('list')" style="margin-bottom:20px">문제 목록에서 풀어보기 →</button>
-    <div style="font-size:13px;font-weight:800;margin-bottom:10px">최근 문제</div>
+    <h1 class="start-title potato" id="start-title">역함수, 판서 시작</h1>
+    <p class="start-sub" id="start-sub">문항을 차례로 풀고, 문항마다 한 번 고쳐 쓸 수 있어요.</p>
+  </section>
+  <section class="note">
+    <p class="id-help">준비되면 아래 시작하기를 눌러 주세요.</p>
+    <p class="start-warn" id="start-warn" hidden></p>
+    <p class="sync-badge" id="sync-badge" role="status" hidden></p>
+    <div class="dev-tools" id="start-dev" hidden>
+      <button class="text-btn" type="button" onclick="downloadEvents()">기록 내려받기</button>
+    </div>
+  </section>
+  <div class="action">
+    <button class="btn" id="btn-start" type="button" onclick="startLesson()">시작하기</button>
+  </div>
+</div>
+
+<!-- 개발용 홈 -->
+<div id="s-home" class="screen">
+  <header class="dev-head">
+    <h1>개발용 문항 보기</h1>
+    <p>현장 모드가 꺼져 있을 때만 보이는 화면입니다.</p>
+  </header>
+  <div class="dev-body">
+    <div class="head-actions" style="padding:12px 0">
+      <button class="text-btn" type="button" onclick="go('list')">문항 목록 열기</button>
+      <button class="text-btn" type="button" onclick="downloadEvents()">기록 내려받기</button>
+    </div>
+    <h2 style="font-size:18px;font-weight:700;margin:28px 0 4px">앞쪽 문항</h2>
     <div id="home-recent"></div>
   </div>
 </div>
 
-<!-- ══════ 문제 목록 ══════ -->
+<!-- 개발용 목록 -->
 <div id="s-list" class="screen">
-  <div class="topbar">
-    <button class="back" onclick="go('home')">‹ 뒤로</button>
-    <div class="title">문제 목록</div>
-    <div class="sub" id="list-count"></div>
-  </div>
-  <div style="padding:0 20px 8px;overflow-x:auto;white-space:nowrap" id="list-chips"></div>
-  <div class="scroll" id="list-items"></div>
+  <header class="dev-head">
+    <button class="back" type="button" onclick="go('home')">뒤로</button>
+    <h1>문항 목록</h1>
+    <p id="list-count"></p>
+  </header>
+  <div class="seg" id="list-units" role="group" aria-label="단원"></div>
+  <div class="dev-body" id="list-items"></div>
 </div>
 
-<!-- ══════ 문제 상세 ══════ -->
-<div id="s-detail" class="screen">
-  <div class="topbar">
-    <button class="back" onclick="go('list')">‹ 뒤로</button>
-    <div id="detail-tags" class="tag-row" style="margin-top:8px"></div>
-  </div>
-  <div class="detail-question">
-    <div class="title" id="detail-title" style="margin-bottom:12px"></div>
-    <div class="card" id="detail-stmt" style="font-size:15px;line-height:1.7;margin-bottom:0"></div>
-  </div>
-  <div class="detail-answer">
-    <div style="font-size:13px;font-weight:800;margin-bottom:8px">풀이 작성</div>
-    <div class="canvas-preview" id="canvas-preview" onclick="openCanvas()">
-      <span class="placeholder">여기를 눌러 풀이를 작성하세요 ✏️</span>
+<!-- 문항 -->
+<div id="s-problem" class="screen">
+  <section class="board board-host" aria-label="문제"></section>
+  <section class="note" aria-label="내 풀이">
+    <div class="note-head">
+      <h2>내 풀이</h2>
+      <div class="head-actions">
+        <button class="text-btn" id="btn-photo" type="button" onclick="document.getElementById('file-fallback').click()" hidden>사진 올리기</button>
+        <button class="text-btn" id="btn-continue" type="button" onclick="openCanvas()" hidden>이어 쓰기</button>
+      </div>
     </div>
+    <div class="retry-ref" id="retry-ref" hidden></div>
+    <button class="preview" id="canvas-preview" type="button" onclick="openCanvas()" aria-label="풀이 쓰기"></button>
+    <input type="file" id="file-fallback" accept="image/*" capture="camera" hidden onchange="handleFileFallback(event)">
+  </section>
+  <div class="action">
+    <button class="btn" id="problem-primary" type="button" onclick="problemPrimary()"></button>
   </div>
-  <div class="bottom">
-    <button class="btn btn-sec" onclick="openCanvas()">✏️ 풀이 작성</button>
-    <button class="btn btn-sec" onclick="document.getElementById('file-fallback').click()" style="flex:0.6">📷</button>
-    <button class="btn btn-pri" id="btn-submit" onclick="submitCanvas()" disabled>제출하기 →</button>
-  </div>
-  <input type="file" id="file-fallback" accept="image/*" capture="camera" style="display:none" onchange="handleFileFallback(event)">
 </div>
 
-<!-- ══════ 전체화면 캔버스 ══════ -->
-<div id="s-canvas" class="canvas-full">
+<!-- 필기 -->
+<div id="s-canvas" class="canvas-full" role="dialog" aria-label="풀이 쓰기">
   <div class="canvas-toolbar">
-    <button class="tb" onclick="closeCanvas()">✕ 완료</button>
-    <div style="flex:1"></div>
-    <button class="tb" id="tb-pen" onclick="setTool('pen')">✏️ 펜</button>
-    <button class="tb" id="tb-eraser" onclick="setTool('eraser')">🧹 지우개</button>
-    <button class="tb" onclick="undoStroke()">↩ 되돌리기</button>
-    <button class="tb" onclick="clearCanvas()">🗑 전체 지우기</button>
+    <button class="tb tb-done" type="button" onclick="closeCanvas()">완료</button>
+    <div class="gap"></div>
+    <span class="tb-hint" id="tb-hint">칸이 모자라면 오른쪽 아래 '아래로'를 눌러요</span>
+    <button class="tb" id="tb-pen" type="button" onclick="setTool('pen')">펜</button>
+    <button class="tb" id="tb-eraser" type="button" onclick="setTool('eraser')">지우개</button>
+    <span class="div" aria-hidden="true"></span>
+    <button class="tb" type="button" onclick="undoStroke()">되돌리기</button>
+    <button class="tb" type="button" onclick="clearCanvas()">전체 지우기</button>
   </div>
-  <div class="canvas-question" id="canvas-question" onclick="toggleCanvasQuestion()">
-    <span class="cq-label">📌 문제</span><span class="cq-text" id="canvas-question-text"></span>
-    <span class="cq-toggle" id="canvas-question-toggle">펼치기 ▾</span>
-  </div>
-  <div class="draw-area">
-    <canvas id="draw-canvas"></canvas>
-  </div>
-</div>
-
-<!-- ══════ OCR 확인 ══════ -->
-<div id="s-ocr" class="screen">
-  <div class="topbar">
-    <button class="back" onclick="go('detail')">‹ 뒤로</button>
-    <div class="title">인식 결과 확인</div>
-  </div>
-  <div class="scroll">
-    <div style="font-size:12px;font-weight:800;color:var(--sub);margin-bottom:6px">인식된 학생 풀이</div>
-    <div id="ocr-loading" class="loading"><div class="spinner"></div><div style="font-size:13px;color:var(--sub)">이미지 인식 중...</div></div>
-    <div id="ocr-result" style="display:none"></div>
-    <div id="ocr-msgs" style="display:flex;flex-direction:column;gap:6px;margin-top:12px"></div>
-  </div>
-  <div class="bottom" style="flex-direction:column;gap:10px">
-    <div class="input-row">
-      <input id="ocr-input" placeholder="예: 2단계에서 x+3을 x-3으로 고쳐줘" onkeydown="if(event.key==='Enter')sendRefine()">
-      <button class="send-btn" onclick="sendRefine()">↑</button>
+  <button class="cq" id="canvas-question" type="button" onclick="toggleCanvasQuestion(event)" aria-expanded="false">
+    <span class="cq-label" id="canvas-question-label">문제</span>
+    <span class="cq-text" id="canvas-question-text"></span>
+    <span class="cq-extra" id="canvas-extra"></span>
+    <span class="figs" id="canvas-figs" aria-label="그래프"></span>
+    <span class="cq-toggle"><span id="canvas-question-toggle">펼치기</span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span>
+  </button>
+  <details class="cref" id="canvas-ref" hidden><summary id="canvas-ref-sum">1차 풀이 보기</summary><div id="canvas-ref-body"></div></details>
+  <div class="draw-wrap">
+    <div class="draw-area">
+      <canvas id="draw-canvas"></canvas>
+      <div class="eraser-ring" id="eraser-ring" aria-hidden="true"></div>
     </div>
-    <button class="btn btn-dark" onclick="startGrading()">이대로 채점하기</button>
+    <div class="page-nav">
+      <button type="button" id="page-up" onclick="turnPage(-1)" aria-label="종이 위로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>위로</button>
+      <button type="button" id="page-down" onclick="turnPage(1)" aria-label="종이 아래로"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>아래로</button>
+    </div>
   </div>
 </div>
 
-<!-- ══════ 채점 결과 ══════ -->
+<!-- 인식 확인 -->
+<div id="s-ocr" class="screen">
+  <section class="board compact board-host" aria-label="문제"></section>
+  <section class="note" aria-label="읽은 풀이">
+    <div class="note-head">
+      <h2>읽은 풀이</h2>
+      <button class="text-btn" type="button" onclick="backToProblem()">다시 쓰기</button>
+    </div>
+    <p class="note-sub" id="ocr-sub" style="font-size:17px;color:var(--ink-soft);margin:-4px 0 16px"></p>
+    <ol class="lines waiting" id="ocr-loading" aria-label="읽는 중">
+      <li><span class="n">1</span><span class="t"></span></li>
+      <li><span class="n">2</span><span class="t"></span></li>
+      <li><span class="n">3</span><span class="t"></span></li>
+    </ol>
+    <div id="ocr-error" hidden>
+      <p class="status"><strong>글씨를 읽지 못했어요.</strong> 다시 읽거나 풀이를 다시 써 주세요.</p>
+      <button class="btn-line" type="button" style="margin-top:16px" onclick="retryOcr()">다시 시도</button>
+    </div>
+    <div id="ocr-edit" hidden>
+      <ol class="lines edit-lines" id="ocr-result" aria-label="읽은 풀이 줄"></ol>
+      <p class="line-help" id="ocr-help" role="alert" hidden>풀이 줄이 하나 이상 있어야 해요.</p>
+      <p class="line-msg" id="ocr-undo" aria-live="polite"></p>
+      <button class="btn-line line-add" id="btn-add-line" type="button" onclick="addLine()">줄 추가</button>
+      <div class="sym-bar" id="sym-bar" role="group" aria-label="수학 기호 입력"><span class="sym-label">기호 넣기</span></div>
+    </div>
+  </section>
+  <div class="action">
+    <button class="btn" id="btn-grade" type="button" onclick="startGrading()" disabled>이대로 채점하기</button>
+  </div>
+</div>
+
+<!-- 채점 중 -->
 <div id="s-grading" class="screen">
-  <div class="topbar">
-    <button class="back" onclick="go('ocr')">‹ 뒤로</button>
-    <div class="title">채점 결과</div>
-    <div class="sub" id="grade-problem-title"></div>
-  </div>
-  <div id="grade-loading" class="loading" style="flex:1"><div class="spinner"></div><div style="font-size:18px;font-weight:700">채점 중...</div><div style="font-size:13px;color:var(--sub)">AI가 풀이를 검증하고 있어요</div></div>
-  <div id="grade-correct" class="correct-box" style="display:none">
-    <div style="font-size:48px">🎉</div>
-    <div style="font-size:24px;font-weight:800;color:var(--ok)">정답이에요!</div>
-    <div id="grade-attempt" style="font-size:14px;color:var(--sub)"></div>
-  </div>
-  <div id="grade-result" class="scroll" style="display:none"></div>
-  <div id="grade-bottom" class="bottom" style="display:none">
-    <button class="btn btn-sec" onclick="showSolution()">해설 보기</button>
-    <button class="btn btn-pri" onclick="retryProblem()">다시 풀어보기 →</button>
+  <section class="board compact board-host" aria-label="문제"></section>
+  <section class="note" aria-live="polite">
+    <ol class="lines waiting" id="grading-wait" aria-hidden="true">
+      <li><span class="n">1</span><span class="t"></span></li>
+      <li><span class="n">2</span><span class="t"></span></li>
+      <li><span class="n">3</span><span class="t"></span></li>
+    </ol>
+    <p class="status" id="grading-status"><strong>AI가 확인 중</strong> <span id="grading-elapsed">00:00</span></p>
+    <p class="status failed" id="grading-failed" hidden><strong>채점 결과를 받지 못했어요.</strong>쓴 풀이는 그대로 있어요. 아래 다시 시도를 누르면 같은 풀이를 다시 보내요.</p>
+  </section>
+  <div class="action" id="grading-action" hidden>
+    <div class="action-row">
+      <button class="btn-line" id="grading-skip" type="button" onclick="skipGrading()" hidden>다음 문제로</button>
+      <button class="btn" id="grading-retry" type="button" onclick="startGrading()">다시 시도</button>
+    </div>
   </div>
 </div>
 
-<!-- ══════ 마스터 해설 ══════ -->
+<!-- 결과 -->
+<div id="s-result" class="screen">
+  <section class="board compact board-host" aria-label="문제"></section>
+  <section class="note" aria-label="채점 결과">
+    <h2 class="headline potato" id="result-headline"></h2>
+    <div id="result-body"></div>
+  </section>
+  <div class="action">
+    <div class="action-row">
+      <button class="btn-line" id="result-solution" type="button" onclick="showSolution()" hidden>해설 보기</button>
+      <button class="btn" id="result-primary" type="button" onclick="resultPrimary()"></button>
+    </div>
+  </div>
+</div>
+
+<!-- 힌트 -->
+<div id="s-hint" class="screen">
+  <section class="board compact board-host" aria-label="문제"></section>
+  <section class="note" aria-label="힌트"><div id="hint-body"></div></section>
+  <div class="action">
+    <button class="btn" id="hint-continue" type="button" onclick="startRetry()"></button>
+  </div>
+</div>
+
+<!-- 해설 -->
 <div id="s-solution" class="screen">
-  <div class="topbar">
-    <button class="back" onclick="go('grading')">‹ 뒤로</button>
-    <div class="title">마스터 해설</div>
-  </div>
-  <div id="sol-loading" class="loading" style="flex:1"><div class="spinner"></div><div style="font-size:18px;font-weight:700">해설 로드 중...</div></div>
-  <div id="sol-content" class="scroll" style="display:none"></div>
-  <div class="bottom">
-    <button class="btn btn-dark" onclick="go('home')">홈으로 돌아가기</button>
+  <section class="board compact board-host" aria-label="문제"></section>
+  <section class="note" aria-label="해설">
+    <div class="note-head">
+      <h2>해설</h2>
+      <button class="text-btn" id="sol-back" type="button" onclick="backToResult()">결과로 돌아가기</button>
+    </div>
+    <div id="sol-content"></div>
+  </section>
+  <div class="action">
+    <button class="btn" id="solution-primary" type="button" onclick="goNext()">저장하고 다음</button>
   </div>
 </div>
 
-<script>
-const API = '';  // 같은 서버
-const UNITS = ['전체','함수','역함수','합성함수','유리함수','무리함수'];
-const UCOLORS = {함수:'#5B5FEF',역함수:'#F0703C',합성함수:'#1FB6B0',유리함수:'#E0A62A',무리함수:'#9B5DE5'};
-// R v2: R코드는 색 하나로 표시 (코드 이름은 서버가 엑셀에서 읽어 main_error_name으로 보냄)
-const RCOLOR = '#E6493C';
+<!-- 끝 -->
+<div id="s-pending" class="screen">
+  <section class="board start end-board" aria-label="정리 중">
+    <h1 class="start-title" id="pending-title">결과를 정리하고 있어요.</h1>
+    <p class="start-sub" aria-live="polite"><span id="pending-count"></span> · <span id="pending-elapsed">00:00</span></p>
+  </section>
+</div>
 
-let state = {
-  problems: [],
-  current: null,
-  unit: '전체',
+<!-- 끝 (결과) -->
+<div id="s-end" class="screen end-screen">
+  <section class="board start end-head" aria-label="끝">
+    <p class="start-sub" id="end-sub">제출이 모두 끝났어요. 문항을 눌러 풀이를 확인한 뒤 다음을 눌러 주세요.</p>
+  </section>
+  <section class="note end-note" aria-label="전체 결과">
+    <ol class="res-list" id="end-results"></ol>
+  </section>
+  <div class="action">
+    <button class="btn" id="btn-to-survey" type="button" onclick="go('survey')">다음<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </div>
+  <div class="modal" id="sol-modal" role="dialog" aria-modal="true" aria-labelledby="sol-modal-title" hidden>
+    <div class="modal-backdrop" id="sol-backdrop"></div>
+    <div class="modal-card" id="sol-card" tabindex="-1">
+      <div class="modal-head"><h2 id="sol-modal-title"></h2><button class="text-btn modal-close" id="sol-close" type="button">닫기</button></div>
+      <div class="modal-scroll" id="sol-modal-body"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 마지막 (사후 설문 안내) -->
+<div id="s-survey" class="screen end-screen">
+  <section class="board start" aria-label="설문 안내">
+    <h1 class="start-title potato" id="survey-title">수고하셨습니다</h1>
+    <p class="start-sub">마지막으로 하단의 '설문 참여하기' 버튼을 눌러 설문조사를 완료해주세요.</p>
+  </section>
+  <section class="note">
+    <button class="text-btn survey-back" type="button" onclick="go('end')">풀이 결과 다시 보기</button>
+  </section>
+  <div class="action">
+    <a class="btn" id="survey-link" href="#" target="_blank" rel="noopener noreferrer">설문 참여하기<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+  </div>
+</div>
+
+<script id="hongsu-app">
+const API = '';
+const CFG = HongsuCore.CONFIG;
+const UNITS = ['전체','함수','역함수','합성함수','유리함수','무리함수'];
+const RESET_CONFIRM = '선생님용: 이 태블릿의 진행 기록을 지우고 처음 화면으로 돌아갈까요?';
+const DOWNLOAD_CONFIRM = '선생님용: 이 태블릿의 기록 파일을 먼저 내려받을까요?';
+
+const app = {
+  flags: HongsuCore.parseFlags(location.search),
+  studentId: null,
+  items: [],
+  missing: [],
+  seqIndex: 0,
+  attempt: 1,
+  phase: 'start',
+  lastGrade: null,
+  busy: false,
+  session: 0,        // 초기화 전 응답 버리려고
+  waveDrawnFor: null,
+  // 문항 하나 동안만
   photoB64: null,
-  ocrText: '',
+  ocrOriginal: [],   // 인식 원문 (고치지 말 것)
+  rows: [],
+  rowSeq: 0,
+  hintUsed: false,
+  editsLoggedFor: null,
+  queue: { jobs: [] },   // 뒤쪽 채점 대기열
+  results: {},
+  qmap: {},
+  model: {},
+  pendingSince: 0,
   ocrSteps: [],
-  gradeResult: null,
-  attempts: 1,
+  unit: '전체',
 };
 
-// ─── 네비게이션 ───
+HongsuCore.applyDevOverrides(app.flags, CFG);
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function currentProblem() { return app.items[app.seqIndex] || null; }
+
+const STORE = { progress: undefined, events: undefined, queue: 'hongsu.queue', results: 'hongsu.results', outbox: 'hongsu.outbox' };
+
+// API
+async function apiFetch(path, opts) {
+  return fetch(API + path, opts);
+}
+
+// 진행 상태, 기록
+function persist(phase) {
+  app.phase = phase;
+  if (!CFG.FIELD_MODE) return;
+  HongsuCore.saveProgress(localStorage, {
+    student_id: app.studentId, seq_index: app.seqIndex, attempt: app.attempt,
+    phase: phase, hint_used: app.hintUsed, retry_ref: app.attempt > 1 ? app.retryRef : null, last_grade: (phase === 'result' || phase === 'solution' || phase === 'hint') ? app.lastGrade : null,
+  }, STORE.progress);
+}
+
+// 기록은 사본(내려받기용) + 보관함 두 군데. 보관함은 서버가 저장했다고 할 때까지 계속 보냄
+function sendEvent(type, ctx) {
+  const ev = HongsuCore.makeEvent(type, ctx, new Date().toISOString());
+  HongsuCore.appendLocalEvent(localStorage, ev, STORE.events);
+  if (!HongsuCore.outboxAdd(localStorage, ev, STORE.outbox, STORE.events)) {
+    // 보관함이 꽉 참: 일단 바로 보냄
+    console.error('[보관함] 저장 공간 부족, 바로 보냄', ev.event, ev.event_id);
+    HongsuCore.postEvent(apiFetch, CFG.EVENTS_ENDPOINT, ev);
+    return;
+  }
+  flushOutbox();
+}
+
+const sync = { busy: false, fails: 0, timer: null };
+function scheduleFlush(ms) {
+  clearTimeout(sync.timer);
+  sync.timer = setTimeout(() => { flushOutbox(); flushImages(); }, ms);
+}
+async function flushOutbox() {
+  if (sync.busy) return;
+  sync.busy = true;
+  let again = false;
+  try {
+    const batch = HongsuCore.outboxRead(localStorage, STORE.outbox).slice(0, 20);
+    if (!batch.length) { sync.fails = 0; return; }
+    let done = [];
+    try {
+      const resp = await apiFetch(CFG.EVENTS_ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ events: batch }) });
+      if (resp.ok) done = HongsuCore.outboxDone(await resp.json());
+    } catch (e) { done = []; }
+    HongsuCore.outboxRemove(localStorage, done, STORE.outbox, STORE.events);
+    if (done.length === batch.length) { sync.fails = 0; again = true; }
+    else scheduleFlush(HongsuCore.retryDelay(sync.fails++));
+  } finally { sync.busy = false; updateSyncBadge(); }
+  if (again && HongsuCore.outboxRead(localStorage, STORE.outbox).length) flushOutbox();
+}
+
+// 이미지 보관함 (IndexedDB, localStorage엔 너무 큼)
+// /ocr에서 저장 못 했으면 여기 넣고 /ocr_image로 계속 보냄
+const IMG_DB = { name: 'hongsu', store: 'images' };
+function imgDb() {
+  return new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('no indexedDB')); return; }
+    const r = indexedDB.open(IMG_DB.name, 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore(IMG_DB.store, { keyPath: 'ocr_id' }); };
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+async function imgTx(mode, fn) {
+  const db = await imgDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(IMG_DB.store, mode);
+    const out = fn(tx.objectStore(IMG_DB.store));
+    tx.oncomplete = () => { db.close(); resolve(out && 'result' in out ? out.result : undefined); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  });
+}
+async function keepImage(item) {
+  try { await imgTx('readwrite', s => s.put(item)); }
+  catch (e) {   // IndexedDB 안 되면 localStorage
+    console.error('[이미지 보관함] IndexedDB 실패, localStorage에 둠', e);
+    HongsuCore.outboxAdd(localStorage, Object.assign({ event_id: item.ocr_id }, item), 'hongsu.imgbox', STORE.events);
+  }
+  flushImages();
+}
+let imgBusy = false, imgFails = 0;
+async function flushImages() {
+  if (imgBusy) return;
+  imgBusy = true;
+  try {
+    let items = [];
+    try { items = (await imgTx('readonly', s => s.getAll())) || []; } catch (e) { items = []; }
+    const ls = HongsuCore.outboxRead(localStorage, 'hongsu.imgbox');
+    for (const it of items.concat(ls)) {
+      let ok = false;
+      try {
+        const resp = await apiFetch('/ocr_image', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(it) });
+        const j = resp.ok ? await resp.json() : null;
+        ok = !!(j && j.saved === true);
+        if (!resp.ok && HongsuCore.isPermanentHttpError(resp.status)) console.error('[이미지 보관함] 서버가 거절', resp.status, it.ocr_id);
+      } catch (e) { ok = false; }
+      if (!ok) { imgFails++; scheduleFlush(HongsuCore.retryDelay(imgFails)); break; }
+      imgFails = 0;
+      try { await imgTx('readwrite', s => s.delete(it.ocr_id)); } catch (e) { /* */ }
+      HongsuCore.outboxRemove(localStorage, [it.ocr_id], 'hongsu.imgbox', STORE.events);
+    }
+  } finally { imgBusy = false; updateSyncBadge(); }
+}
+
+// saved=false면 채점 결과를 grade_record로 보관함에
+function recordGradeIfUnsaved(d, ctx) {
+  if (!d || !d.answer_id || d.saved === true) return;
+  sendEvent('grade_record', Object.assign({ answer_id: d.answer_id, extra: { grade: d } }, ctx));
+}
+
+// 못 보낸 기록 수 (시작 화면 아래)
+async function pendingRecordCounts() {
+  let imgs = 0;
+  try { imgs = ((await imgTx('readonly', s => s.getAll())) || []).length; } catch (e) { imgs = 0; }
+  imgs += HongsuCore.outboxRead(localStorage, 'hongsu.imgbox').length;
+  const grades = (app.queue && app.queue.jobs || []).length;
+  return { events: HongsuCore.outboxRead(localStorage, STORE.outbox).length, images: imgs, grades: grades };
+}
+async function updateSyncBadge() {
+  const el = document.getElementById('sync-badge');
+  if (!el) return;
+  const c = await pendingRecordCounts();
+  const n = c.events + c.images + c.grades;
+  el.hidden = n === 0;
+  el.textContent = n ? `서버로 보낼 기록 ${n}건 (이벤트 ${c.events}, 이미지 ${c.images}, 채점 ${c.grades}) · 와이파이를 켜 두세요` : '';
+}
+window.addEventListener('online', () => {
+  sync.fails = 0; imgFails = 0;
+  (app.queue && app.queue.jobs || []).forEach(j => { j.wait_until = 0; });
+  flushOutbox(); flushImages(); pumpQueue(); flushPendingIds();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { flushOutbox(); flushImages(); flushPendingIds(); } });
+setInterval(() => { flushOutbox(); flushImages(); flushPendingIds(); }, 30000);
+
+function logEvent(type, extra) {
+  const p = currentProblem();
+  sendEvent(type, Object.assign({ student_id: app.studentId, problem_id: p ? p.id : undefined, attempt: app.attempt }, extra || {}));
+}
+
+function downloadEvents() {
+  const data = JSON.stringify(HongsuCore.readLocalEvents(localStorage, STORE.events), null, 2);
+  const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'hongsu-events-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// busy 동안 버튼 막기
+const BUSY_BUTTONS = ['btn-start', 'btn-grade', 'grading-retry', 'result-primary', 'result-solution', 'solution-primary'];
+function setBusy(on) {
+  app.busy = on;
+  BUSY_BUTTONS.forEach(id => {
+    const el = document.getElementById(id);
+    if (on) { el.disabled = true; return; }
+    if (id === 'btn-grade') el.disabled = !canGrade();
+    else el.disabled = false;
+  });
+}
+
+// 네비게이션
 function go(screen) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('s-' + screen).classList.add('active');
+  window.scrollTo(0, 0);
   if (screen === 'home') loadHome();
   if (screen === 'list') loadList();
-  if (screen === 'detail') loadDetail();
 }
 
-// ─── 홈 ───
-async function loadHome() {
-  const resp = await fetch(API + '/admin/problems');
-  const d = await resp.json();
-  state.problems = d.problems || [];
-  document.getElementById('home-total').textContent = state.problems.length + '개';
-
-  const rr = await fetch(API + '/results');
-  const rd = await rr.json();
-  const results = rd.results || [];
-  const correct = results.filter(r => r.is_correct).length;
-  document.getElementById('home-rate').textContent = results.length ? Math.round(correct/results.length*100) + '%' : '-';
-
-  document.getElementById('home-recent').innerHTML = state.problems.slice(0, 3).map(p => `
-    <div class="card" onclick="state.current=state.problems.find(x=>x.id==='${p.id}');go('detail')" style="cursor:pointer">
-      <div class="tag-row"><span class="chip chip-u">${p.unit}</span></div>
-      <div style="font-size:14px;font-weight:600">${p.title}</div>
-    </div>
-  `).join('');
-}
-
-// ─── 문제 목록 ───
-async function loadList() {
-  const u = state.unit === '전체' ? '' : '?unit=' + encodeURIComponent(state.unit);
-  const resp = await fetch(API + '/admin/problems' + u);
-  const d = await resp.json();
-  state.problems = d.problems || [];
-  document.getElementById('list-count').textContent = `총 ${state.problems.length}문제`;
-
-  document.getElementById('list-chips').innerHTML = UNITS.map(u => `
-    <span class="chip ${state.unit===u?'chip-u':''}" style="cursor:pointer;margin-right:6px;${state.unit===u?'':'background:var(--card);color:var(--sub);border:1px solid var(--bdr)'}" onclick="state.unit='${u}';loadList()">${u}</span>
-  `).join('');
-
-  document.getElementById('list-items').innerHTML = state.problems.map(p => `
-    <div class="card" onclick="state.current=state.problems.find(x=>x.id==='${p.id}');go('detail')" style="cursor:pointer">
-      <div class="tag-row">
-        <span class="chip chip-u" style="background:${UCOLORS[p.unit]||'#5B5FEF'}1a;color:${UCOLORS[p.unit]||'#5B5FEF'}">${p.unit}</span>
-        <span class="chip chip-d">${p.type}</span>
-      </div>
-      <div style="font-size:15px;font-weight:700">${p.title}</div>
-      <div style="font-size:12px;color:var(--sub);margin-top:4px;max-height:36px;overflow:hidden">${(p.statement||'').substring(0,80)}</div>
-    </div>
-  `).join('');
-}
-
-// ─── 문제 상세 ───
-function loadDetail() {
-  const p = state.current;
-  if (!p) return go('list');
-  document.getElementById('detail-tags').innerHTML = `
-    <span class="chip chip-u">${p.unit}</span><span class="chip chip-d">${p.type}</span>
-  `;
-  document.getElementById('detail-title').textContent = p.title;
-  let html = p.statement.replace(/\n/g, '<br>');
-  if (p.choices && p.choices.length) {
-    html += '<div style="margin-top:14px;display:flex;flex-direction:column;gap:8px">';
-    p.choices.forEach((c, i) => { html += `<div style="border:1px solid var(--bdr);border-radius:10px;padding:10px 12px;font-size:14px">${c}</div>`; });
-    html += '</div>';
+// 판
+// 큰 번호 감자체는 문항 처음 뜰 때만
+// 그림: figure_image 있으면 그거, 없으면 figures 2x2
+function extrasHtml(problem) {
+  if (!problem) return '';
+  let h = '';
+  const t = Array.isArray(problem.table) ? problem.table : [];
+  if (t.length) {
+    h += '<div class="ptable-wrap"><table class="ptable">' + t.map(r =>
+      '<tr>' + r.map((c, i) => i === 0 ? `<th scope="row">${esc(c)}</th>` : `<td>${esc(c)}</td>`).join('') + '</tr>').join('') +
+      '</table></div>';
   }
-  document.getElementById('detail-stmt').innerHTML = html;
-  state.attempts = 1;
-  state.ocrSteps = [];
-  state.ocrText = '';
-  state.photoB64 = null;
+  const g = Array.isArray(problem.given_steps) ? problem.given_steps : [];
+  if (g.length) {
+    h += '<ol class="given-steps" aria-label="제시된 학생 풀이">' + g.map(x => {
+      const m = String(x).match(/^([①-⑳])\s*(.*)$/);
+      return m ? `<li><span class="gs-n">${m[1]}</span><span class="gs-t">${statementHtml(m[2])}</span></li>`
+               : `<li><span class="gs-t">${statementHtml(x)}</span></li>`;
+    }).join('') + '</ol>';
+  }
+  return h ? `<div class="extras">${h}</div>` : '';
+}
+
+function figuresHtml(problem) {
+  const src = problem && problem.figure_source ? `<p class="fig-src">${esc(problem.figure_source)}</p>` : '';
+  if (problem && problem.figure_image) {
+    // 2x2를 잘라서 1x4로 (cqFiguresHtml이랑 같은 방식)
+    const url = esc(problem.figure_image), labels = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ'], pos = ['0% 0%', '100% 0%', '0% 100%', '100% 100%'];
+    return '<div class="figs row4" role="group" aria-label="그래프 ㄱ, ㄴ, ㄷ, ㄹ">' + pos.map((ps, i) =>
+      `<span class="tile" role="img" aria-label="그래프 ${labels[i]}" style="background-image:url('${url}');background-position:${ps}"></span>`).join('') +
+      src + '</div>';
+  }
+  const f = problem && Array.isArray(problem.figures) ? problem.figures : [];
+  if (!f.length) return '';
+  return '<div class="figs" role="group" aria-label="그래프">' + f.map(g => `
+    <figure class="fig">${g.url
+      ? `<img src="${esc(g.url)}" alt="그래프 ${esc(g.label)}">`
+      : `<svg viewBox="0 0 100 100" role="img" aria-label="그래프 ${esc(g.label)}">
+      <path class="ax" d="M8 50 H92 M50 8 V92"/><path class="cv" d="${esc(g.path)}"/></svg>`}
+      <figcaption>${esc(g.label)}</figcaption></figure>`).join('') + src + '</div>';
+}
+
+function renderBoard(problem, seqIndex, total, attempt, opts) {
+  const first = !!(opts && opts.firstAppearance);
+  const label = (opts && opts.label) || `${attempt}차 시도`;
+  const n = seqIndex + 1;
+  let ticks = '';
+  for (let i = 0; i < total; i++) {
+    ticks += `<i class="${i < seqIndex ? 'done' : i === seqIndex ? 'now' : ''}"></i>`;
+  }
+  const exit = CFG.FIELD_MODE ? '' :
+    '<button class="meta-link" type="button" onclick="go(\'list\')">목록</button>';
+  const html = numCls => `
+    <div class="ticks" role="img" aria-label="진행 ${n} / ${total}">${ticks}</div>
+    <div class="meta"><span><b>문항 ${n}</b> / ${total}<span class="sep">·</span>${esc(label)}</span>${exit}</div>
+    <div class="num"><strong class="${numCls}">${n}</strong><span>번 문제</span></div>
+    <p class="statement">${statementHtml(problem && problem.statement)}</p>${extrasHtml(problem)}${figuresHtml(problem)}`;
+  const plain = html('');
+  const firstHtml = first ? html('potato write-on') : plain;
+  document.querySelectorAll('.board-host').forEach(el => {
+    el.innerHTML = el.closest('#s-problem') ? firstHtml : plain;
+  });
+}
+
+function redrawBoard(label) {
+  renderBoard(currentProblem(), app.seqIndex, app.items.length, app.attempt, { firstAppearance: false, label: label });
+}
+
+// 시작, 복구
+
+function renderStartBoard(total) {
+  const t = document.getElementById('start-ticks');
+  t.innerHTML = '<i></i>'.repeat(total);
+  t.setAttribute('aria-label', `문항 ${total}개`);
+}
+
+function loadSequence() { return CFG.LESSON_SEQUENCE; }
+
+async function loadLesson() {
+  try {
+    const resp = await apiFetch('/admin/problems');
+    const d = await resp.json();
+    const r = HongsuCore.resolveSequence(loadSequence(), (d && d.problems) || []);
+    app.items = r.items;
+    app.missing = r.missing;
+  } catch (e) {
+    app.items = [];
+    app.missing = [];
+  }
+  const warn = document.getElementById('start-warn');
+  warn.hidden = !app.missing.length;
+  warn.textContent = app.missing.length ? '순서에 없는 문항 ID: ' + app.missing.join(', ') : '';
+  if (app.items.length) {
+    renderStartBoard(app.items.length);
+    document.getElementById('start-sub').textContent =
+      `문항 ${app.items.length}개를 차례로 풀어요. 문항마다 한 번 고쳐 쓸 수 있어요.`;
+    return true;
+  }
+  document.querySelector('#s-start .id-help').textContent = '문항을 불러오지 못했어요. 선생님께 알려 주세요.';
+  return false;
+}
+
+// 연구 ID. 서버가 S001부터 매김 (화면엔 안 보임)
+// 서버에 안 닿으면 임시 번호(T-...)로 계속 하고, 나중에 붙으면 id_assigned로 짝을 남김
+const ID_PENDING_KEY = 'hongsu.idpending';
+function newTempId() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = new Uint8Array(10);
+  (window.crypto || {}).getRandomValues ? crypto.getRandomValues(b) : b.forEach((_, i) => { b[i] = Math.random() * 256; });
+  return 'T-' + Array.from(b, x => abc[x % abc.length]).join('');
+}
+async function requestStudentId(tempId, offline) {
+  const ctl = window.AbortController ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 5000) : null;
+  try {
+    const r = await apiFetch('/student_id', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ temp_id: tempId, offline: !!offline, client: 'student.html@field-1' }), signal: ctl ? ctl.signal : undefined });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return HongsuCore.normalizeStudentId(d && d.student_id);
+  } catch (e) { return null; } finally { if (timer) clearTimeout(timer); }
+}
+function idPendingRead() {
+  try { const v = JSON.parse(localStorage.getItem(ID_PENDING_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+}
+function idPendingWrite(list) {
+  try { localStorage.setItem(ID_PENDING_KEY, JSON.stringify(list)); } catch (e) { console.error('[연구 ID] 임시 번호 목록 저장 실패', e); }
+}
+let idPendingBusy = false;
+async function flushPendingIds() {
+  if (idPendingBusy) return;
+  const list = idPendingRead();
+  if (!list.length) return;
+  idPendingBusy = true;
+  try {
+    for (const temp of list) {
+      const sid = await requestStudentId(temp, true);
+      if (!sid) break;
+      sendEvent('id_assigned', { student_id: temp, extra: { temp_id: temp, assigned_id: sid } });
+      idPendingWrite(idPendingRead().filter(t => t !== temp));
+    }
+  } finally { idPendingBusy = false; }
+}
+
+async function startLesson() {
+  
+  if (app.busy || !document.getElementById('s-start').classList.contains('active')) return;
+  setBusy(true);
+  try {
+    if (!app.items.length && !(await loadLesson())) return;
+    const tempId = newTempId();
+    let id = await requestStudentId(tempId, false), idSource = 'server';
+    if (!id) {   // 오프라인
+      id = tempId; idSource = 'temp';
+      idPendingWrite(idPendingRead().concat([tempId]));
+    }
+    // 앞 학생 뒤쪽 채점은 계속 보냄
+    app.results = {};
+    saveQueue();
+    HongsuCore.clearProgress(localStorage, STORE.results);
+    app.studentId = id;
+    app.seqIndex = 0;
+    app.attempt = 1;
+    app.lastGrade = null;
+    logEvent('lesson_start', { extra: { id_source: idSource, temp_id: tempId } });
+    openProblem(0, 1, { firstAppearance: true });
+    logEvent('problem_start');
+  } finally {
+    setBusy(false);
+  }
+}
+
+function validProgress(p) {
+  if (!p || !HongsuCore.normalizeStudentId(p.student_id)) return null;
+  const n = app.items.length;
+  if (!Number.isInteger(p.seq_index) || p.seq_index < 0 || p.seq_index > n - 1) return null;
+  if (!Number.isInteger(p.attempt) || p.attempt < 1 || p.attempt > CFG.MAX_ATTEMPTS) return null;
+  if ((p.phase === 'result' || p.phase === 'hint') && (!p.last_grade || typeof p.last_grade !== 'object')) return null;
+  return p;
+}
+
+function resume() {
+  const raw = HongsuCore.loadProgress(localStorage, STORE.progress);
+  const p = validProgress(raw);
+  if (raw && !p) HongsuCore.clearProgress(localStorage, STORE.progress);
+  const t = HongsuCore.resumeTarget(p);
+  if (t.screen === 'start') { go('start'); return; }
+  app.studentId = HongsuCore.normalizeStudentId(p.student_id);
+  app.seqIndex = t.seq_index;
+  app.attempt = t.attempt;
+  app.hintUsed = p.hint_used === true;
+  app.retryRef = (p.retry_ref && Array.isArray(p.retry_ref.lines)) ? p.retry_ref : null;
+  if (t.screen === 'end') { showEnd(); return; }
+  if (t.screen === 'pending') { app.phase = 'finishing'; showPending(); return; }
+  if (t.screen === 'solution') {
+    app.lastGrade = p.last_grade;
+    app.phase = 'solution';
+    showSolution(true);
+    return;
+  }
+  if (t.screen === 'hint') {
+    app.lastGrade = p.last_grade;
+    app.hintUsed = true;
+    app.phase = 'hint';
+    showHint();
+    return;
+  }
+  if (t.screen === 'result') {
+    app.lastGrade = p.last_grade;
+    app.phase = 'result';
+    showResult();
+    return;
+  }
+  // 채점 중 새로고침 -> 같은 차수 문항으로 (필기는 복구 X)
+  openProblem(t.seq_index, t.attempt, { firstAppearance: false });
+}
+
+// 교사용 초기화: ?reset=1 또는 시작, 설문 화면 제목 5번 탭
+// loadLesson 뒤에 불러야 함
+function teacherReset() {
+  const p = HongsuCore.loadProgress(localStorage, STORE.progress) || {};
+  const item = Number.isInteger(p.seq_index) ? app.items[p.seq_index] : null;
+  sendEvent('reset', { student_id: p.student_id, problem_id: item ? item.id : undefined, attempt: p.attempt });
+  HongsuCore.clearProgress(localStorage, STORE.progress);
+  app.session++;
+  ocrToken++;
+  clearInterval(gradingTimer);
+  // 대기열, 보관함은 초기화해도 안 지움
+  app.results = {};
+  clearInterval(pendingTimer);
+  HongsuCore.clearProgress(localStorage, STORE.results);
+  document.getElementById('s-canvas').classList.remove('active');
+  app.studentId = null;
+  app.seqIndex = 0;
+  app.attempt = 1;
+  app.lastGrade = null;
+  app.phase = 'start';
   strokes = [];
   if (drawCtx) clearCanvasPixels();
-  setTimeout(() => updatePreview(), 0);
 }
 
-// ─── 캔버스 (S Pen 필기) ───
+let logoTaps = 0, logoLastTap = 0;
+function onLogoTap() {
+  const now = Date.now();
+  logoTaps = now - logoLastTap > 1500 ? 1 : logoTaps + 1;
+  logoLastTap = now;
+  if (logoTaps < 5) return;
+  logoTaps = 0;
+  teacherResetFlow();
+}
+
+// 내려받기 먼저 묻고 초기화
+function teacherResetFlow() {
+  if (confirm(DOWNLOAD_CONFIRM)) downloadEvents();
+  if (!confirm(RESET_CONFIRM)) return false;
+  teacherReset();
+  go('start');
+  return true;
+}
+
+// 개발용 홈
+async function loadHome() {
+  const resp = await apiFetch('/admin/problems');
+  const d = await resp.json();
+  app.items = d.problems || [];
+  document.getElementById('home-recent').innerHTML = app.items.slice(0, 3).map((p, i) => `
+    <button class="dev-row" type="button" onclick="openProblem(${i}, 1, {firstAppearance:true})">
+      <b>${esc(p.title)}</b><span>${esc(p.unit)} · ${esc(p.type)}</span>
+    </button>`).join('');
+}
+
+// 개발용 문항 목록
+async function loadList() {
+  const u = app.unit === '전체' ? '' : '?unit=' + encodeURIComponent(app.unit);
+  const resp = await apiFetch('/admin/problems' + u);
+  const d = await resp.json();
+  app.items = d.problems || [];
+  document.getElementById('list-count').textContent = `총 ${app.items.length}문항`;
+
+  document.getElementById('list-units').innerHTML = UNITS.map(un => `
+    <button type="button" aria-pressed="${app.unit === un}" onclick="app.unit='${un}';loadList()">${un}</button>
+  `).join('');
+
+  document.getElementById('list-items').innerHTML = app.items.map((p, i) => `
+    <button class="dev-row" type="button" onclick="openProblem(${i}, 1, {firstAppearance:true})">
+      <b>${esc(p.title)}</b><span>${esc(p.unit)} · ${esc(p.type)} · ${esc((p.statement || '').substring(0, 80))}</span>
+    </button>`).join('');
+}
+
+// 문항
+// 새 문항, 고쳐 풀기, 다시 쓰기 다 여기로
+function openProblem(seqIndex, attempt, opts) {
+  app.seqIndex = seqIndex;
+  app.attempt = attempt;
+  app.ocrSteps = [];
+  app.ocrOriginal = [];
+  app.rows = [];
+  app.photoB64 = null;
+  app.inkOpened = false;
+  // 새 문항일 때만 초기화
+  if (opts && opts.firstAppearance) { app.hintUsed = false; app.retryRef = null; }
+  // keepInk: 1차 필기 위에서 고치기
+  if (!(opts && opts.keepInk)) {
+    strokes = [];
+    if (drawCtx) clearCanvasPixels();
+    const area = document.querySelector('#s-canvas .draw-area');
+    if (area) { area.scrollTop = 0; updatePageNav(); }
+  }
+  renderBoard(currentProblem(), seqIndex, app.items.length, attempt, { firstAppearance: !!(opts && opts.firstAppearance) });
+  document.getElementById('btn-photo').hidden = CFG.FIELD_MODE;
+  renderRetryRef();
+  updatePreview();
+  persist('problem');
+  go('problem');
+}
+
+// 2차: 1차 풀이, 다시 볼 줄, 질문
+function retryRefHtml() {
+  const r = app.retryRef;
+  const lines = '<ol class="lines result-lines" aria-label="1차 풀이">' + r.lines.map(l =>
+    `<li class="${l.wrong ? 'wrong' : ''}"><span class="n">${l.n}</span><span class="t">${esc(prettyMath(l.text))}</span>${l.wrong ? '<span class="tag">다시 볼 줄</span>' : ''}</li>`).join('') + '</ol>';
+  return `<h3 class="ref-title">1차 풀이</h3>${lines}${r.text ? `<p class="ref-q">${esc(r.text)}</p>` : ''}`;
+}
+function renderRetryRef() {
+  const r = app.retryRef;
+  const on = app.attempt > 1 && r && Array.isArray(r.lines) && r.lines.length > 0;
+  const card = document.getElementById('retry-ref'), cv = document.getElementById('canvas-ref');
+  card.hidden = !on; cv.hidden = !on;
+  if (!on) { card.innerHTML = ''; document.getElementById('canvas-ref-body').innerHTML = ''; return; }
+  card.innerHTML = retryRefHtml();
+  document.getElementById('canvas-ref-body').innerHTML = retryRefHtml();
+  const w = r.lines.filter(l => l.wrong).map(l => l.n)[0];
+  document.getElementById('canvas-ref-sum').textContent = '1차 풀이 보기' + (w ? ' · ' + w + '번째 줄 다시 보기' : '');
+  cv.open = false;
+}
+
+function backToProblem() {
+  // 인식 화면 -> 다시 쓰기
+  try { logEvent('ocr_rewrite', { extra: { ocr_id: app.ocrId || null,
+    after: !document.getElementById('ocr-error').hidden ? 'failed' : (!document.getElementById('ocr-edit').hidden ? 'read' : 'loading') } }); } catch (e) { /* */ }
+  ocrToken++;
+  redrawBoard();
+  updatePreview();
+  go('problem');
+}
+
+// 2차: 노트 안 열었으면 '풀이 고치기', 열었다 닫으면 '제출하기'
+function needsEditFirst() { return app.attempt > 1 && !app.inkOpened && strokes.length > 0; }
+function problemPrimary() {
+  if (strokes.length === 0 || needsEditFirst()) openCanvas();
+  else submitCanvas();
+}
+const ICON_PEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>';
+const ICON_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+// 캔버스
 let drawCtx = null;
-let strokes = [];       // [{points, tool, color, width}]
+let strokes = [];
 let currentStroke = null;
-let currentTool = 'pen'; // 'pen' | 'eraser'
+let currentTool = 'pen';
 let isDrawing = false;
+// 필기 과정 기록 (지운 것까지). 제출할 때 canvas_process로 한 번에 보냄
+let canvasLog = [], canvasT0 = 0, canvasPenDown = 0;
+function packPoints(pts) {
+  const out = [];
+  (pts || []).forEach((p, i) => { if (i % 2 === 0 || i === pts.length - 1) out.push(Math.round(p.x), Math.round(p.y)); });
+  return out;
+}
+function logCanvas(action, extra) {
+  const now = Date.now();
+  if (!canvasT0) canvasT0 = now;
+  canvasLog.push(Object.assign({ t: now - canvasT0, action: action }, extra || {}));
+}
+function flushCanvasLog() {
+  if (!canvasLog.length) return;
+  const log = canvasLog, startedAt = canvasT0;
+  canvasLog = []; canvasT0 = 0;
+  const count = a => log.filter(e => e.action === a).length;
+  try {
+    // 64KB 넘으면 part로 나눔
+    const parts = HongsuCore.chunkCanvasLog(log, 40000);
+    const canvasId = HongsuCore.newId();
+    parts.forEach((chunk, i) => {
+      logEvent('canvas_process', { extra: {
+        canvas_id: canvasId, part: i + 1, parts: parts.length,
+        started_at: startedAt ? new Date(startedAt).toISOString() : undefined,   // 첫 획 전 시간 재려고
+        strokes: count('stroke'), erases: count('erase'), undos: count('undo'), clears: count('clear'),
+        duration_ms: log[log.length - 1].t, log: chunk } });
+    });
+  } catch (e) { /* */ }
+}
 const CANVAS_W = 1600;
-const CANVAS_H = 2400;
+const CANVAS_H = 6400;   // 가로의 4배
+let RULE_GAP = 90;       // 화면에서 대략 64px
+const RULE_TOP = 40;
+// 바탕은 OCR 때문에 흰색
+const rootStyle = getComputedStyle(document.documentElement);
+const PEN_INK = rootStyle.getPropertyValue('--ink').trim() || '#1B2622';
+const GUIDE_RULE = rootStyle.getPropertyValue('--rule').trim() || '#E7E9E3';
 
 function initCanvas() {
   const c = document.getElementById('draw-canvas');
   c.width = CANVAS_W;
   c.height = CANVAS_H;
+  // desynchronized 켜면 갤탭 크롬에서 획이 안 보임
   drawCtx = c.getContext('2d');
   clearCanvasPixels();
 
   c.addEventListener('pointerdown', onPointerDown, { passive: false });
   c.addEventListener('pointermove', onPointerMove, { passive: false });
   c.addEventListener('pointerup', onPointerUp);
+  c.addEventListener('pointercancel', onPointerUp);
   c.addEventListener('pointerleave', onPointerUp);
+  // 지우개 원 (호버 포함)
+  c.addEventListener('pointermove', moveEraserRing);
+  c.addEventListener('pointerdown', moveEraserRing);
+  c.addEventListener('pointerleave', hideEraserRing);
+  // 쓰는 중에 화면 스크롤 막기
+  const sc = document.getElementById('s-canvas');
+  const block = e => { if (!e.target.closest('button, a, summary, details, input')) e.preventDefault(); };
+  sc.addEventListener('touchstart', block, { passive: false });
+  sc.addEventListener('touchmove', block, { passive: false });
+  window.addEventListener('resize', () => { if (document.getElementById('s-canvas').classList.contains('active')) { updateCqToggle(); fitCanvas(); } });
 }
 
+function pickRuleGap() {
+  const area = document.querySelector('#s-canvas .draw-area');
+  const w = area && area.clientWidth;
+  if (!w) return;
+  const scale = w / CANVAS_W;
+  RULE_GAP = Math.round(Math.min(160, Math.max(70, 64 / scale)));
+}
+
+// 노트 줄은 CSS 바탕으로 (지우개에 안 지워지게). 보낼 땐 exportInk에서 합침
 function clearCanvasPixels() {
-  drawCtx.fillStyle = '#fff';
-  drawCtx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-  drawCtx.strokeStyle = '#f0f0f0';
-  drawCtx.lineWidth = 1;
-  for (let y = 120; y < CANVAS_H; y += 60) {
-    drawCtx.beginPath();
-    drawCtx.moveTo(40, y);
-    drawCtx.lineTo(CANVAS_W - 40, y);
-    drawCtx.stroke();
+  if (!strokes.length) pickRuleGap();
+  drawCtx.globalCompositeOperation = 'source-over';
+  drawCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+  applyRuleBackground();
+}
+function drawRules(ctx, h) {
+  ctx.strokeStyle = GUIDE_RULE;
+  ctx.lineWidth = 2;
+  for (let y = RULE_TOP + RULE_GAP; y < h; y += RULE_GAP) {
+    ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(CANVAS_W - 40, y); ctx.stroke();
   }
+}
+let ruleBgKey = '';
+function applyRuleBackground() {
+  const c = document.getElementById('draw-canvas');
+  if (!c || ruleBgKey === RULE_GAP + '|' + c.style.width) return;
+  ruleBgKey = RULE_GAP + '|' + c.style.width;
+  // 줄 한 칸 반복
+  const t = document.createElement('canvas');
+  t.width = CANVAS_W; t.height = RULE_GAP;
+  const x = t.getContext('2d');
+  x.strokeStyle = GUIDE_RULE; x.lineWidth = 2;
+  x.beginPath(); x.moveTo(40, RULE_GAP - 1); x.lineTo(CANVAS_W - 40, RULE_GAP - 1); x.stroke();
+  const w = parseFloat(c.style.width) || c.clientWidth || CANVAS_W;
+  const k = w / CANVAS_W;
+  // 맨 위 줄 가리기
+  const top = (RULE_TOP + RULE_GAP - 4) * k;
+  c.style.backgroundImage = 'linear-gradient(#fff,#fff), url(' + t.toDataURL('image/png') + ')';
+  c.style.backgroundRepeat = 'no-repeat, repeat-y';
+  c.style.backgroundSize = w + 'px ' + top + 'px, ' + w + 'px ' + (RULE_GAP * k) + 'px';
+  c.style.backgroundPosition = '0 0, 0 ' + ((RULE_TOP + 1) * k) + 'px';
 }
 
 function openCanvas() {
+  app.inkOpened = true;
   const wrap = document.getElementById('s-canvas');
   wrap.classList.add('active');
-  const p = state.current;
+  document.documentElement.classList.add('canvas-open');
+  const p = currentProblem();
   if (p) {
-    document.getElementById('canvas-question-text').textContent = p.statement.replace(/\n/g, ' ');
+    document.getElementById('canvas-question-label').textContent = '문항 ' + (app.seqIndex + 1);
+    document.getElementById('canvas-question-text').innerHTML = statementHtml(p.statement);
+    document.getElementById('canvas-extra').innerHTML = extrasHtml(p);
+    const figs = document.getElementById('canvas-figs');
+    const strip = cqFiguresHtml(p);
+    figs.className = strip ? 'figs strip-wrap' : 'figs';
+    figs.innerHTML = strip;
   }
-  document.getElementById('canvas-question').classList.remove('expanded');
-  document.getElementById('canvas-question-toggle').textContent = '펼치기 ▾';
+  // 1, 3번은 표를 봐야 해서 펼친 채로
+  const pp = currentProblem();
+  setCanvasQuestionExpanded(!!(pp && ((pp.table && pp.table.length) || (pp.given_steps && pp.given_steps.length))));
   if (!drawCtx) initCanvas();
-  requestAnimationFrame(() => fitCanvas());
+  requestAnimationFrame(() => { updateCqToggle(); fitCanvas(); });
   setTool(currentTool);
 }
 
 function closeCanvas() {
   document.getElementById('s-canvas').classList.remove('active');
+  document.documentElement.classList.remove('canvas-open');
+  hideEraserRing();
   updatePreview();
 }
 
-function toggleCanvasQuestion() {
+// 필기 화면 그림 띠. 2x2 묶음은 CSS로 잘라서 한 줄로
+function cqFiguresHtml(p) {
+  if (!p) return '';
+  const src = p.figure_source ? `<span class="fig-src">${esc(p.figure_source)}</span>` : '';
+  if (p.figure_image) {
+    const url = esc(p.figure_image);
+    const labels = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ'], pos = ['0% 0%', '100% 0%', '0% 100%', '100% 100%'];
+    return '<span class="strip" role="group" aria-label="그래프 ㄱ, ㄴ, ㄷ, ㄹ (좌우로 밀어 보기)">' + pos.map((ps, i) =>
+      `<span class="tile" role="img" aria-label="그래프 ${labels[i]}" style="background-image:url('${url}');background-size:200% 200%;background-position:${ps};aspect-ratio:593/680"></span>`).join('') +
+      '</span>' + src;
+  }
+  const f = Array.isArray(p.figures) ? p.figures.filter(g => g.url) : [];
+  if (!f.length) return '';
+  return '<span class="strip" role="group" aria-label="그래프 (좌우로 밀어 보기)">' +
+    f.map(g => `<img class="tile" src="${esc(g.url)}" alt="그래프 ${esc(g.label)}">`).join('') + '</span>' + src;
+}
+
+function setCanvasQuestionExpanded(on) {
   const el = document.getElementById('canvas-question');
-  const tg = document.getElementById('canvas-question-toggle');
-  el.classList.toggle('expanded');
-  tg.textContent = el.classList.contains('expanded') ? '접기 ▴' : '펼치기 ▾';
+  el.classList.toggle('expanded', on);
+  el.setAttribute('aria-expanded', on ? 'true' : 'false');
+  document.getElementById('canvas-question-toggle').textContent = on ? '접기' : '펼치기';
+}
+
+// 펼칠 게 없으면 버튼 숨김
+function updateCqToggle() {
+  const el = document.getElementById('canvas-question');
+  if (!el) return;
+  if (el.classList.contains('expanded')) { el.classList.remove('no-toggle'); return; }
+  const txt = document.getElementById('canvas-question-text');
+  const hasFigs = !!document.getElementById('canvas-figs').innerHTML.trim() || !!document.getElementById('canvas-extra').innerHTML.trim();
+  const clipped = txt.scrollHeight > txt.clientHeight + 1;
+  const need = hasFigs || clipped;
+  el.classList.toggle('no-toggle', !need);
+  if (need) el.setAttribute('aria-expanded', 'false'); else el.removeAttribute('aria-expanded');
+}
+function toggleCanvasQuestion(e) {
+  const el = document.getElementById('canvas-question');
+  if (el.classList.contains('no-toggle')) return;
+  if (e && e.target && e.target.closest && e.target.closest('#canvas-figs, #canvas-extra')) return;
+  setCanvasQuestionExpanded(!el.classList.contains('expanded'));
   requestAnimationFrame(() => fitCanvas());
 }
 
+// 비율 유지 (안 그러면 글씨가 눌림)
 function fitCanvas() {
   const c = document.getElementById('draw-canvas');
   const area = c.parentElement;
-  c.style.width = area.clientWidth + 'px';
-  c.style.height = area.clientHeight + 'px';
+  const w = area.clientWidth;
+  if (!w) return;
+  if (!strokes.length) { const g = RULE_GAP; pickRuleGap(); if (g !== RULE_GAP) clearCanvasPixels(); }
+  c.style.width = w + 'px';
+  c.style.height = Math.round(w * CANVAS_H / CANVAS_W) + 'px';
+  applyRuleBackground();
+  updatePageNav();
+}
+
+// 70%씩 넘김
+function turnPage(dir) {
+  const area = document.querySelector('#s-canvas .draw-area');
+  area.scrollTo({ top: area.scrollTop + dir * Math.round(area.clientHeight * 0.7), behavior: 'smooth' });
+  setTimeout(updatePageNav, 350);
+  try { logEvent('page_turn', { extra: { dir: dir > 0 ? 'down' : 'up' } }); } catch (e) { /* */ }
+}
+function updatePageNav() {
+  const area = document.querySelector('#s-canvas .draw-area');
+  if (!area) return;
+  document.getElementById('page-up').disabled = area.scrollTop <= 2;
+  document.getElementById('page-down').disabled = area.scrollTop + area.clientHeight >= area.scrollHeight - 2;
 }
 
 function setTool(tool) {
   currentTool = tool;
   document.getElementById('tb-pen').classList.toggle('active', tool === 'pen');
   document.getElementById('tb-eraser').classList.toggle('active', tool === 'eraser');
-  document.getElementById('draw-canvas').style.cursor = tool === 'eraser' ? 'cell' : 'crosshair';
+  document.getElementById('tb-pen').setAttribute('aria-pressed', tool === 'pen');
+  document.getElementById('tb-eraser').setAttribute('aria-pressed', tool === 'eraser');
+  document.getElementById('draw-canvas').style.cursor = tool === 'eraser' ? 'none' : 'crosshair';
+  if (tool !== 'eraser') hideEraserRing();
 }
+
+const ERASER_W = 40;
+// 필압 무시하고 2.6px 고정 (필압 쓰면 획이 들쭉날쭉)
+const PEN_SCREEN_PX = 2.6;
+function penWidth() {
+  const k = document.getElementById('draw-canvas').getBoundingClientRect().width / CANVAS_W || 0.5;
+  return Math.min(8, Math.max(3, PEN_SCREEN_PX / k));
+}
+// 중점 잇는 2차 곡선
+function drawSmoothTo(ctx, st, p) {
+  const pts = st.points, n = pts.length;
+  if (n < 2) return;
+  const a = pts[n - 2];
+  const mid = { x: (a.x + p.x) / 2, y: (a.y + p.y) / 2 };
+  const from = st._mid || a;
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.quadraticCurveTo(a.x, a.y, mid.x, mid.y);
+  ctx.stroke();
+  st._mid = mid;
+}
+function finishSmooth(ctx, st) {
+  const pts = st.points, n = pts.length;
+  if (n === 1) {
+    ctx.beginPath(); ctx.arc(pts[0].x, pts[0].y, st.width / 2, 0, Math.PI * 2);
+    if (st.tool === 'eraser') ctx.fill(); else { ctx.fillStyle = PEN_INK; ctx.fill(); }
+    return;
+  }
+  const from = st._mid || pts[n - 2], last = pts[n - 1];
+  ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(last.x, last.y); ctx.stroke();
+}
+function moveEraserRing(e) {
+  const ring = document.getElementById('eraser-ring');
+  if (currentTool !== 'eraser' || (e.pointerType === 'touch' && hasSPen())) { ring.style.display = 'none'; return; }
+  const c = document.getElementById('draw-canvas');
+  const k = c.getBoundingClientRect().width / CANVAS_W;
+  const d = ERASER_W * k;
+  const x = e.offsetX, y = e.offsetY;
+  ring.style.width = ring.style.height = d + 'px';
+  ring.style.transform = `translate(${x - d / 2}px, ${y - d / 2}px)`;
+  ring.style.display = 'block';
+}
+function hideEraserRing() { const r = document.getElementById('eraser-ring'); if (r) r.style.display = 'none'; }
 
 function getCanvasPos(e) {
   const c = document.getElementById('draw-canvas');
@@ -392,21 +1918,46 @@ function getCanvasPos(e) {
   };
 }
 
+// 손가락 둘 이상이면 무시하고 방금 그은 선 취소 (두 손가락으로 밀면 직선이 생겨서)
+const touches = new Map();
+let gesture = null;
+let drawPointer = null;
+function touchAvgY() { let s = 0; touches.forEach(t => { s += t.y; }); return s / touches.size; }
+function cancelStroke() {
+  if (!isDrawing) return;
+  isDrawing = false; currentStroke = null; drawPointer = null;
+  redrawAll();
+}
+
 function onPointerDown(e) {
-  // S Pen 환경에서 터치 무시 (펜만 허용), 펜이 없는 환경에서는 터치도 허용
+  // 펜 쓰는 기기면 터치 무시
   if (e.pointerType === 'touch' && hasSPen()) return;
   e.preventDefault();
+  if (e.pointerType === 'touch') {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size >= 2) {
+      if (isDrawing && currentStroke && currentStroke.pointerType === 'touch') cancelStroke();
+      gesture = { y: touchAvgY() };
+      return;
+    }
+    if (gesture) return;
+  }
+  if (isDrawing) return;
+  try { e.target.setPointerCapture(e.pointerId); } catch (err) { /* */ }
+  drawPointer = e.pointerId;
   isDrawing = true;
   const pos = getCanvasPos(e);
-  const width = currentTool === 'eraser' ? 40 : Math.max(2, 6 * pos.pressure);
-  currentStroke = { points: [pos], tool: currentTool, width };
+  const width = currentTool === 'eraser' ? ERASER_W : penWidth();
+  currentStroke = { points: [pos], tool: currentTool, width, pointerType: e.pointerType };
+  canvasPenDown = Date.now();
+  if (!canvasT0) canvasT0 = canvasPenDown;
   drawCtx.beginPath();
   drawCtx.moveTo(pos.x, pos.y);
   if (currentTool === 'eraser') {
     drawCtx.globalCompositeOperation = 'destination-out';
   } else {
     drawCtx.globalCompositeOperation = 'source-over';
-    drawCtx.strokeStyle = '#111';
+    drawCtx.strokeStyle = PEN_INK;
   }
   drawCtx.lineCap = 'round';
   drawCtx.lineJoin = 'round';
@@ -414,49 +1965,83 @@ function onPointerDown(e) {
 }
 
 function onPointerMove(e) {
-  if (!isDrawing) return;
   if (e.pointerType === 'touch' && hasSPen()) return;
-  e.preventDefault();
-  const pos = getCanvasPos(e);
-  currentStroke.points.push(pos);
-  if (currentTool === 'pen') {
-    drawCtx.lineWidth = Math.max(2, 6 * pos.pressure);
+  if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gesture) { e.preventDefault(); return; }
   }
-  drawCtx.lineTo(pos.x, pos.y);
-  drawCtx.stroke();
-  drawCtx.beginPath();
-  drawCtx.moveTo(pos.x, pos.y);
+  if (!isDrawing || e.pointerId !== drawPointer) return;
+  e.preventDefault();
+  // coalesced events (빨리 쓰면 각져서)
+  const evs = (e.getCoalescedEvents && e.getCoalescedEvents().length) ? e.getCoalescedEvents() : [e];
+  for (const ev of evs) {
+    const pos = getCanvasPos(ev);
+    const last = currentStroke.points[currentStroke.points.length - 1];
+    if (Math.abs(pos.x - last.x) + Math.abs(pos.y - last.y) < 0.8) continue;
+    currentStroke.points.push(pos);
+    drawSmoothTo(drawCtx, currentStroke, pos);
+  }
 }
 
 function onPointerUp(e) {
-  if (!isDrawing) return;
-  isDrawing = false;
-  drawCtx.globalCompositeOperation = 'source-over';
-  if (currentStroke && currentStroke.points.length > 0) {
-    strokes.push(currentStroke);
+  if (e && e.pointerType === 'touch') {
+    touches.delete(e.pointerId);
+    if (gesture) { if (!touches.size) gesture = null; return; }
   }
+  if (!isDrawing || (e && e.pointerId !== drawPointer)) return;
+  isDrawing = false;
+  drawPointer = null;
+  if (currentStroke && currentStroke.points.length > 0) {
+    finishSmooth(drawCtx, currentStroke);
+    delete currentStroke._mid;
+    strokes.push(currentStroke);
+    // t0 펜 댐, t 펜 뗌 (ms). 쉰 시간 = 다음 t0 - 이전 t
+    logCanvas(currentStroke.tool === 'eraser' ? 'erase' : 'stroke',
+              { t0: canvasPenDown && canvasT0 ? canvasPenDown - canvasT0 : undefined,
+                tool: currentStroke.tool, w: Math.round(currentStroke.width), pts: packPoints(currentStroke.points) });
+  }
+  drawCtx.globalCompositeOperation = 'source-over';
   currentStroke = null;
 }
 
 function hasSPen() {
-  // S Pen이 감지된 적 있으면 true (터치 무시)
+  
   return window._spenDetected || false;
 }
 
-// S Pen 감지: pen 이벤트가 한 번이라도 오면 이후 터치 무시
+// pen 이벤트 한 번이라도 오면 이후 터치 무시
 document.addEventListener('pointerdown', e => {
-  if (e.pointerType === 'pen') window._spenDetected = true;
+  if (e.pointerType === 'pen' && !window._spenDetected) {
+    window._spenDetected = true;
+  }
 }, { capture: true });
+
+// 쓴 데까지만 잘라서 보냄
+function exportInk(type, quality) {
+  const c = document.getElementById('draw-canvas');
+  let maxY = 0;
+  strokes.forEach(s => { if (s.tool !== 'eraser') s.points.forEach(p => { if (p.y > maxY) maxY = p.y; }); });
+  const h = Math.round(Math.min(CANVAS_H, Math.max(maxY + RULE_GAP * 2, CANVAS_W * 0.75)));
+  const out = document.createElement('canvas');
+  out.width = CANVAS_W; out.height = h;
+  const o = out.getContext('2d');
+  o.fillStyle = '#fff'; o.fillRect(0, 0, CANVAS_W, h);
+  drawRules(o, h);
+  o.drawImage(c, 0, 0, CANVAS_W, h, 0, 0, CANVAS_W, h);
+  return out.toDataURL(type, quality);
+}
 
 function undoStroke() {
   if (strokes.length === 0) return;
-  strokes.pop();
+  const gone = strokes.pop();
+  logCanvas('undo', { tool: gone.tool, removed: packPoints(gone.points) });
   redrawAll();
 }
 
 function clearCanvas() {
   if (strokes.length === 0) return;
   if (!confirm('전체 지울까요?')) return;
+  logCanvas('clear', { removed: strokes.map(s => ({ tool: s.tool, pts: packPoints(s.points) })) });
   strokes = [];
   clearCanvasPixels();
 }
@@ -472,33 +2057,43 @@ function redrawAll() {
       drawCtx.globalCompositeOperation = 'destination-out';
     } else {
       drawCtx.globalCompositeOperation = 'source-over';
-      drawCtx.strokeStyle = '#111';
+      drawCtx.strokeStyle = PEN_INK;
     }
-    s.points.forEach((p, i) => {
-      if (i === 0) { drawCtx.moveTo(p.x, p.y); }
-      else { drawCtx.lineTo(p.x, p.y); drawCtx.stroke(); drawCtx.beginPath(); drawCtx.moveTo(p.x, p.y); }
-    });
+    const st = { points: [], width: s.width, tool: s.tool };
+    s.points.forEach(p => { st.points.push(p); drawSmoothTo(drawCtx, st, p); });
+    finishSmooth(drawCtx, st);
   });
   drawCtx.globalCompositeOperation = 'source-over';
 }
 
 function updatePreview() {
   const preview = document.getElementById('canvas-preview');
-  const btn = document.getElementById('btn-submit');
-  if (strokes.length === 0) {
-    preview.innerHTML = '<span class="placeholder">여기를 눌러 풀이를 작성하세요 ✏️</span>';
-    btn.disabled = true;
+  const btn = document.getElementById('problem-primary');
+  const written = strokes.length > 0;
+  preview.classList.toggle('filled', written);
+  document.getElementById('btn-continue').hidden = !written;
+  if (!written) {
+    preview.innerHTML = '<span class="ph-title">아직 쓴 풀이가 없어요</span>' +
+      '<span class="ph-sub">아래 풀이 쓰기를 누르면 연습장이 펼쳐져요. 한 줄에 한 단계씩 써 주세요.</span>';
+    preview.setAttribute('aria-label', '풀이 쓰기');
+    btn.innerHTML = ICON_PEN + '풀이 쓰기';
   } else {
     const c = document.getElementById('draw-canvas');
-    preview.innerHTML = `<img src="${c.toDataURL('image/png')}" alt="풀이 미리보기">`;
-    btn.disabled = false;
+    const retry = app.attempt > 1;
+    preview.innerHTML = `<img src="${exportInk('image/png')}" alt="쓴 풀이 미리보기">` +
+      (retry ? `<span class="edit-cue">${ICON_PEN}눌러서 고쳐 쓰기</span>` : '');
+    preview.setAttribute('aria-label', retry ? '풀이 고쳐 쓰기' : '풀이 이어 쓰기');
+    document.getElementById('btn-continue').textContent = retry ? '고쳐 쓰기' : '이어 쓰기';
+    btn.innerHTML = needsEditFirst() ? ICON_PEN + '풀이 고치기' : ICON_UP + '제출하기';
   }
 }
 
 function submitCanvas() {
   if (strokes.length === 0) return;
+  flushCanvasLog();
   const c = document.getElementById('draw-canvas');
-  state.photoB64 = c.toDataURL('image/jpeg', 0.9).split(',')[1];
+  app.photoB64 = exportInk('image/jpeg', 0.9).split(',')[1];
+  redrawBoard();
   go('ocr');
   doOcr();
 }
@@ -508,10 +2103,8 @@ function handleFileFallback(event) {
   if (!file) return;
   const reader = new FileReader();
   reader.onload = () => {
-    state.photoB64 = reader.result.split(',')[1];
-    document.getElementById('btn-submit').disabled = false;
-    document.getElementById('canvas-preview').innerHTML =
-      `<img src="${reader.result}" alt="업로드된 풀이">`;
+    app.photoB64 = reader.result.split(',')[1];
+    redrawBoard();
     go('ocr');
     doOcr();
   };
@@ -519,270 +2112,802 @@ function handleFileFallback(event) {
   event.target.value = '';
 }
 
-// ─── OCR ───
+// OCR
+let ocrToken = 0;
+
+function setOcrView(mode) {
+  document.getElementById('ocr-loading').hidden = mode !== 'loading';
+  document.getElementById('ocr-edit').hidden = mode !== 'result';
+  document.getElementById('ocr-error').hidden = mode !== 'error';
+  document.getElementById('ocr-sub').textContent =
+    mode === 'loading' ? '글씨를 읽고 있어요.' :
+    mode === 'result' ? 'AI가 잘못 읽은 부분만 고쳐 주세요.' : '';
+  updateGradeState();
+}
+
+// 재시도해도 차수 그대로
 async function doOcr() {
-  document.getElementById('ocr-loading').style.display = 'flex';
-  document.getElementById('ocr-result').style.display = 'none';
-  document.getElementById('ocr-msgs').innerHTML = '';
+  const token = ++ocrToken;
+  app.ocrSteps = [];
+  app.ocrOriginal = [];
+  app.rows = [];
+  clearUndo();
+  setOcrView('loading');
 
+  let steps = [];
+  const img = { image: app.photoB64, mime_type: 'image/jpeg', student_id: app.studentId,
+                problem_id: (currentProblem() || {}).id, attempt: app.attempt };
+  let d = null;
   try {
-    const resp = await fetch(API + '/ocr', {
+    const resp = await apiFetch('/ocr', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: state.photoB64, mime_type: 'image/jpeg' }),
+      
+      body: JSON.stringify(img),
     });
-    const d = await resp.json();
-    if (d.success && d.steps) {
-      state.ocrSteps = d.steps;
-      state.ocrText = d.steps.map(s => 'Step ' + s.index + ': ' + s.text).join('\n');
-    }
+    d = await resp.json();
+    if (token === ocrToken) app.ocrId = (d && d.ocr_id) || null;
+    if (resp.ok && d.success && d.steps) steps = d.steps;
   } catch (e) {
-    state.ocrText = '인식 실패: ' + e.message;
+    steps = [];
   }
+  // 저장 안 됐으면 보관함으로
+  if (!(d && d.image_saved === true) && img.image) {
+    const id = (d && d.ocr_id) || ('t' + HongsuCore.newId().replace(/[^A-Za-z0-9]/g, '')).slice(0, 40);
+    if (token === ocrToken && !app.ocrId) app.ocrId = id;
+    keepImage(Object.assign({ ocr_id: id, steps: steps.length ? steps : undefined,
+      note: d ? ('image_saved=' + d.image_saved + (d.error ? ' / ' + String(d.error).slice(0, 80) : '')) : 'ocr 요청이 서버에 닿지 않음' }, img));
+  }
+  if (token !== ocrToken) return;
 
-  document.getElementById('ocr-loading').style.display = 'none';
-  renderOcr();
+  app.ocrOriginal = steps.map(s => String(s.text == null ? '' : s.text));
+  app.rows = app.ocrOriginal.map(t => ({ k: ++app.rowSeq, orig: t, text: t }));
+  if (steps.length) { renderRows(); setOcrView('result'); }
+  else {
+    setOcrView('error');
+    // '글씨를 읽지 못했어요' 본 기록
+    try { logEvent('ocr_failed', { extra: { ocr_id: app.ocrId || null,
+      reason: !d ? 'no_response' : (d.error ? 'error' : 'no_lines') } }); } catch (e) { /* */ }
+  }
+}
+// 같은 그림 다시 읽기
+function retryOcr() {
+  try { logEvent('ocr_retry', { extra: { ocr_id: app.ocrId || null } }); } catch (e) { /* */ }
+  doOcr();
 }
 
-function renderOcr() {
-  const el = document.getElementById('ocr-result');
-  el.style.display = 'block';
-  if (state.ocrSteps.length) {
-    el.innerHTML = '<div class="step-card">' + state.ocrSteps.map(s => `
-      <div class="step-row"><div style="font-size:11px;font-weight:800;color:var(--pri)">Step ${s.index}</div><div style="font-size:14px;line-height:1.6">${s.text}</div></div>
-    `).join('') + '</div>';
-  } else {
-    el.innerHTML = '<div class="card">' + state.ocrText + '</div>';
-  }
+// 줄 수정
+let undoState = null, undoTimer = null;
+
+function canGrade() {
+  return !app.busy && !document.getElementById('ocr-edit').hidden && app.rows.some(r => r.text.trim());
 }
 
-// ─── 자연어 수정 ───
-async function sendRefine() {
-  const input = document.getElementById('ocr-input');
-  const text = input.value.trim();
-  if (!text) return;
-  input.value = '';
+// 기호 입력 (자판에 없는 것만)
+const SYMBOLS = ['⁻¹', '²', '√', '/', '∘', '|', '≤', '≥', '≠', '×', '∴', '→'];
+let lastLineInput = null;
+(function buildSymbols() {
+  const bar = document.getElementById('sym-bar');
+  SYMBOLS.forEach(s => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'sym'; b.textContent = s;
+    b.setAttribute('aria-label', s === '⁻¹' ? '역함수 기호 마이너스 일제곱' : s === '√' ? '제곱근' : s === '²' ? '제곱' : s === '³' ? '세제곱' : s);
+    b.addEventListener('mousedown', e => e.preventDefault());   // 포커스 유지
+    b.addEventListener('click', () => insertSymbol(s));
+    bar.appendChild(b);
+  });
+})();
+function insertSymbol(s) {
+  let ta = lastLineInput && document.body.contains(lastLineInput) ? lastLineInput : null;
+  if (!ta) { const all = document.querySelectorAll('#ocr-result .line-input'); ta = all[all.length - 1]; }
+  if (!ta) return;
+  const a = ta.selectionStart == null ? ta.value.length : ta.selectionStart, z = ta.selectionEnd == null ? a : ta.selectionEnd;
+  ta.value = ta.value.slice(0, a) + s + ta.value.slice(z);
+  ta.focus();
+  ta.setSelectionRange(a + s.length, a + s.length);
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+}
+document.getElementById('ocr-result').addEventListener('focusin', e => { if (e.target.classList.contains('line-input')) lastLineInput = e.target; });
 
-  const msgsEl = document.getElementById('ocr-msgs');
-  msgsEl.innerHTML += `<div class="msg msg-u">${text}</div>`;
+function updateGradeState() {
+  document.getElementById('btn-grade').disabled = !canGrade();
+  document.getElementById('btn-grade').textContent = app.attempt >= CFG.MAX_ATTEMPTS ? '이대로 제출하기' : '이대로 채점하기';
+  const editing = !document.getElementById('ocr-edit').hidden;
+  document.getElementById('ocr-help').hidden = !editing || app.rows.some(r => r.text.trim());
+  document.getElementById('btn-add-line').disabled = app.rows.length >= CFG.MAX_LINES;
+  document.getElementById('sym-bar').hidden = !editing;
+}
 
-  try {
-    const resp = await fetch(API + '/refine', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image: state.photoB64, mime_type: 'image/jpeg', current_text: state.ocrText, instruction: text }),
-    });
-    const d = await resp.json();
-    if (d.success) {
-      state.ocrText = d.corrected_text;
-      state.ocrSteps = d.corrected_text.split('\n').filter(l=>l.trim()).map((l,i) => ({index:i+1, text:l.replace(/^Step \d+:\s*/,'')}));
-      renderOcr();
-      const reply = d.changes.length ? d.changes.map(c=>'"'+c+'"').join(', ')+' 수정했습니다.' : '수정 반영했습니다.';
-      msgsEl.innerHTML += `<div class="msg msg-a">${reply}${d.note?'<br>⚠️ '+d.note:''}</div>`;
-    } else {
-      msgsEl.innerHTML += `<div class="msg msg-a">수정 실패: ${d.error||'다시 시도해주세요'}</div>`;
+function autosize(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
+
+// 여기부터 보기용 표기 (원문은 안 바꿈)
+// f^(-1)은 화면에서만 f⁻¹, 저장할 땐 되돌림
+// 발문 소문항 (1) (2)는 줄바꿈. 띄어 쓴 것만
+function statementLines(t) {
+  return String(t == null ? '' : t)
+    .replace(/\s+\((\d{1,2})\)\s+/g, '\n($1) ')
+    .replace(/\s+([①-⑳])\s+/g, '\n$1 ');
+}
+// ⅓ 같은 분수 글자 -> 쌓은 분수
+const VULGAR_FRAC = /[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒]/g;
+function fracHtml(ch) {
+  const [n, d] = ch.normalize('NFKD').split('\u2044');
+  return `<span class="frac" role="math" aria-label="${d}분의 ${n}"><span class="fn">${n}</span><span class="fd">${d}</span></span>`;
+}
+function fracPair(n, d) {
+  return `<span class="frac" role="math" aria-label="${d}분의 ${n}"><span class="fn">${n}</span><span class="fd">${d}</span></span>`;
+}
+// 1/2, 1/f(8)
+const SLASH_FRAC = /(^|[^\w)])(\d+)\/(\d+|[a-zA-Z](?:⁻¹)?\([^()\s]*\))/g;
+function statementHtml(t) {
+  // 분수 든 덩어리는 줄바꿈 안 되게
+  return radHtml(esc(statementLines(t)).replace(/[^\s]*(?:[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒]|\d\/[\w])[^\s]*/g,
+    w => `<span class="nw">${w.replace(VULGAR_FRAC, fracHtml).replace(SLASH_FRAC, (m, pre, n, d) => pre + fracPair(n, d))}</span>`));
+}
+// √(1+x) -> 근호 가로선
+function radHtml(h) {
+  let out = '', i = 0;
+  for (;;) {
+    const k = h.indexOf('√(', i);
+    if (k < 0) return out + h.slice(i);
+    let depth = 0, j = k + 1;
+    for (; j < h.length; j++) {
+      if (h[j] === '(') depth++;
+      else if (h[j] === ')' && --depth === 0) break;
     }
-  } catch(e) {
-    msgsEl.innerHTML += `<div class="msg msg-a">오류: ${e.message}</div>`;
+    if (j >= h.length) return out + h.slice(i);
+    out += h.slice(i, k) + `<span class="rad" role="math" aria-label="루트 ${h.slice(k + 2, j).replace(/<[^>]*>/g, '')}">√<span class="rad-b">${h.slice(k + 2, j)}</span></span>`;
+    i = j + 1;
   }
 }
+// 끝 화면 기준 풀이 한 줄. a/3, (x-3)/a 같은 분수랑 √ 처리
+const SOL_FRAC = /(\([^()]+\)|[0-9A-Za-z]+(?:⁻¹)?(?:\([^()\s]*\))?)\/(\([^()]+\)|[0-9A-Za-z]+(?:⁻¹)?(?:\([^()\s]*\))?)/g;
+function mathHtml(t) {
+  const strip = x => /^\([^()]+\)$/.test(x) ? x.slice(1, -1) : x;
+  return radHtml(esc(String(t == null ? '' : t)).replace(VULGAR_FRAC, fracHtml)
+    .replace(SOL_FRAC, (m, n, d) => fracPair(strip(n), strip(d))));
+}
+// 숫자 지수 위첨자 (저장은 ^로)
+const SUP = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
+const UNSUP = Object.fromEntries(Object.entries(SUP).map(([k, v]) => [v, k]));
+const supDigits = d => d.replace(/\d/g, c => SUP[c]);
+const unsupDigits = d => d.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]/g, c => UNSUP[c]);
+function prettyMath(t) {
+  return String(t == null ? '' : t)
+    .replace(/\^\(-(\d+)\)/g, (m, d) => '⁻' + supDigits(d))
+    .replace(/\^(\d+)/g, (m, d) => supDigits(d));
+}
+function rawMath(t) {
+  return String(t)
+    .replace(/⁻([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (m, d) => '^(-' + unsupDigits(d) + ')')
+    // x²3 -> x^(2)3
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?=(\d)?)/g, (d, next) => next ? '^(' + unsupDigits(d) + ')' : '^' + unsupDigits(d));
+}
 
-// ─── 채점 (R v2 진단) ───
+function renderRows() {
+  // 최소 한 줄
+  if (!app.rows.length) app.rows.push({ k: ++app.rowSeq, orig: null, text: '' });
+  app.rows.forEach(r => { if (r.pf === undefined) r.pf = prettyMath(r.text) !== r.text; });
+  const onlyOne = app.rows.length <= 1;
+  document.getElementById('ocr-result').innerHTML = app.rows.map((r, i) => `
+    <li data-k="${r.k}"><span class="n">${i + 1}</span>
+      <textarea class="line-input" rows="1" inputmode="text" enterkeyhint="done" autocomplete="off" autocapitalize="off"
+        autocorrect="off" spellcheck="false" aria-label="${i + 1}번째 줄">${esc(prettyMath(r.text))}</textarea>
+      <button class="line-del" type="button" aria-label="${i + 1}번째 줄 삭제"${onlyOne ? ' disabled' : ''}>삭제</button></li>`).join('');
+  document.querySelectorAll('#ocr-result .line-input').forEach(autosize);
+  updateGradeState();
+}
+
+function rowIndexOf(el) {
+  const k = Number(el.closest('li').dataset.k);
+  return app.rows.findIndex(r => r.k === k);
+}
+
+function clearUndo() {
+  undoState = null;
+  clearTimeout(undoTimer);
+  document.getElementById('ocr-undo').textContent = '';
+}
+
+function showUndo(index) {
+  const msg = document.getElementById('ocr-undo');
+  msg.textContent = `${index + 1}번째 줄을 지웠어요 · `;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'text-btn'; b.textContent = '되돌리기';
+  b.onclick = undoDelete;
+  msg.appendChild(b);
+  clearTimeout(undoTimer);
+  undoTimer = setTimeout(clearUndo, CFG.UNDO_MS);
+}
+
+function deleteLine(i) {
+  if (app.rows.length <= 1) return;
+  clearUndo();
+  undoState = { index: i, row: app.rows[i] };
+  app.rows.splice(i, 1);
+  renderRows();
+  showUndo(i);
+}
+
+function undoDelete() {
+  if (!undoState) return;
+  const { index, row } = undoState;
+  clearUndo();
+  app.rows.splice(Math.min(index, app.rows.length), 0, row);
+  renderRows();
+}
+
+function addLine() {
+  if (app.rows.length >= CFG.MAX_LINES) return;
+  clearUndo();
+  app.rows.push({ k: ++app.rowSeq, orig: null, text: '' });
+  renderRows();
+  const tas = document.querySelectorAll('#ocr-result .line-input');
+  tas[tas.length - 1].focus();
+}
+
+document.getElementById('ocr-result').addEventListener('input', e => {
+  if (!e.target.classList.contains('line-input')) return;
+  const ta = e.target;
+  if (/[\r\n]/.test(ta.value)) ta.value = ta.value.replace(/[\r\n]+/g, ' ');
+  const i = rowIndexOf(ta);
+  if (i < 0) return;
+  app.rows[i].text = app.rows[i].pf ? rawMath(ta.value) : ta.value;
+  clearUndo();
+  autosize(ta);
+  updateGradeState();
+});
+document.getElementById('ocr-result').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.classList.contains('line-input')) { e.preventDefault(); e.target.blur(); }
+});
+document.getElementById('ocr-result').addEventListener('click', e => {
+  const b = e.target.closest('.line-del');
+  if (!b) return;
+  const i = rowIndexOf(b);
+  if (i >= 0) deleteLine(i);
+});
+
+// 채점
+// 실패했을 때만 같은 차수로 다시 보냄
+let gradingTimer = null, gradeToken = 0;
+
+// 1차 시간 초과 -> '다음 문제로': 뒤에서 채점하고 넘어감 (2회차 없음)
+function skipGrading() {
+  if (app.busy) return;
+  const p = currentProblem();
+  // 분석용
+  logEvent('grade_skipped', { extra: { reason: 'timeout', no_second_attempt: true } });
+  submitInBackground(p, HongsuCore.summarizeEdits(app.ocrOriginal, app.rows), { skipped: 'timeout' });
+}
+
+function setGradingView(mode, why) {
+  const fe = document.getElementById('grading-failed');
+  fe.innerHTML = why === 'timeout'
+    ? '<strong>채점이 늦어지고 있어요.</strong>쓴 풀이는 그대로 있어요. 다시 시도하거나, 다음 문제로 넘어가면 결과는 선생님께 전달돼요.'
+    : '<strong>채점 결과를 받지 못했어요.</strong>쓴 풀이는 그대로 있어요. 아래 다시 시도를 누르면 같은 풀이를 다시 보내요.';
+  document.getElementById('grading-skip').hidden = why !== 'timeout';
+  document.getElementById('grading-wait').hidden = mode !== 'waiting';
+  document.getElementById('grading-status').hidden = mode !== 'waiting';
+  document.getElementById('grading-failed').hidden = mode !== 'failed';
+  document.getElementById('grading-action').hidden = mode !== 'failed';
+}
+
+function startGradingTimer() {
+  const t0 = Date.now();
+  const el = document.getElementById('grading-elapsed');
+  clearInterval(gradingTimer);
+  const tick = () => {
+    const s = Math.floor((Date.now() - t0) / 1000);
+    el.textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  };
+  tick();
+  gradingTimer = setInterval(tick, 1000);
+}
+
 async function startGrading() {
-  go('grading');
-  document.getElementById('grade-loading').style.display = 'flex';
-  document.getElementById('grade-correct').style.display = 'none';
-  document.getElementById('grade-result').style.display = 'none';
-  document.getElementById('grade-bottom').style.display = 'none';
-  document.getElementById('grade-problem-title').textContent = state.current?.title || '';
+  if (!canGrade()) return;
+  const edits = HongsuCore.summarizeEdits(app.ocrOriginal, app.rows);
+  app.ocrSteps = edits.steps;
+  const p = currentProblem();
+  // 제출마다 인식 원문이랑 제출본 기록 (재시도로 중복 X)
+  const key = (p ? p.id : '') + '#' + app.attempt;
+  if (app.editsLoggedFor !== key) {
+    app.editsLoggedFor = key;
+    try {
+      logEvent('lines_edited', { extra: { ocr_id: app.ocrId || null, ocr_original: edits.ocr_original, submitted: edits.submitted,
+        added: edits.added, deleted: edits.deleted, edited: edits.edited } });
+    } catch (e) { /* */ }
+  }
+  if (app.attempt >= CFG.MAX_ATTEMPTS) { submitInBackground(p, edits); return; }  // 2차는 안 기다림
 
+  setBusy(true);
+  const session = app.session;
+  redrawBoard();
+  setGradingView('waiting');
+  go('grading');
+  startGradingTimer();
+  persist('grading');
+
+  let d = null, timedOut = false;
+  const gtoken = ++gradeToken;
+  const timeoutId = setTimeout(() => {   // 늦은 응답은 버림 (서버엔 기록됨)
+    if (gtoken !== gradeToken) return;
+    timedOut = true; gradeToken++;
+    clearInterval(gradingTimer); setBusy(false);
+    setGradingView('failed', 'timeout');
+    document.getElementById('grading-retry').focus();
+    try { logEvent('grade_timeout', { extra: { waited_ms: CFG.GRADING_TIMEOUT_MS } }); } catch (e) { /* */ }
+  }, CFG.GRADING_TIMEOUT_MS);
+  const gctx = { student_id: app.studentId, problem_id: p ? p.id : undefined, attempt: app.attempt };
   try {
-    // R v2는 학생이 확인한 OCR 단계(solution_steps)로 채점한다. 이미지는 보내지 않는다.
-    const resp = await fetch(API + '/grade', {
+    const resp = await apiFetch('/grade', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        problem_id: state.current?.id || '',
-        solution_steps: state.ocrSteps,
+        problem_id: p ? p.id : '',
+        solution_steps: app.ocrSteps,
         input_status: 'confirmed',
-        attempt_count: state.attempts,
+        attempt_count: app.attempt,
+        student_id: app.studentId,
       }),
     });
-    const d = await resp.json();
-    if (!resp.ok || !d.success) {
-      throw new Error(d.error || ('HTTP ' + resp.status));
-    }
-    state.gradeResult = d;
+    const j = await resp.json();
+    if (resp.ok && j && j.success) d = j;
+    recordGradeIfUnsaved(j, gctx);   // 늦게 와도 결과는 남김
+  } catch (e) {
+    d = null;
+  }
+  clearTimeout(timeoutId);
+  if (timedOut || gtoken !== gradeToken) return;
+  if (session !== app.session) { setBusy(false); return; }  // 초기화됨
+  clearInterval(gradingTimer);
+  setBusy(false);
 
-    // 결과 저장 (인메모리. 영구 저장은 서버 /grade에서 완료)
-    fetch(API + '/results', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        answer_id: d.answer_id,
-        problem_id: state.current?.id,
-        is_correct: d.is_correct,
-        main_error_code: d.main_error_code,
-        justification_level: d.justification_level,
-        review_needed: d.review_needed,
-        input_status: d.input_status,
-        lines: d.lines,
-        steps: d.steps,
-        feedback: d.feedback,
-        attempt_count: d.attempt_count,
-        prompt_version: d.prompt_version,
-        model: d.model,
-      }),
-    }).catch(()=>{});
+  if (!d) {
+    setGradingView('failed');
+    document.getElementById('grading-retry').focus();
+    return;
+  }
+  app.lastGrade = d;
+  if (p) setResult(p.id, HongsuCore.resultKind(d));
+  persist('result');  // 그리기 전에 저장
+  showResult();
+  // 실제로 뭘 보여 줬는지
+  let shown = { question: false, hint: false };
+  try { const v = resultView(); shown = { question: !!v.question, hint: !!v.hint }; } catch (e) { /* */ }
+  logEvent('grade_shown', { answer_id: d.answer_id, extra: { result_status: HongsuCore.resultStatus(d), review_needed: !!d.review_needed,
+    codes: HongsuCore.gradeCodes(d), line_mapping: HongsuCore.lineMapping(d), unjudged: HongsuCore.unjudgedKind(d),
+    question_shown: shown.question, hint_offered: shown.hint } });
+}
 
-    document.getElementById('grade-loading').style.display = 'none';
-    if (d.is_correct === true && d.input_status === 'confirmed') {
-      // 정답이면 재수정을 요구하지 않는다 (엑셀 README: 비역행)
-      document.getElementById('grade-correct').style.display = 'flex';
-      document.getElementById('grade-attempt').textContent =
-        state.attempts===1 ? '한 번에 맞췄어요!' : state.attempts+'번 만에 풀었어요';
-      document.getElementById('grade-bottom').style.display = 'flex';
-    } else {
-      renderGradeResult(d);
+// 뒤쪽 채점
+let pumping = false, bgTimer = null, pendingTimer = null;
+
+function saveQueue() { HongsuCore.saveProgress(localStorage, app.queue, STORE.queue); }
+function setResult(pid, kind, extra) {
+  app.results[pid] = Object.assign({ kind: kind }, extra || {});
+  HongsuCore.saveProgress(localStorage, { byProblem: app.results }, STORE.results);
+}
+
+function submitInBackground(p, edits, opts) {
+  const skipped = (opts && opts.skipped) || null;
+  app.queue.jobs.push({ problem_id: p ? p.id : '', seq_index: app.seqIndex, attempt: app.attempt, student_id: app.studentId,
+    steps: edits.steps, retries: 0, wait_until: 0, skipped: skipped });
+  saveQueue();
+  if (p) setResult(p.id, 'pending');
+  
+  advanceFrom(undefined, skipped ? { no_second_attempt: true, reason: 'grading_timeout' } : undefined);
+  pumpQueue();
+}
+
+// 채점될 때까지 계속 보냄 (최대 1분 간격). 학생 바뀌어도, 새로고침해도 이어서
+function myJobs() { return app.queue.jobs.filter(j => j.student_id === app.studentId); }
+let wakeQueue = null;
+function nudgeQueue() { if (wakeQueue) { clearTimeout(bgTimer); const w = wakeQueue; wakeQueue = null; w(); } }
+
+async function pumpQueue() {
+  if (pumping) { nudgeQueue(); return; }
+  pumping = true;
+  try {
+    while (app.queue.jobs.length) {
+      
+      const job = app.queue.jobs.reduce((a, b) => ((b.wait_until || 0) < (a.wait_until || 0) ? b : a));
+      const wait = (job.wait_until || 0) - Date.now();
+      if (wait > 0) { await new Promise(r => { wakeQueue = r; bgTimer = setTimeout(() => { wakeQueue = null; r(); }, wait); }); continue; }
+      let d = null, status = 0, body = null;
+      try {
+        const resp = await apiFetch('/grade', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ problem_id: job.problem_id, solution_steps: job.steps, input_status: 'confirmed',
+            attempt_count: job.attempt, student_id: job.student_id }),
+        });
+        status = resp.status;
+        body = await resp.json();
+        if (resp.ok && body && body.success) d = body;
+      } catch (e) { d = null; }
+      const ctx = { student_id: job.student_id, problem_id: job.problem_id, attempt: job.attempt };
+      const mine = job.student_id === app.studentId;
+      if (body && body.answer_id) recordGradeIfUnsaved(body, ctx);
+      if (d) {
+        app.queue.jobs = app.queue.jobs.filter(j => j !== job); saveQueue();
+        if (mine) setResult(job.problem_id, HongsuCore.resultKind(d));
+        sendEvent('grade_done', Object.assign({ answer_id: d.answer_id,
+          extra: { result_status: HongsuCore.resultStatus(d), review_needed: !!d.review_needed,
+            codes: HongsuCore.gradeCodes(d), line_mapping: HongsuCore.lineMapping(d), unjudged: HongsuCore.unjudgedKind(d),
+            no_second_attempt: job.skipped ? true : undefined, skipped: job.skipped || undefined,
+            retries: job.retries || undefined } }, ctx));
+        if (mine && app.phase === 'done') renderEndResults();
+      } else if (status && HongsuCore.isPermanentHttpError(status)) {
+        // 다시 보내도 안 되는 오류. 답안은 기록에 남기고 뺌
+        app.queue.jobs = app.queue.jobs.filter(j => j !== job); saveQueue();
+        if (mine) setResult(job.problem_id, 'pending', { failed: true });
+        sendEvent('grade_failed', Object.assign({ extra: { final: true, http_status: status, error: body && body.error,
+          steps: job.steps, no_second_attempt: job.skipped ? true : undefined, skipped: job.skipped || undefined } }, ctx));
+      } else {
+        job.retries = (job.retries || 0) + 1;
+        job.wait_until = Date.now() + (job.retries <= CFG.BG_RETRIES
+          ? CFG.BG_BACKOFF_MS[Math.min(job.retries - 1, CFG.BG_BACKOFF_MS.length - 1)]
+          : HongsuCore.retryDelay(job.retries));
+        if (job.retries === CFG.BG_RETRIES && !job.failed_reported) {
+          // 대기열에선 안 뺌
+          job.failed_reported = true;
+          if (mine) setResult(job.problem_id, 'pending', { failed: true });
+          sendEvent('grade_failed', Object.assign({ extra: { final: false, still_retrying: true, http_status: status || undefined,
+            no_second_attempt: job.skipped ? true : undefined, skipped: job.skipped || undefined } }, ctx));
+        }
+        saveQueue();
+      }
+      updatePending();
+      updateSyncBadge();
+      if (app.phase === 'finishing' && !myJobs().filter(j => !j.failed_reported).length) completeLesson();
     }
-  } catch(e) {
-    document.getElementById('grade-loading').innerHTML = `<div style="font-size:40px">⚠️</div><div style="font-size:18px;font-weight:700">채점 실패</div><div style="font-size:13px;color:var(--sub)">${e.message}</div><button class="btn btn-sec btn-sm" style="width:auto;margin-top:16px" onclick="startGrading()">다시 시도</button>`;
+  } finally { pumping = false; wakeQueue = null; }
+}
+
+function updatePending() {
+  const n = myJobs().filter(j => !j.failed_reported).length;
+  document.getElementById('pending-count').textContent = `남은 문항 ${n}개`;
+}
+function showPending() {
+  app.pendingSince = Date.now();
+  const el = document.getElementById('pending-elapsed');
+  clearInterval(pendingTimer);
+  const tick = () => {
+    const sec = Math.floor((Date.now() - app.pendingSince) / 1000);
+    el.textContent = String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+    // 와이파이 느려도 안 갇히게
+    if (app.phase === 'finishing' && myJobs().length && sec * 1000 >= CFG.PENDING_TIMEOUT_MS) completeLesson({ timedOut: true });
+  };
+  tick();
+  pendingTimer = setInterval(tick, 1000);
+  updatePending();
+  go('pending');
+}
+
+// 결과
+const ICON_CHECK = '<svg class="ok" viewBox="0 0 24 24" role="img" aria-label="맞은 줄"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const ICON_NEXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+const ICON_CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+
+function tidy(s) { return String(s == null ? '' : s).replace(/\s+([.,!?)])/g, '$1').replace(/\(\s*\)/g, '').trim(); }
+function cleanText(s) { return CFG.SHOW_DIAGNOSTICS === true ? String(s == null ? '' : s) : tidy(HongsuCore.scrubDiagnostics(s)); }
+
+function resultView() { return HongsuCore.studentView(app.lastGrade, app.attempt, CFG, app.qmap); }
+
+function showResult() {
+  const v = resultView();
+  const next = HongsuCore.afterResult(v.kind, app.attempt);
+  redrawBoard(v.kind === 'pass' ? '채점 결과' : `${app.attempt}차 시도 결과`);
+
+  const hl = document.getElementById('result-headline');
+  hl.textContent = v.headline;
+  hl.hidden = !v.headline;
+  // 물결은 처음 한 번만
+  const drawWave = app.waveDrawnFor !== app.lastGrade;
+  app.waveDrawnFor = app.lastGrade;
+
+  // 미완 등에 체크가 줄줄이 붙으면 이상해서
+  const showChecks = v.kind === 'pass' || v.lines.some(l => l.status === 'wrong');
+  let html = '';
+  if (v.lines.length) {
+    html += '<ol class="lines result-lines" aria-label="내 풀이 판정">' + v.lines.map(l => {
+      let cls = '', side = '';
+      if (l.status === 'wrong') { cls = 'wrong'; side = `<span class="tag">${esc(l.note)}</span>`; }
+      else if (l.status === 'depends') { cls = 'dep'; side = l.note ? `<span class="aff">${esc(l.note)}</span>` : ''; }
+      else if (l.status === 'ok' && showChecks) side = ICON_CHECK;
+      const ex = l.explanation ? `<span class="ex">${esc(l.explanation)}</span>` : '';
+      const wave = l.status === 'wrong'
+        ? `<span class="wave${drawWave ? ' draw' : ''}" aria-hidden="true">${esc(prettyMath(l.text))}</span>` : '';
+      return `<li class="${cls}"><span class="n">${l.n}</span><span class="t">${esc(prettyMath(l.text))}${wave}</span>${side}${ex}</li>`;
+    }).join('') + '</ol>';
+  }
+
+  const fb = (app.lastGrade && app.lastGrade.feedback) || {};
+  const focus = v.quiet ? [] : (Array.isArray(fb.next_focus) ? fb.next_focus : []).map(cleanText).filter(Boolean);
+  const detail = v.quiet ? '' : cleanText(fb.detailed_feedback);
+  if (v.message || v.question || v.hint || focus.length || detail) html += `<div class="msg"><div class="msg-body">
+    <p>${esc(CFG.SHOW_DIAGNOSTICS === true ? v.message : tidy(v.message))}</p>
+    ${v.question ? `<p class="q">${esc(v.question)}</p>` : ''}
+    ${v.hint && !app.hintUsed ? `<div class="hint-row"><span class="hint-card">${esc(CFG.HINT_CARD_LABEL)}</span>
+      <button class="btn-line hint-btn" id="hint-btn" type="button" onclick="openHint()">${esc(CFG.HINT_LABEL)}${ICON_NEXT}</button></div>` : ''}
+    ${focus.length ? '<ul class="focus">' + focus.map(f => `<li>${esc(f)}</li>`).join('') + '</ul>' : ''}
+    ${detail ? `<details class="more"><summary>자세히 보기${ICON_CHEVRON}</summary><p>${esc(detail)}</p></details>` : ''}
+  </div></div>`;
+
+  if (CFG.SHOW_DIAGNOSTICS === true && v.diagnostics) {
+    const dg = v.diagnostics;
+    html += `<dl class="diag" aria-label="진단 정보">
+      <dt>R코드</dt><dd>${esc(dg.code || '-')}${dg.name ? ' · ' + esc(dg.name) : ''}</dd>
+      <dt>근거</dt><dd>${esc(dg.justification || '-')}</dd>
+      <dt>검토</dt><dd>${dg.reviewNeeded ? '선생님 확인 필요' + (dg.reviewReason ? ' · ' + esc(dg.reviewReason) : '') : '없음'}</dd>
+    </dl>`;
+  }
+  document.getElementById('result-body').innerHTML = html;
+
+  const primary = document.getElementById('result-primary');
+  primary.dataset.action = next;
+  primary.innerHTML = next === 'retry' ? ICON_PEN + esc(v.primaryLabel || '고쳐 풀기')
+    : next === 'rewrite' ? ICON_PEN + '다시 쓰기' : '다음 문제';
+  document.getElementById('result-solution').hidden = !v.canShowSolution;
+  go('result');
+}
+
+// 힌트 화면 (한 번만, 해설 없음)
+function openHint() {
+  if (app.busy || !app.lastGrade || app.attempt >= CFG.MAX_ATTEMPTS || !resultView().hint) return;
+  app.hintUsed = true;
+  try { logEvent('hint_used', { extra: { code: HongsuCore.firstWrongCode(app.lastGrade) } }); } catch (e) { /* */ }
+  persist('hint');
+  showHint();
+}
+
+function showHint() {
+  const v = resultView();
+  redrawBoard(`${app.attempt}차 시도 결과`);
+  const lines = '<ol class="lines result-lines" aria-label="내 풀이 판정">' + v.lines.map(l => {
+    const cls = l.status === 'wrong' ? 'wrong' : l.status === 'depends' ? 'dep' : '';
+    const side = l.status === 'wrong' ? `<span class="tag">${esc(l.note)}</span>`
+      : (l.status === 'depends' && l.note) ? `<span class="aff">${esc(l.note)}</span>` : '';
+    return `<li class="${cls}"><span class="n">${l.n}</span><span class="t">${esc(prettyMath(l.text))}</span>${side}</li>`;
+  }).join('') + '</ol>';
+  document.getElementById('hint-body').innerHTML = `<h2 class="hint-title">힌트</h2>${lines}
+    <div class="msg"><div class="msg-body"><p class="hint-q1">${esc(v.question)}</p><p class="hint-q2">${esc(v.hint)}</p></div></div>`;
+  document.getElementById('hint-continue').innerHTML = ICON_PEN + '고쳐 풀기';
+  go('hint');
+  // 줄 많으면 힌트가 버튼에 가려서 필요한 만큼 스크롤
+  requestAnimationFrame(() => {
+    const msg = document.querySelector('#hint-body .msg');
+    const bar = document.querySelector('#s-hint .action');
+    if (!msg) return;
+    const y = window.scrollY, r = msg.getBoundingClientRect();
+    const barTop = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+    const need = r.bottom + 16 - barTop;
+    if (need <= 0) return;
+    const maxDown = r.top - 16;
+    window.scrollTo(0, y + Math.max(0, Math.min(need, maxDown)));
+  });
+}
+
+// 고쳐 풀기
+function startRetry() {
+  const reason = app.lastGrade ? HongsuCore.resultStatus(app.lastGrade) : null;
+  
+  app.retryRef = null;
+  try {
+    const v = resultView();
+    app.retryRef = { lines: v.lines.map(l => ({ n: l.n, text: l.text, wrong: l.status === 'wrong' })),
+                     text: v.question || (v.unjudged ? v.message : '') };
+  } catch (e) { app.retryRef = null; }
+  app.lastGrade = null;
+  openProblem(app.seqIndex, Math.min(app.attempt + 1, CFG.MAX_ATTEMPTS), { firstAppearance: false, keepInk: true });
+  logEvent('problem_start', { extra: { retry_reason: reason } });
+}
+
+function resultPrimary() {
+  if (app.busy || !app.lastGrade) return;
+  const action = document.getElementById('result-primary').dataset.action;
+  if (action === 'retry') {
+    startRetry();
+  } else if (action === 'rewrite') {
+    // 백지, 판독 불가는 시도로 안 셈
+    app.lastGrade = null;
+    openProblem(app.seqIndex, app.attempt, { firstAppearance: false });
+  } else {
+    goNext();
   }
 }
 
-function renderGradeResult(d) {
-  let html = '';
+function backToResult() {
+  if (app.busy || !app.lastGrade) return;
+  showResult();
+}
 
-  // 백지·판독 불가 (판정 규칙 2: 오류가 아님)
-  if (d.input_status === 'not_attempted' || d.input_status === 'unreadable') {
-    const msg = d.input_status === 'not_attempted' ? '풀이가 비어 있어요' : '풀이를 읽을 수 없어요';
-    html += `<div class="card" style="padding:20px">
-      <div style="font-size:20px;font-weight:800">${msg}</div>
-      <div style="font-size:13px;color:var(--sub);margin-top:6px">풀이를 다시 작성해서 제출해 주세요.</div>
-    </div>`;
-    document.getElementById('grade-result').innerHTML = html;
-    document.getElementById('grade-result').style.display = 'block';
-    document.getElementById('grade-bottom').style.display = 'flex';
+// 다음, 끝
+function goNext() {
+  if (app.busy || !app.lastGrade) return;
+  const v = resultView();
+  if (HongsuCore.afterResult(v.kind, app.attempt) !== 'next') return;
+  advanceFrom(app.lastGrade.answer_id);
+}
+
+function advanceFrom(answerId, doneExtra) {
+  setBusy(true);
+  try {
+    logEvent('problem_done', { answer_id: answerId, extra: Object.assign({ hint_used: app.hintUsed }, doneExtra || {}) });
+    app.lastGrade = null;
+    const nxt = app.seqIndex + 1;
+    if (nxt >= app.items.length) {
+      finishLesson();
+      return;
+    }
+    openProblem(nxt, 1, { firstAppearance: true });
+    logEvent('problem_start');
+  } finally {
+    setBusy(false);
+  }
+}
+
+function finishLesson() {
+  // 남은 뒤쪽 채점 기다림 (계속 실패 중인 건 제외)
+  if (myJobs().filter(j => !j.failed_reported).length) { persist('finishing'); showPending(); return; }
+  completeLesson();
+}
+
+function completeLesson(opts) {
+  clearInterval(pendingTimer);
+  const timedOut = !!(opts && opts.timedOut);
+  logEvent('lesson_done', timedOut || myJobs().length ? { extra: { timed_out: timedOut || undefined, pending_jobs: myJobs().length } } : undefined);
+  HongsuCore.clearProgress(localStorage, STORE.progress);
+  app.phase = 'done';
+  showEnd(timedOut);
+}
+
+function showEnd(timedOut) {
+  document.getElementById('end-sub').textContent = timedOut
+    ? '결과는 선생님께 전달돼요. 문항을 눌러 풀이를 확인한 뒤 다음을 눌러 주세요.'
+    : '제출이 모두 끝났어요. 문항을 눌러 풀이를 확인한 뒤 다음을 눌러 주세요.';
+  renderEndResults();
+  go('end');
+}
+
+// 끝 화면
+let solFocus = null;
+function openSolModal(i, trigger) {
+  const p = app.items[i];
+  if (!p) return;
+  const m = HongsuCore.solutionModal(p, i, app.model);
+  document.getElementById('sol-modal-title').textContent = m.title;
+  const lines = m.lines.length
+    ? '<ol class="lines">' + m.lines.map((t, j) => `<li><span class="n">${j + 1}</span><span class="t">${mathHtml(t)}</span></li>`).join('') + '</ol>' +
+      (m.alt ? '<p class="res-alt">다른 답도 가능해요.</p>' : '')
+    : '<p class="res-h">기준 풀이를 불러오지 못했어요.</p>';
+  document.getElementById('sol-modal-body').innerHTML =
+    `<div class="modal-board"><p class="statement">${statementHtml(m.statement)}</p>${extrasHtml(p)}${figuresHtml(p)}</div>` +
+    `<div class="modal-sol"><p class="res-h">기준 풀이</p>${lines}</div>`;
+  solFocus = trigger || null;
+  document.documentElement.classList.add('modal-open');
+  document.getElementById('sol-modal').hidden = false;
+  document.getElementById('sol-modal-body').scrollTop = 0;
+  document.getElementById('sol-close').focus();
+}
+function closeSolModal() {
+  document.getElementById('sol-modal').hidden = true;
+  document.documentElement.classList.remove('modal-open');
+  if (solFocus) solFocus.focus();
+  solFocus = null;
+}
+
+function renderEndResults() {
+  // 채점 끝난 것만
+  document.getElementById('end-results').innerHTML = app.items.map((p, i) => {
+    const r = app.results[p.id];
+    const kind = r ? r.kind : 'retry';
+    if (kind === 'pending') return '';
+    return `<li class="res"><button class="res-row" type="button" data-i="${i}" aria-haspopup="dialog">
+      <span class="res-n">문항 ${i + 1}</span><span class="res-act">문제·풀이 보기</span>
+      <span class="res-v" role="img" aria-label="${esc(HongsuCore.verdictText(kind))}">${HongsuCore.verdictMark(kind)}</span></button></li>`;
+  }).join('');
+}
+
+// 해설 (현장에선 꺼 둠)
+async function showSolution(only) {
+  if (app.busy || !app.lastGrade) return;
+  if (!only && (!CFG.ENABLE_SOLUTION || !resultView().canShowSolution)) return;
+  document.getElementById('sol-back').hidden = !!only;
+  document.getElementById('solution-primary').textContent = only ? '다음 문제' : '저장하고 다음';
+  const p = currentProblem() || {};
+  setBusy(true);
+  const session = app.session;
+  redrawBoard(`${app.attempt}차 시도 결과`);
+  const box = document.getElementById('sol-content');
+  box.innerHTML = '<p class="status">해설을 불러오고 있어요.</p>';
+  go('solution');
+
+  let ms = null;
+  try {
+    const resp = await apiFetch('/master_solution', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ problem_id: p.id || '', problem_text: p.statement || '' }),
+    });
+    const d = await resp.json();
+    if (resp.ok && d && d.success && d.model_answer) ms = d;
+  } catch (e) {
+    ms = null;
+  }
+  setBusy(false);
+  if (session !== app.session) return;  // 초기화됨
+
+  // 모범 풀이 없으면 정답 한 줄만
+  const rawAnswer = (ms && ms.correct_answer) || p.correct_answer || '';
+  const answer = CFG.SHOW_DIAGNOSTICS === true ? String(rawAnswer) : HongsuCore.studentAnswer(rawAnswer);
+  let html = `<div class="sol-block"><h3>정답</h3><p>${esc(answer || '정답이 등록되지 않았어요. 선생님께 확인해 주세요.')}</p></div>`;
+  if (ms) html += `<div class="sol-block"><h3>모범 풀이</h3><p class="model">${esc(ms.model_answer)}</p></div>`;
+  box.innerHTML = html;
+  logEvent('solution_viewed', { answer_id: app.lastGrade.answer_id });
+}
+
+// 처음 열 때
+// 질문 문장, 기준 풀이 (실패하면 빈 값)
+async function loadStatic() {
+  for (const [file, key] of [['question_by_code.json', 'qmap'], ['model_solutions.json', 'model']]) {
+    try {
+      const r = await fetch('/static/' + file);
+      if (r.ok) { const j = await r.json(); if (j && typeof j === 'object') app[key] = j; }
+    } catch (e) { /* */ }
+  }
+}
+
+async function init() {
+  document.getElementById('end-results').addEventListener('click', e => {
+    const b = e.target.closest('.res-row');
+    if (b) openSolModal(Number(b.dataset.i), b);
+  });
+  document.getElementById('sol-close').addEventListener('click', closeSolModal);
+  document.getElementById('sol-backdrop').addEventListener('click', closeSolModal);
+  document.getElementById('sol-modal').addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); closeSolModal(); }
+    else if (e.key === 'Tab') { e.preventDefault(); document.getElementById('sol-close').focus(); }
+  });
+  await loadStatic();
+  const q = HongsuCore.loadProgress(localStorage, STORE.queue);
+  app.queue = { jobs: (q && Array.isArray(q.jobs)) ? q.jobs : [] };
+  const rs = HongsuCore.loadProgress(localStorage, STORE.results);
+  app.results = (rs && rs.byProblem && typeof rs.byProblem === 'object') ? rs.byProblem : {};
+  // 못 보낸 것부터 보냄
+  flushOutbox(); flushImages(); flushPendingIds(); updateSyncBadge();
+  if (app.queue.jobs.length) pumpQueue();
+  document.getElementById('survey-link').href = CFG.SURVEY_URL;
+  document.getElementById('start-title').addEventListener('click', onLogoTap);
+  document.getElementById('survey-title').addEventListener('click', onLogoTap);
+  document.getElementById('start-dev').hidden = !(app.flags.dev || !CFG.FIELD_MODE);
+
+  // reset은 문항 불러온 뒤에
+  let resetDone = false;
+  if (app.flags.reset) {
+    // 주소에서 reset만 뺌
+    const u = new URL(location.href);
+    u.searchParams.delete('reset');
+    history.replaceState(null, '', u.pathname + u.search + u.hash);
+  }
+
+  if (!CFG.FIELD_MODE) {
+    if (app.flags.reset && confirm(RESET_CONFIRM)) teacherReset();
+    go('home');
     return;
   }
 
-  // 결과 카드: 정오 + R코드 + 근거 수준
-  const resultColor = d.is_correct ? 'var(--ok)' : 'var(--err)';
-  html += `<div class="card" style="padding:20px">
-    <div style="font-size:12px;font-weight:700;color:var(--sub);margin-bottom:6px">${state.current?.title||''}</div>
-    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <span style="font-size:28px;font-weight:900;color:${resultColor}">${d.is_correct ? '정답' : '오답'}</span>
-      ${d.main_error_code ? `<span class="chip chip-h" style="background:${RCOLOR}1a;color:${RCOLOR}">${d.main_error_code}</span>` : ''}
-      ${d.justification_level && d.justification_level !== 'not_applicable' ? `<span class="chip chip-d">근거 ${d.justification_level}${d.justification_name ? ' · ' + d.justification_name : ''}</span>` : ''}
-    </div>
-    ${d.main_error_name ? `<div style="font-size:13px;font-weight:700;color:var(--tx);margin-top:8px">${d.main_error_name}</div>` : ''}
-  </div>`;
-
-  // 검수 필요 (기권·검증 실패)
-  if (d.review_needed) {
-    let reasons = [];
-    if (d.review_reason) reasons.push(d.review_reason);
-    if (d.validation_issues?.length) reasons.push(`검증 실패 ${d.validation_issues.length}건`);
-    html += `<div class="card" style="background:#FFF8E6;border-color:#F0A93C;margin-top:8px">
-      <div style="font-size:12px;font-weight:800;color:#8A6D1F">⚠ 선생님 확인 필요</div>
-      ${reasons.length ? `<div style="font-size:11px;color:var(--sub);margin-top:4px">${reasons.join(' · ')}</div>` : ''}
-    </div>`;
-  }
-
-  // 정답 공개 (반복 오답 시)
-  if (d.reveal_answer && state.current?.correct_answer) {
-    html += `<div class="card" style="background:var(--pris);border-color:var(--pri);margin-top:8px">
-      <div style="font-size:12px;font-weight:800;color:var(--prid)">🔓 정답 공개</div>
-      <div style="font-size:14px;font-weight:700;color:var(--tx);margin-top:4px">${state.current.correct_answer}</div>
-      <div style="font-size:11px;color:var(--sub);margin-top:4px">${d.attempt_count}회 시도 후 공개됨</div>
-    </div>`;
-  }
-
-  // 줄별 판정 (ok / wrong / depends)
-  if (d.steps?.length) {
-    const statusConfig = {
-      ok:      { icon: '✓', bg: 'var(--oks)',  fg: 'var(--ok)',  label: '' },
-      wrong:   { icon: '✕', bg: 'var(--errs)', fg: 'var(--err)', label: '오류' },
-      depends: { icon: '↳', bg: 'var(--bg)',   fg: 'var(--sub)', label: '전파' },
-    };
-
-    html += '<div style="font-size:13px;font-weight:800;margin:12px 0 8px">줄별 판정</div><div class="step-card">';
-    d.steps.forEach(s => {
-      const cfg = statusConfig[s.status] || statusConfig.ok;
-      const isWrong = s.status === 'wrong';
-      html += `<div class="step-row ${isWrong?'wrong':''}">
-        <div class="step-icon" style="background:${cfg.bg};color:${cfg.fg}">${cfg.icon}</div>
-        <div style="flex:1">
-          <div style="font-size:14px;line-height:1.6">${s.text || ''}</div>
-          ${cfg.label ? `<div style="font-size:10px;font-weight:700;color:${cfg.fg};margin-top:2px">${cfg.label}${isWrong && s.code ? ` · ${s.code}` : ''}${s.depends_on_line_id ? ` (${s.depends_on_line_id}번 줄에서 전파)` : ''}</div>` : ''}
-          ${s.explanation ? `<div style="font-size:12px;color:var(--sub);margin-top:4px">${s.explanation}</div>` : ''}
-        </div>
-      </div>`;
-    });
-    html += '</div>';
-  }
-
-  // 피드백 (다음 단계에서 엑셀 08시트 질문→힌트→해설로 채워짐. 지금은 서버가 빈 값을 보냄)
-  const fb = d.feedback || {};
-  if (fb.feedback) {
-    html += `<div style="font-size:13px;font-weight:800;margin:12px 0 8px">AI 피드백</div>
-    <div class="feedback-card">
-      <div style="font-size:13px;line-height:1.6;color:var(--prid)">${fb.feedback}</div>
-      ${fb.detailed_feedback ? `<details style="margin-top:10px"><summary style="font-size:11px;color:var(--sub);cursor:pointer">자세히 보기</summary><div style="font-size:12px;line-height:1.6;color:var(--tx);margin-top:6px">${fb.detailed_feedback}</div></details>` : ''}
-      ${fb.next_focus?.length ? '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'+fb.next_focus.map(f=>'<span style="background:var(--card);border-radius:8px;padding:4px 8px;font-size:11px;font-weight:600">📌 '+f+'</span>').join('')+'</div>':''}
-    </div>`;
-  }
-
-  document.getElementById('grade-result').innerHTML = html;
-  document.getElementById('grade-result').style.display = 'block';
-  document.getElementById('grade-bottom').style.display = 'flex';
+  document.getElementById('start-sub').textContent =
+    `문항 ${CFG.LESSON_SEQUENCE.length}개를 차례로 풀어요. 문항마다 한 번 고쳐 쓸 수 있어요.`;
+  renderStartBoard(CFG.LESSON_SEQUENCE.length);
+  const loaded = await loadLesson();
+  if (app.flags.reset) resetDone = teacherResetFlow();
+  if (!loaded) { go('start'); return; }
+  if (resetDone) return;
+  resume();
 }
 
-function retryProblem() {
-  state.attempts++;
-  state.photoB64 = null;
-  state.ocrSteps = [];
-  state.ocrText = '';
-  strokes = [];
-  if (drawCtx) clearCanvasPixels();
-  updatePreview();
-  openCanvas();
-}
-
-// ─── 마스터 해설 ───
-async function showSolution() {
-  go('solution');
-  document.getElementById('sol-loading').style.display = 'flex';
-  document.getElementById('sol-content').style.display = 'none';
-
-  try {
-    const resp = await fetch(API + '/master_solution', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ problem_id: state.current?.id || '', problem_text: state.current?.statement || '' }),
-    });
-    const d = await resp.json();
-
-    let html = '';
-    html += `<div class="card"><div style="font-size:10px;font-weight:800;color:var(--sub);letter-spacing:1px;margin-bottom:6px">PROBLEM</div><div style="font-size:14px;line-height:1.7">${state.current?.statement||''}</div></div>`;
-    html += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px">
-      <span class="chip" style="background:var(--oks);color:var(--ok)">정답 · ${d.correct_answer||''}</span>
-    </div>`;
-    html += `<div class="card" style="font-size:14px;line-height:1.8;white-space:pre-wrap">${d.model_answer||''}</div>`;
-    html += `<div style="background:var(--oks);border-radius:14px;padding:16px;text-align:center;margin-top:12px">
-      <div style="font-size:13px;font-weight:700;color:var(--ok)">✅ 모범답안 확인 완료</div>
-    </div>`;
-
-    document.getElementById('sol-content').innerHTML = html;
-    document.getElementById('sol-loading').style.display = 'none';
-    document.getElementById('sol-content').style.display = 'block';
-  } catch(e) {
-    document.getElementById('sol-loading').innerHTML = `<div style="font-size:40px">⚠️</div><div>해설 로드 실패: ${e.message}</div>`;
-  }
-}
-
-// 초기 로드
-loadHome();
+init();
 </script>
 </body>
 </html>

@@ -1,11 +1,4 @@
-"""
-Haiku 자연어 수정 프롬프트 (학생이 OCR 결과를 자연어로 고칠 때).
-
-예: "2단계에서 x+3을 x-3으로 고쳐줘" → OCR 결과 수정 후 반환.
-
-빌드 함수:
-  build(current_text, user_instruction)
-"""
+"""인식 결과 수정 프롬프트 (Haiku)"""
 
 VERSION = "refine-v2.0-2026-09-01"
 
@@ -82,7 +75,6 @@ _BAD_EXAMPLE_B = """[나쁜 수정 예시 B — 시키지 않은 것까지 손�
 
 
 def build(current_text: str, user_instruction: str) -> str:
-    """OCR 자연어 수정 프롬프트 조립"""
     return f"""{_ROLE_CONTEXT}
 
 [현재 OCR 결과]
