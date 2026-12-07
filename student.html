@@ -1071,7 +1071,6 @@ const API = '';
 const CFG = HongsuCore.CONFIG;
 const UNITS = ['전체','함수','역함수','합성함수','유리함수','무리함수'];
 const RESET_CONFIRM = '선생님용: 이 태블릿의 진행 기록을 지우고 처음 화면으로 돌아갈까요?';
-const DOWNLOAD_CONFIRM = '선생님용: 이 태블릿의 기록 파일을 먼저 내려받을까요?';
 
 const app = {
   flags: HongsuCore.parseFlags(location.search),
@@ -1537,9 +1536,7 @@ function onLogoTap() {
   teacherResetFlow();
 }
 
-// 내려받기 먼저 묻고 초기화
 function teacherResetFlow() {
-  if (confirm(DOWNLOAD_CONFIRM)) downloadEvents();
   if (!confirm(RESET_CONFIRM)) return false;
   teacherReset();
   go('start');
