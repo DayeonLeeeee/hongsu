@@ -40,7 +40,6 @@ if __name__ == "__main__":
     print("  로컬: http://localhost:5000")
     print(f"  네트워크: http://{local_ip}:5000")
     print(f"  학생 앱: http://{local_ip}:5000/student")
-    print(f"  관리자:  http://{local_ip}:5000/admin")
     print("=" * 60)
 
     port = int(os.environ.get("PORT", 5000))

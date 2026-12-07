@@ -1,5 +1,5 @@
 # coding: utf-8
-"""상태 점검(/health)과 정적 페이지(/admin, /student, /manifest.json)."""
+"""상태 점검(/health)과 정적 페이지(/student, /manifest.json)."""
 import os
 
 from flask import Blueprint, jsonify, request
@@ -104,12 +104,6 @@ def _serve_file(name: str, content_type: str) -> ResponseReturnValue:
             with open(path, "r", encoding="utf-8") as f:
                 return f.read(), 200, {"Content-Type": content_type}
     return f"<h1>{name} not found</h1><p>Tried: {candidates}</p>", 404
-
-
-@bp.route("/admin")
-def admin_page() -> ResponseReturnValue:
-    """관리자 웹 페이지 — 문제 관리, 결과 조회, 통계"""
-    return _serve_file("admin.html", "text/html; charset=utf-8")
 
 
 @bp.route("/student")
