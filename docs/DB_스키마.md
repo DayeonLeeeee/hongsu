@@ -105,12 +105,12 @@ problem_done                               → lesson_events
 | `canvas_process` | 필기판 '제출' (획 좌표와 시각) |
 | `ocr_failed`, `ocr_retry`, `ocr_rewrite` | 인식 실패, 다시 인식, 다시 쓰기 |
 | `lines_edited` | 인식된 줄 제출 |
-| `grade_shown` | 1차 결과 화면 표시 |
+| `grade_shown` | 1차 결과 화면 표시. 학생에게 보여 준 질문 문장은 `payload.question` |
 | `grade_done` | 백그라운드 채점 완료 |
 | `grade_failed` | 백그라운드 채점 실패 (`payload.final = true`면 재시도 중단) |
 | `grade_timeout`, `grade_skipped` | 1차 채점 30초 초과, 그 뒤 '다음 문제로' |
 | `grade_record` | 서버가 채점 결과 저장에 실패해 태블릿이 결과 전체를 재전송. 서버가 `gradings`에도 저장 |
-| `hint_used` | '힌트 한 번 더' |
+| `hint_used` | '힌트 한 번 더'. 보여 준 질문, 힌트 문장은 `payload.question`, `payload.hint` |
 | `problem_done`, `lesson_done` | 문항 종료, 10문항 완료 |
 | `reset` | 교사 초기화 |
 

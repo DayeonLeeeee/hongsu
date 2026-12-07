@@ -35,7 +35,6 @@ def _row(data: dict) -> dict:
         "answer_id": get_str(data, "answer_id", max_len=100) or None,
         "client_ts": get_str(data, "ts", max_len=40) or None,
         "client": get_str(data, "client", max_len=100) or None,
-        "mock": get_str(data, "mock", max_len=40) or None,
         "result_status": get_str(data, "result_status", max_len=20) or None,
         "retry_reason": get_str(data, "retry_reason", max_len=20) or None,
         "event_id": get_str(data, "event_id", max_len=64) or None,
