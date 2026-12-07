@@ -56,3 +56,8 @@ test('teacher reset taps only on the start and survey titles', () => {
   assert.doesNotMatch(HTML, /id="end-title"/);
   assert.doesNotMatch(HTML, /onBoardTap/);
 });
+
+test('teacher reset asks only to confirm the reset, not to download', () => {
+  assert.doesNotMatch(HTML, /DOWNLOAD_CONFIRM/);
+  assert.match(HTML, /function teacherResetFlow\(\) \{\n  if \(!confirm\(RESET_CONFIRM\)\) return false;/);
+});
