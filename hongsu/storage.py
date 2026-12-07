@@ -68,11 +68,11 @@ def save_rv2(r: dict) -> bool:
             if _pending:   # 순서 유지
                 raise RuntimeError("앞선 보류 행이 남아 있음")
             db.insert_rv2(row)
-            log.info(f"[DB] rv2_gradings 저장 완료 ({r.get('answer_id')})")
+            log.info(f"[DB] gradings 저장 완료 ({r.get('answer_id')})")
             return True
         except Exception as e:
             _pending.append(row)
-            log.error(f"[DB] rv2_gradings 저장 실패, 보류 {len(_pending)}건 ({r.get('answer_id')}): "
+            log.error(f"[DB] gradings 저장 실패, 보류 {len(_pending)}건 ({r.get('answer_id')}): "
                       f"{type(e).__name__}: {e}")
             log.error("[DB 보류 행] %s", json.dumps(row, ensure_ascii=False, default=str))
         return False

@@ -10,8 +10,9 @@ from hongsu.config import DATABASE_URL
 from hongsu.logging_setup import log
 
 # sql/schema_hongsu_field.sql이랑 맞출 것
+# API에서는 attempt_count, DB 칸은 attempt (다른 표와 같은 이름)
 RV2_COLUMNS = {
-    "answer_id": "text", "problem_id": "text", "student_id": "text", "attempt_count": "integer",
+    "answer_id": "text", "problem_id": "text", "student_id": "text", "attempt": "integer",
     "mode": "text", "input_status": "text", "answer_text": "text",
     "lines": "jsonb", "main_error_code": "text", "justification_level": "text",
     "math_result_correct": "boolean", "review_needed": "boolean", "review_reason": "text",
@@ -24,19 +25,28 @@ RV2_COLUMNS = {
     "code_candidates": "jsonb", "justification_reason": "text", "other_code_candidates": "jsonb",
 }
 
-_DDL = ["CREATE TABLE IF NOT EXISTS rv2_gradings ("
+# 12/7 이전 DB: rv2_gradings(attempt_count)를 gradings(attempt)로 이름만 바꿈. 데이터는 그대로
+_MIGRATE = ["DO $$ BEGIN "
+            "IF to_regclass('rv2_gradings') IS NOT NULL AND to_regclass('gradings') IS NULL THEN "
+            "ALTER TABLE rv2_gradings RENAME TO gradings; "
+            "ALTER TABLE gradings RENAME COLUMN attempt_count TO attempt; "
+            "END IF; END $$"]
+_DDL = ["CREATE TABLE IF NOT EXISTS gradings ("
         "id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
         "created_at timestamptz NOT NULL DEFAULT now(), "
         + ", ".join(f"{c} {t}" for c, t in RV2_COLUMNS.items()) + ")"]
-_DDL += [f"ALTER TABLE rv2_gradings ADD COLUMN IF NOT EXISTS {c} {t}" for c, t in RV2_COLUMNS.items()]
-_DDL += ["CREATE INDEX IF NOT EXISTS rv2_gradings_problem_idx ON rv2_gradings (problem_id)",
-         "CREATE INDEX IF NOT EXISTS rv2_gradings_student_idx ON rv2_gradings (student_id)",
-         "CREATE INDEX IF NOT EXISTS rv2_gradings_created_idx ON rv2_gradings (created_at)"]
+_DDL += [f"ALTER TABLE gradings ADD COLUMN IF NOT EXISTS {c} {t}" for c, t in RV2_COLUMNS.items()]
+_DDL += ["CREATE INDEX IF NOT EXISTS gradings_problem_idx ON gradings (problem_id)",
+         "CREATE INDEX IF NOT EXISTS gradings_student_idx ON gradings (student_id)",
+         "CREATE INDEX IF NOT EXISTS gradings_created_idx ON gradings (created_at)"]
+# 기존 DB에 같은 answer_id가 이미 있으면 실패할 수 있어서 따로 실행 (실패해도 저장은 됨)
+_DDL_UNIQUE = ["CREATE UNIQUE INDEX IF NOT EXISTS gradings_answer_id_idx ON gradings (answer_id) "
+               "WHERE answer_id IS NOT NULL"]
 
 # 자주 보는 값만 컬럼으로, 나머지는 payload
 EVENT_COLUMNS = {
     "student_id": "text", "problem_id": "text", "attempt": "integer", "event": "text",
-    "answer_id": "text", "client_ts": "text", "client": "text", "mock": "text",
+    "answer_id": "text", "client_ts": "timestamptz", "client": "text", "mock": "text",
     "payload": "jsonb", "request_id": "text", "git_commit": "text",
     "result_status": "text",   # pass / retry / incomplete / abstain / rewrite
     "retry_reason": "text",    # 2차 problem_start에서만
@@ -53,12 +63,15 @@ _DDL_EVENTS += ["CREATE INDEX IF NOT EXISTS lesson_events_student_idx ON lesson_
                 "CREATE INDEX IF NOT EXISTS lesson_events_created_idx ON lesson_events (created_at)",
                 "CREATE UNIQUE INDEX IF NOT EXISTS lesson_events_event_id_idx ON lesson_events (event_id) "
                 "WHERE event_id IS NOT NULL"]
+# 12/7 이전 DB: client_ts가 text. 형식이 맞는 값만 옮기고 원문은 payload.ts에 그대로 있음
+_MIGRATE_EVENTS = ["ALTER TABLE lesson_events ALTER COLUMN client_ts TYPE timestamptz USING "
+                   "CASE WHEN client_ts ~ '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}' THEN client_ts::timestamptz END"]
 
 # 손글씨 원본 이미지 + 인식 결과
 OCR_COLUMNS = {
     "ocr_id": "text", "student_id": "text", "problem_id": "text", "attempt": "integer",
     "mime_type": "text", "image": "bytea", "image_bytes": "integer", "image_sha256": "text",
-    "gemini_steps": "jsonb", "mathpix_raw": "text", "cost_usd": "numeric", "error": "text",
+    "gemini_steps": "jsonb", "cost_usd": "numeric", "error": "text",
     "request_id": "text", "git_commit": "text",
 }
 
@@ -102,10 +115,27 @@ def ensure_table() -> None:
         if _ready:
             return
         with _connect() as conn:
-            for stmt in _DDL:
+            for stmt in _MIGRATE + _DDL:
                 conn.execute(stmt)
+        _try_ddl(_DDL_UNIQUE)
         _ready = True
-        log.info("[DB] rv2_gradings 테이블 확인 완료")
+        log.info("[DB] gradings 테이블 확인 완료")
+
+
+def _try_ddl(stmts: list) -> None:
+    """기존 데이터 때문에 실패할 수 있는 DDL. 실패해도 저장은 계속"""
+    for stmt in stmts:
+        try:
+            with _connect() as conn:
+                conn.execute(stmt)
+        except Exception as e:
+            log.warning(f"[DB] 건너뜀: {stmt[:60]}… ({type(e).__name__}: {e})")
+
+
+def _grading_row(row: dict) -> dict:
+    if "attempt_count" in row and "attempt" not in row:
+        row = {**row, "attempt": row["attempt_count"]}
+    return row
 
 
 def _value(col: str, v: Any) -> Any:
@@ -120,28 +150,31 @@ def _value(col: str, v: Any) -> Any:
 
 
 def insert_rv2(row: dict) -> None:
-    """모르는 키는 버린다."""
+    """모르는 키는 버린다. 같은 answer_id가 이미 있으면 넣지 않음"""
     ensure_table()
+    row = _grading_row(row)
     cols = [c for c in RV2_COLUMNS if c in row]
-    sql = (f"INSERT INTO rv2_gradings ({', '.join(cols)}) "
-           f"VALUES ({', '.join(['%s'] * len(cols))})")
+    sql = (f"INSERT INTO gradings ({', '.join(cols)}) "
+           f"SELECT {', '.join(['%s'] * len(cols))} "
+           f"WHERE NOT EXISTS (SELECT 1 FROM gradings WHERE answer_id = %s)")
     with _connect() as conn:
-        conn.execute(sql, [_value(c, row[c]) for c in cols])
+        conn.execute(sql, [_value(c, row[c]) for c in cols] + [row.get("answer_id")])
 
 
 def insert_rv2_if_absent(row: dict) -> bool:
     """같은 answer_id 있으면 안 넣음"""
     ensure_table()
+    row = _grading_row(row)
     cols = [c for c in RV2_COLUMNS if c in row]
-    sql = (f"INSERT INTO rv2_gradings ({', '.join(cols)}) "
+    sql = (f"INSERT INTO gradings ({', '.join(cols)}) "
            f"SELECT {', '.join(['%s'] * len(cols))} "
-           f"WHERE NOT EXISTS (SELECT 1 FROM rv2_gradings WHERE answer_id = %s)")
+           f"WHERE NOT EXISTS (SELECT 1 FROM gradings WHERE answer_id = %s)")
     with _connect() as conn:
         cur = conn.execute(sql, [_value(c, row[c]) for c in cols] + [row.get("answer_id")])
         inserted = (cur.rowcount or 0) > 0
         if not inserted and row.get("raw_responses") is not None:
             # 태블릿 쪽 행이 먼저 들어갔으면 원문만 채움
-            conn.execute("UPDATE rv2_gradings SET raw_responses = %s WHERE answer_id = %s AND raw_responses IS NULL",
+            conn.execute("UPDATE gradings SET raw_responses = %s WHERE answer_id = %s AND raw_responses IS NULL",
                          [_value("raw_responses", row["raw_responses"]), row.get("answer_id")])
         return inserted
 
@@ -156,14 +189,31 @@ def ensure_events_table() -> None:
         with _connect() as conn:
             for stmt in _DDL_EVENTS:
                 conn.execute(stmt)
+            old = conn.execute("SELECT data_type FROM information_schema.columns "
+                               "WHERE table_name = 'lesson_events' AND column_name = 'client_ts'").fetchone()
+        if old and old[0] == "text":
+            _try_ddl(_MIGRATE_EVENTS)
         _events_ready = True
         log.info("[DB] lesson_events 테이블 확인 완료")
+
+
+def _parse_ts(v: Any) -> Any:
+    """태블릿 시각(ISO 8601). 형식이 틀리면 NULL (원문은 payload.ts에 남음)"""
+    if not isinstance(v, str) or not v:
+        return None
+    from datetime import datetime
+    try:
+        return datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        return None
 
 
 def insert_event(row: dict) -> None:
     """모르는 키는 버린다."""
     from psycopg.types.json import Jsonb
     ensure_events_table()
+    if "client_ts" in row:
+        row = {**row, "client_ts": _parse_ts(row["client_ts"])}
     cols = [c for c in EVENT_COLUMNS if c in row]
     vals = [Jsonb(row[c]) if EVENT_COLUMNS[c] == "jsonb" and row[c] is not None else row[c] for c in cols]
     sql = (f"INSERT INTO lesson_events ({', '.join(cols)}) "
@@ -247,7 +297,7 @@ def usage_by_day(days: int = 14) -> list:
                coalesce(sum((usage->>'input_tokens')::bigint), 0),
                coalesce(sum((usage->>'output_tokens')::bigint), 0),
                coalesce(sum(cost_usd), 0), count(*) FILTER (WHERE cost_usd IS NULL)
-        FROM rv2_gradings
+        FROM gradings
         WHERE created_at >= now() - make_interval(days => %s)
         GROUP BY 1, 2 ORDER BY 1 DESC, 2"""
     with _connect() as conn:
@@ -260,7 +310,7 @@ def check() -> dict:
     try:
         ensure_table()
         with _connect() as conn:
-            n = conn.execute("SELECT count(*) FROM rv2_gradings").fetchone()[0]
+            n = conn.execute("SELECT count(*) FROM gradings").fetchone()[0]
         return {"ok": True, "backend": "postgres", "rows": n}
     except Exception as e:
         return {"ok": False, "backend": "postgres", "error": f"{type(e).__name__}: {str(e)[:200]}"}
