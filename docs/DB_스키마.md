@@ -94,7 +94,7 @@ problem_done                                   → lesson_events
 | `student_id`, `problem_id`, `attempt` | | |
 | `image`, `mime_type`, `image_bytes`, `image_sha256` | bytea, text, integer, text | 원본 이미지와 크기, 지문(4절) |
 | `gemini_steps` | jsonb | 줄별 인식 결과(학생에게 보여 준 줄) |
-| `mathpix_raw` | text | 보조 인식 결과 원문 |
+| `mathpix_raw` | text | 쓰지 않음. 12/7 이전 기록에만 Mathpix 결과가 있음 |
 
 ## 3. `lesson_events` 사건 20종과 payload
 

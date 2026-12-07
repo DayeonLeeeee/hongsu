@@ -7,13 +7,12 @@
 
   python experiments/ocr_compare.py \
       --samples answers/ocr_samples.csv \
-      --engines gemini,mathpix,claude,azure \
+      --engines gemini,claude,azure \
       --grade \
       --out experiments/out/1-8_ocr.md
 
 엔진 (키가 없는 엔진은 건너뛰고 표에 '키 없음'으로 남긴다):
   gemini   GEMINI_API_KEY                          서버 /ocr와 같은 프롬프트, 후처리
-  mathpix  MATHPIX_APP_ID, MATHPIX_APP_KEY         서버 /ocr와 같은 설정
   claude   ANTHROPIC_API_KEY (+ OCR_CLAUDE_MODEL)  같은 OCR 프롬프트를 Claude 비전으로
   azure    AZURE_VISION_ENDPOINT, AZURE_VISION_KEY Azure AI Vision Read (language=ko)
 
@@ -102,14 +101,6 @@ def run_gemini(b64, mime):
     return _steps_to_lines(ocr.call_gemini_ocr(b64, mime))
 
 
-def run_mathpix(b64, mime):
-    from hongsu import config, ocr
-    from hongsu.utils import normalize_plain
-    if not (config.MATHPIX_APP_ID and config.MATHPIX_APP_KEY):
-        return None
-    return split_lines(normalize_plain(ocr.call_mathpix(b64, mime)))
-
-
 def run_claude(b64, mime):
     from hongsu import clients, config
     import rv2_grader
@@ -148,7 +139,7 @@ def run_azure(b64, mime):
     raise TimeoutError("Azure Read 30초 내 응답 없음")
 
 
-ENGINES = {"gemini": run_gemini, "mathpix": run_mathpix, "claude": run_claude, "azure": run_azure}
+ENGINES = {"gemini": run_gemini, "claude": run_claude, "azure": run_azure}
 
 
 # 채점 영향 (--grade)
@@ -232,7 +223,7 @@ def summarize(records, engines, grade):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--samples", required=True)
-    ap.add_argument("--engines", default="gemini,mathpix,claude,azure")
+    ap.add_argument("--engines", default="gemini,claude,azure")
     ap.add_argument("--grade", action="store_true", help="정답 텍스트와 OCR 결과를 각각 채점해 결과가 바뀌는지 본다 (API 비용 발생)")
     ap.add_argument("--out", default=os.path.join(BASE_DIR, "experiments", "out", "1-8_ocr.md"))
     args = ap.parse_args(argv)

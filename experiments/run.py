@@ -563,12 +563,12 @@ def cmd_1_8(a):
     samples = need(os.path.join(ANSWERS, "ocr", "ocr_samples.csv"),
                    "experiments/templates/ocr_samples.csv를 answers/ocr/ocr_samples.csv로 복사해서 채우고, 사진은 answers/ocr/images/에")
     n = len(read_csv(samples))
-    missing = [k for k in ("GEMINI_API_KEY", "MATHPIX_APP_ID", "AZURE_VISION_KEY") if not os.environ.get(k)]
+    missing = [k for k in ("GEMINI_API_KEY", "AZURE_VISION_KEY") if not os.environ.get(k)]
     if missing:
         say("키가 없어 건너뛸 엔진: " + ", ".join(missing) + "\n  예) " + env_hint("GEMINI_API_KEY", "..."))
     if a.grade:
         need_api_key()
-        confirm(n * 5, f"1-8 채점 영향 (표본 {n}개 × (엔진 4 + 정답 1))", a.yes)
+        confirm(n * 4, f"1-8 채점 영향 (표본 {n}개 × (엔진 3 + 정답 1))", a.yes)
     import ocr_compare
     os.makedirs(OUT, exist_ok=True)
     argv = ["--samples", samples, "--engines", a.engines, "--out", os.path.join(OUT, f"1-8_ocr_{stamp()}.md")]
@@ -592,7 +592,7 @@ def main(argv=None):
     ap.add_argument("--problem", default="", help="v31: 이 문항(problem_id)만 채점, 집계. 예: INV-R-03")
     ap.add_argument("--statements", choices=["kit", "sheet"], default="kit",
                     help="v31: 채점 프롬프트의 문항 칸. kit(기본) = 엑셀 발문, sheet = 12/6 학생 문항지 발문")
-    ap.add_argument("--engines", default="gemini,mathpix,claude,azure", help="1-8: 비교할 OCR 엔진")
+    ap.add_argument("--engines", default="gemini,claude,azure", help="1-8: 비교할 OCR 엔진")
     a = ap.parse_args(argv)
     os.environ.setdefault("PYTHONUTF8", "1")
     for stream in (sys.stdout, sys.stderr):   # 출력을 파일로 돌려도 한글이 깨지지 않게

@@ -5,7 +5,7 @@
   logging_setup.py  로그, request_id
   clients.py        Claude / Gemini / Supabase
   utils.py          잡다한 함수
-  ocr.py            Mathpix + Gemini
+  ocr.py            Gemini OCR
   storage.py        저장 (메모리, DB)
   app.py            create_app
   routes/           엔드포인트

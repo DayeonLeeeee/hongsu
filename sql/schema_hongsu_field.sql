@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS ocr_images (
     image_bytes   integer,
     image_sha256  text,      -- 이미지 지문(중복, 손상 확인)
     gemini_steps  jsonb,     -- 줄별 인식 결과(학생 화면에 보여 준 줄)
-    mathpix_raw   text,      -- 보조 인식 결과 원문
+    mathpix_raw   text,      -- 쓰지 않음. 12/7 이전 기록에만 Mathpix 결과가 있음
     cost_usd      numeric,
     error         text,
     request_id    text,
