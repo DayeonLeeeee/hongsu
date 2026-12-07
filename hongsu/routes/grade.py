@@ -109,7 +109,7 @@ def grade_rv2_endpoint() -> ResponseReturnValue:
             "completion_status": {True: "incomplete", False: "complete"}.get(res.get("stopped_midway")),
             "missing_criteria": res.get("missing_criteria", []),
             "code_candidates": res.get("code_candidates", []),
-            "other_code_candidates": res.get("other_code_candidates", []),   # 1.11에서만
+            "other_code_candidates": res.get("other_code_candidates", []),   # 1.13(RV2_OTHER_CODES=on)에서만
             "validation_issues": rec.get("validation_issues", []),
             "error": rec.get("error"),
             "prompt_version": rec.get("prompt_version"),

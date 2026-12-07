@@ -14,17 +14,18 @@ import re
 
 CODEBOOK_VERSION = "R-v2"             # 엑셀에 버전 없을 때
 BUILDER_VERSION = "kit-1.2-20261022"
-_PORT_BASE = "hongsu-rv2-1.9"
-# 기본 1.10, RV2_C1=original이면 1.9 (비교용)
+_PORT_BASE = "hongsu-rv2-1.12-c1orig"
+# 기본 1.12, RV2_C1=original이면 1.12-c1orig (비교용)
+# 1.12: 12/4 확인요청 회신 반영 (R5 제외 조항, INV-R-03 정답 주석, J 세부 규칙 3 예외)
 C1_NARROW = os.environ.get("RV2_C1", "").strip().lower() != "original"
-# RV2_OTHER_CODES=on이면 1.11 (현장에선 끔)
+# RV2_OTHER_CODES=on이면 1.13 (현장에선 끔)
 OTHER_CODES = os.environ.get("RV2_OTHER_CODES", "").strip().lower() in ("on", "1", "true")
 if not C1_NARROW:
     PORT_VERSION = _PORT_BASE
 elif OTHER_CODES:
-    PORT_VERSION = "hongsu-rv2-1.11"
+    PORT_VERSION = "hongsu-rv2-1.13"
 else:
-    PORT_VERSION = "hongsu-rv2-1.10"
+    PORT_VERSION = "hongsu-rv2-1.12"
 
 # 개발셋 33건 보고 추가한 규칙. 사후 적합이라 holdout 검증 전까진 잠정
 V12_CODE_RULES = """<추가 판정 규칙 v1.2>
@@ -58,6 +59,7 @@ V12_J_RULES = """J 판정 세부 규칙 (v1.2):
    (유효한 반례 제시 포함 — 말로 풀지 않아도 된다).
 2. 식 변형 전개는 있으나 조건 설명이 빠지면 J1.
 3. 관련 개념을 말로 일부 언급하면 J1 (이유가 틀렸어도 개념을 다루면 J1).
+   단, 이유가 "함수이므로", "대칭이므로"처럼 조건 없는 한마디뿐이면 J0.
 4. 값 대입·읽기만 나열하거나, 조건 없는 상투어("대칭이니까", "반대로")뿐이면 J0.
    문항이 설명을 요구하는데 아무 서술이 없으면 J0.
 5. 최종식 한 줄만 쓴 답안: 조건·부호 선택이 옳게 반영돼 있으면 J1, ± 미해소·미완이면 J0.
@@ -89,7 +91,7 @@ def allowed_codes(mats: dict, problem_id: str) -> list:
 
 
 def _other_codes_block(mats: dict, codes: list) -> str:
-    # 1.11 전용
+    # 1.13 전용 (RV2_OTHER_CODES=on)
     rows = [r for r in mats["r_codebook"] if r["code"] not in codes and re.fullmatch(r"R\d+", str(r["code"]))]
     lines = [f"{r['code']}. {r['name']}: {r['definition']}" for r in rows]
     return ("아래 코드는 이 문항의 오류 코드가 아니다. lines[].code, main_error_code, code_candidates에는 쓰지 않는다.\n"
