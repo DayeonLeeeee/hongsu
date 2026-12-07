@@ -69,11 +69,6 @@ _DDL_EVENTS += ["CREATE INDEX IF NOT EXISTS lesson_events_student_idx ON lesson_
                 "CREATE INDEX IF NOT EXISTS lesson_events_created_idx ON lesson_events (created_at)",
                 "CREATE UNIQUE INDEX IF NOT EXISTS lesson_events_event_id_idx ON lesson_events (event_id) "
                 "WHERE event_id IS NOT NULL"]
-# 12/7 이전 DB: 쓰지 않는 mock 칸은 값이 하나도 없을 때만 지움
-_DROP_MOCK = ["DO $$ BEGIN "
-              "IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'lesson_events' AND column_name = 'mock') "
-              "AND NOT EXISTS (SELECT 1 FROM lesson_events WHERE mock IS NOT NULL) THEN "
-              "ALTER TABLE lesson_events DROP COLUMN mock; END IF; END $$"]
 # 12/7 이전 DB: client_ts가 text. 형식이 맞는 값만 옮기고 원문은 payload.ts에 그대로 있음
 _MIGRATE_EVENTS = ["ALTER TABLE lesson_events ALTER COLUMN client_ts TYPE timestamptz USING "
                    "CASE WHEN client_ts ~ '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}' THEN client_ts::timestamptz END"]
@@ -204,7 +199,6 @@ def ensure_events_table() -> None:
                                "WHERE table_name = 'lesson_events' AND column_name = 'client_ts'").fetchone()
         if old and old[0] == "text":
             _try_ddl(_MIGRATE_EVENTS)
-        _try_ddl(_DROP_MOCK)
         _events_ready = True
         log.info("[DB] lesson_events 테이블 확인 완료")
 
