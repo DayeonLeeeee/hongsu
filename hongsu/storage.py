@@ -69,11 +69,11 @@ def save_rv2(r: dict) -> bool:
             if _pending:   # 순서 유지
                 raise RuntimeError("앞선 보류 행이 남아 있음")
             db.insert_rv2(row)
-            log.info(f"[DB] rv2_gradings 저장 완료 ({r.get('answer_id')})")
+            log.info(f"[DB] gradings 저장 완료 ({r.get('answer_id')})")
             return True
         except Exception as e:
             _pending.append(row)
-            log.error(f"[DB] rv2_gradings 저장 실패, 보류 {len(_pending)}건 ({r.get('answer_id')}): "
+            log.error(f"[DB] gradings 저장 실패, 보류 {len(_pending)}건 ({r.get('answer_id')}): "
                       f"{type(e).__name__}: {e}")
             log.error("[DB 보류 행] %s", json.dumps(row, ensure_ascii=False, default=str))
         return False
@@ -217,22 +217,22 @@ def save_rv2_to_supabase(r: dict) -> bool:
     row = {k: r.get(k) for k in RV2_SAVE_KEYS + RV2_SAVE_KEYS_V13}
     try:
         # minimal 아니면 select 권한 없을 때 RLS 에러
-        sb.table("rv2_gradings").insert(row, returning="minimal").execute()
-        log.info(f"[Supabase] rv2_gradings 저장 완료 ({r.get('answer_id')})")
+        sb.table("gradings").insert(row, returning="minimal").execute()
+        log.info(f"[Supabase] gradings 저장 완료 ({r.get('answer_id')})")
         return True
     except Exception as e:
         msg = str(e)
         if not any(t in msg for t in ("column", "PGRST204", "schema cache")):
-            log.warning(f"[Supabase] rv2_gradings 저장 실패: {e}")
+            log.warning(f"[Supabase] gradings 저장 실패: {e}")
             return False
         log.warning("[Supabase] 새 컬럼이 없어 기존 컬럼만 저장함. "
-                    "sql/schema_hongsu_field.sql의 rv2_gradings 칸을 맞출 것")
+                    "sql/schema_hongsu_field.sql의 gradings 칸을 맞출 것")
     try:
-        sb.table("rv2_gradings").insert({k: r.get(k) for k in RV2_SAVE_KEYS}, returning="minimal").execute()
-        log.info(f"[Supabase] rv2_gradings 저장 완료(기존 컬럼만) ({r.get('answer_id')})")
+        sb.table("gradings").insert({k: r.get(k) for k in RV2_SAVE_KEYS}, returning="minimal").execute()
+        log.info(f"[Supabase] gradings 저장 완료(기존 컬럼만) ({r.get('answer_id')})")
         return True
     except Exception as e:
-        log.warning(f"[Supabase] rv2_gradings 저장 실패: {e}")
+        log.warning(f"[Supabase] gradings 저장 실패: {e}")
         return False
 
 

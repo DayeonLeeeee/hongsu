@@ -8,14 +8,13 @@ DB 주소는 환경변수 DATABASE_URL에서 읽고, 없으면 물어본다(화�
 DB는 읽기만 한다.
 
 만드는 파일: field_data/검수_YYMMDD_HHMM.xlsx  (학생 풀이가 들어 있으므로 저장소에 올리지 않는다: .gitignore)
-  시트 '답안'    채점 1건 = 1행. [모델] 열은 rv2_gradings 그대로, [사람] 열은 빈칸.
+  시트 '답안'    채점 1건 = 1행. [모델] 열은 gradings 그대로, [사람] 열은 빈칸.
   시트 '틀린줄'  모델이 wrong으로 판정한 줄 = 1행. 모델 코드가 빈 줄은 '목록 밖 후보'.
                  [사람] 코드, 목록 밖(O/X)을 채운다 (사람이 붙이는 코드는 모델 출력과 다른 칸에 둔다).
   시트 '채점없음' 제출은 했는데 채점 행이 없는 시도(채점 실패 등). 학생 풀이는 lines_edited에서 가져온다.
   시트 '이미지'  DB에 저장된 손글씨 원본 이미지 전부. 파일은 엑셀 옆 폴더 검수_YYMMDD_HHMM_이미지/에 저장되고
                  답안, 채점없음 시트의 '원본 이미지' 칸을 누르면 그 시도에서 제출에 쓴 사진이 열린다.
   시트 '안내'    채우는 법.
-사람 열은 docs/DB_스키마.md의 human_labels 표와 같은 항목이다.
 """
 import datetime
 import getpass
@@ -28,7 +27,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "field_data")
 
-# 화면 번호와 problem_id. student.html의 LESSON_SEQUENCE, sql의 problem_order와 같다
+# 화면 번호와 problem_id. student.html의 LESSON_SEQUENCE와 같다
 ORDER = ["INV-R-01", "INV-R-04", "INV-R-03", "INV-R-06", "INV-R-07",
          "INV-R-02", "INV-R-05", "INV-R-G1", "INV-R-09", "INV-R-10"]
 
@@ -58,10 +57,10 @@ def fetch(url):
     with psycopg.connect(url, connect_timeout=15) as con:
         con.read_only = True
         cur = con.cursor()
-        cur.execute("SELECT DISTINCT ON (answer_id) answer_id, student_id, problem_id, attempt_count, created_at, "
+        cur.execute("SELECT DISTINCT ON (answer_id) answer_id, student_id, problem_id, attempt, created_at, "
                     "answer_text, lines, main_error_code, justification_level, justification_reason, "
                     "review_needed, review_reason, outcome "
-                    "FROM rv2_gradings WHERE answer_id IS NOT NULL ORDER BY answer_id, created_at")
+                    "FROM gradings WHERE answer_id IS NOT NULL ORDER BY answer_id, created_at")
         cols = [d.name for d in cur.description]
         grades = [dict(zip(cols, r)) for r in cur.fetchall()]
         cur.execute("SELECT DISTINCT student_id, problem_id, attempt FROM lesson_events WHERE event = 'hint_used'")
@@ -92,7 +91,7 @@ def fetch(url):
     subs = [(m(r[0]),) + tuple(r[1:]) for r in subs]
     used = {(m(s_), p_, a_): o for (s_, p_, a_), o in used.items()}
     images = [(r[0], m(r[1])) + tuple(r[2:]) for r in images]
-    graded = {(g["student_id"], g["problem_id"], g["attempt_count"]) for g in grades}
+    graded = {(g["student_id"], g["problem_id"], g["attempt"]) for g in grades}
     nogr = [r for r in subs if (r[0], r[1], r[2]) not in graded]
     return grades, hints, nogr, used, images
 
@@ -135,12 +134,12 @@ def _lines(v):
 def rows(grades, hints, imgs):
     def key(g):
         p = g["problem_id"] or ""
-        return (g["student_id"] or "", ORDER.index(p) if p in ORDER else 99, g["attempt_count"] or 0, g["created_at"])
+        return (g["student_id"] or "", ORDER.index(p) if p in ORDER else 99, g["attempt"] or 0, g["created_at"])
     ans, lines = [], []
     for g in sorted(grades, key=key):
         pid = g["problem_id"] or ""
         no = ORDER.index(pid) + 1 if pid in ORDER else ""
-        att = g["attempt_count"]
+        att = g["attempt"]
         head = [g["student_id"], no, pid, att, g["answer_id"]]
         wrong = [l for l in _lines(g["lines"]) if isinstance(l, dict) and l.get("judgment") == "wrong"]
         first = wrong[0] if wrong else {}
@@ -220,7 +219,7 @@ def main():
     stem = "검수_" + datetime.datetime.now().strftime("%y%m%d_%H%M")
     imgrows, imgs = save_images(images, used, os.path.join(OUT, stem + "_이미지"))
     ans, lines = rows(grades, hints, imgs)
-    nogr = [[s, ORDER.index(p) + 1 if p in ORDER else "", p, a, ts or "",
+    nogr = [[s, ORDER.index(p) + 1 if p in ORDER else "", p, a, ts.strftime("%Y-%m-%d %H:%M:%S") if hasattr(ts, "strftime") else (ts or ""),
              "\n".join(x if isinstance(x, str) else str(x) for x in (sub if isinstance(sub, list) else [])),
              imgs.get((s, p, a), "")] + [""] * 4
             for s, p, a, ts, sub in subs]

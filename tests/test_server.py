@@ -267,7 +267,7 @@ def test_postgres_real_roundtrip(env, monkeypatch):
     import hongsu.db as db
     url = os.environ["TEST_DATABASE_URL"]
     with psycopg.connect(url) as conn:
-        conn.execute("DROP TABLE IF EXISTS rv2_gradings")
+        conn.execute("DROP TABLE IF EXISTS rv2_gradings, gradings")
     monkeypatch.setattr(db, "DATABASE_URL", url)
     monkeypatch.setattr(db, "_ready", False)
     text = ANSWER + "\n3) 답 5 (f⁻¹ 확인)"
@@ -275,7 +275,7 @@ def test_postgres_real_roundtrip(env, monkeypatch):
     assert db.check() == {"ok": True, "backend": "postgres", "rows": 1}
     with psycopg.connect(url) as conn:
         row = conn.execute("SELECT answer_text, lines, outcome, reveal_answer, raw_responses IS NOT NULL "
-                           "FROM rv2_gradings").fetchone()
+                           "FROM gradings").fetchone()
     assert row[0] == text and row[1][1]["code"] == "R8" and row[2] == "graded"
     assert row[3] is False and row[4] is True
     days = db.usage_by_day(7)
@@ -680,7 +680,7 @@ def test_event_batch_reports_saved_per_event(env, monkeypatch):
 
 
 def test_grade_record_event_also_saves_ai_result(env, monkeypatch):
-    """서버가 DB에 못 넣은 채점 결과를 태블릿이 grade_record로 다시 보내면 rv2_gradings에도 넣는다."""
+    """서버가 DB에 못 넣은 채점 결과를 태블릿이 grade_record로 다시 보내면 gradings에도 넣는다."""
     import hongsu.db as db
     monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
     monkeypatch.setattr(db, "insert_event", lambda row: None)
@@ -720,7 +720,7 @@ def test_postgres_resends_are_stored_once(env, monkeypatch):
     import hongsu.db as db
     url = os.environ["TEST_DATABASE_URL"]
     with psycopg.connect(url) as conn:
-        for t in ("lesson_events", "ocr_images", "rv2_gradings"):
+        for t in ("lesson_events", "ocr_images", "rv2_gradings", "gradings"):
             conn.execute(f"DROP TABLE IF EXISTS {t}")
     monkeypatch.setattr(db, "DATABASE_URL", url)
     for flag in ("_ready", "_events_ready", "_ocr_ready"):
@@ -742,15 +742,15 @@ def test_postgres_resends_are_stored_once(env, monkeypatch):
         n_same = conn.execute("SELECT count(*) FROM lesson_events WHERE event_id='same-1'").fetchone()[0]
         n_old = conn.execute("SELECT count(*) FROM lesson_events WHERE event_id IS NULL").fetchone()[0]
         n_img = conn.execute("SELECT count(*) FROM ocr_images WHERE ocr_id='ocr-same-0001'").fetchone()[0]
-        n_g = conn.execute("SELECT count(*) FROM rv2_gradings WHERE answer_id=%s", [g["answer_id"]]).fetchone()[0]
-        t = conn.execute("SELECT main_error_code, lines->1->>'code', raw_responses IS NULL FROM rv2_gradings "
+        n_g = conn.execute("SELECT count(*) FROM gradings WHERE answer_id=%s", [g["answer_id"]]).fetchone()[0]
+        t = conn.execute("SELECT main_error_code, lines->1->>'code', raw_responses IS NULL FROM gradings "
                          "WHERE answer_id='A-only-on-tablet'").fetchone()
     assert (n_same, n_old, n_img, n_g) == (1, 2, 1, 1)
     assert t == ("R8", "R8", True)
     # 서버 보류 행(응답 원문 있음)이 나중에 들어오면 원문만 채운다
     db.insert_rv2_if_absent({"answer_id": "A-only-on-tablet", "raw_responses": [{"x": 1}], "main_error_code": "R1"})
     with psycopg.connect(url) as conn:
-        r = conn.execute("SELECT count(*), max(main_error_code), bool_and(raw_responses IS NOT NULL) FROM rv2_gradings "
+        r = conn.execute("SELECT count(*), max(main_error_code), bool_and(raw_responses IS NOT NULL) FROM gradings "
                          "WHERE answer_id='A-only-on-tablet'").fetchone()
     assert r == (1, "R8", True)
 
@@ -780,3 +780,38 @@ def test_student_id_db_failure_returns_503(env, monkeypatch):
 def test_student_id_format():
     import hongsu.db as db
     assert [db.format_student_id(n) for n in (1, 42, 999, 1000)] == ["S001", "S042", "S999", "S1000"]
+
+
+@pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="실제 PostgreSQL이 있을 때만 (TEST_DATABASE_URL)")
+def test_postgres_migrates_old_tables(env, monkeypatch):
+    """12/7 이전 DB(rv2_gradings.attempt_count, lesson_events.client_ts text)를 데이터 그대로 옮긴다."""
+    import psycopg
+    import hongsu.db as db
+    url = os.environ["TEST_DATABASE_URL"]
+    with psycopg.connect(url) as conn:
+        conn.execute("DROP TABLE IF EXISTS rv2_gradings, gradings, lesson_events")
+        conn.execute("CREATE TABLE rv2_gradings (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
+                     "created_at timestamptz NOT NULL DEFAULT now(), answer_id text, attempt_count integer)")
+        conn.execute("INSERT INTO rv2_gradings (answer_id, attempt_count) VALUES ('A-old', 2)")
+        conn.execute("CREATE TABLE lesson_events (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
+                     "created_at timestamptz NOT NULL DEFAULT now(), event text, client_ts text, event_id text)")
+        conn.execute("INSERT INTO lesson_events (event, client_ts, event_id) VALUES "
+                     "('a', '2026-12-08T01:02:03.000Z', 'e1'), ('b', 'garbage', 'e2')")
+    monkeypatch.setattr(db, "DATABASE_URL", url)
+    for flag in ("_ready", "_events_ready"):
+        monkeypatch.setattr(db, flag, False)
+    db.ensure_table()
+    db.ensure_events_table()
+    db.insert_rv2({"answer_id": "A-new", "attempt_count": 1})
+    db.insert_rv2({"answer_id": "A-new", "attempt_count": 1})
+    db.insert_event({"event": "c", "client_ts": "2026-12-08T01:02:04.000Z", "event_id": "e3"})
+    with psycopg.connect(url) as conn:
+        assert conn.execute("SELECT to_regclass('rv2_gradings')").fetchone()[0] is None
+        g = conn.execute("SELECT answer_id, attempt FROM gradings ORDER BY id").fetchall()
+        assert g == [("A-old", 2), ("A-new", 1)]
+        ev = conn.execute("SELECT event, client_ts IS NULL, to_char(client_ts AT TIME ZONE 'UTC', 'HH24:MI:SS') "
+                          "FROM lesson_events ORDER BY id").fetchall()
+        assert ev == [("a", False, "01:02:03"), ("b", True, None), ("c", False, "01:02:04")]
+        t = conn.execute("SELECT data_type FROM information_schema.columns "
+                         "WHERE table_name = 'lesson_events' AND column_name = 'client_ts'").fetchone()[0]
+        assert t == "timestamp with time zone"

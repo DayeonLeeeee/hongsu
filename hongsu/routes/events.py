@@ -46,7 +46,7 @@ def _row(data: dict) -> dict:
 
 
 def _save(data: dict) -> bool:
-    # grade_record는 rv2_gradings에도 넣음. 둘 다 들어가야 True (False면 태블릿이 또 보냄)
+    # grade_record는 gradings에도 넣음. 둘 다 들어가야 True (False면 태블릿이 또 보냄)
     row = _row(data)
     saved = storage.save_event(row)
     if row["event"] == "grade_record" and isinstance(data.get("grade"), dict):
