@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# macOS 가상환경
+.venv/
+.coverage
+
+# 키가 든 환경변수 파일
+.env
+
+# 현장 기록에서 뽑은 검수 엑셀 (학생 풀이가 들어 있음)
+field_data/
