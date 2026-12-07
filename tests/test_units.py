@@ -146,6 +146,7 @@ PROMPT_FINGERPRINT = {
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76": "2f318f687cd13797",  # 1.10
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.11-xdfcadb76": "45a861bc78e95cfb",  # 1.11
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76-s1662b906": "db0f45eef73a075f",  # 1.10 + 문항지 발문
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.12-xdfcadb76": "e3f2f26f86aa70ea",  # 1.12: 12/4 확인요청 회신 (R5 제외, INV-R-03 정답 주석, J 규칙 3 예외)
 }
 
 
@@ -259,6 +260,10 @@ def test_field_additions_add_g1_without_touching_kit(tmp_path, monkeypatch):
     for p in shown:
         for k in ("문항_문항지", "표", "제시_풀이", "시간"):
             p.pop(k, None)
+    # 정답은 INV-R-03만 바뀐다 (12/4 확인요청 회신: 정답 주석)
+    p03 = [p for p in shown if p["problem_id"] == "INV-R-03"][0]
+    assert "⑥만 올바르게 지적하면" in p03["정답"]
+    p03["정답"] = [p for p in plain["problems"] if p["problem_id"] == "INV-R-03"][0]["정답"]
     assert shown == plain["problems"]
     by = {p["problem_id"]: p for p in base["problems"]}
     assert by["INV-R-03"]["제시_풀이"][0].startswith("① 모든 함수는") and len(by["INV-R-03"]["제시_풀이"]) == 6
@@ -267,7 +272,10 @@ def test_field_additions_add_g1_without_touching_kit(tmp_path, monkeypatch):
     sv = {p["id"]: p for p in rv2_codebook.problems_for_server_db()}
     assert sv["INV-R-07"]["time_label"] == "4.5분"
     assert by["INV-R-01"]["표"][1] == ["f(x)", "3", "5", "1", "2", "4"]
-    assert p_rv2.build_prompt(base, "INV-R-03")["user_template"] == p_rv2.build_prompt(plain, "INV-R-03")["user_template"]
+    # 채점 프롬프트에서 바뀌는 건 정답 주석 한 줄뿐 (발문은 엑셀 그대로)
+    u_base = p_rv2.build_prompt(base, "INV-R-03")["user_template"]
+    u_plain = p_rv2.build_prompt(plain, "INV-R-03")["user_template"]
+    assert u_base.replace(by["INV-R-03"]["정답"], p03["정답"]) == u_plain
     assert "-s" not in p_rv2.build_prompt(base, "INV-R-03")["version"]
     # 실험용 RV2_STATEMENTS=sheet: 채점 프롬프트도 문항지 발문 + 제시 풀이, 버전 끝 -s…
     monkeypatch.setattr(rv2_codebook, "ADDITIONS_PATH", base["additions"]["path"])
@@ -324,20 +332,20 @@ def test_g1_textbook_figure_sent_to_front():
 
 
 def test_c1_narrow_variant(monkeypatch):
-    """기본 1.10, RV2_C1=original이면 1.9 (C-1만 다름)"""
+    """기본 1.12, RV2_C1=original이면 1.12-c1orig (C-1만 다름)"""
     import importlib
     from prompts import rv2 as base
     import rv2_codebook
     mats = rv2_codebook.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "materials", "dataset_rv31.xlsx"))
     monkeypatch.setenv("RV2_C1", "original")
     orig = importlib.reload(base)
-    assert orig.PORT_VERSION == "hongsu-rv2-1.9"
+    assert orig.PORT_VERSION == "hongsu-rv2-1.12-c1orig"
     p19 = orig.build_prompt(mats, "INV-R-03")["user_template"]
     monkeypatch.delenv("RV2_C1")
     monkeypatch.setenv("RV2_OTHER_CODES", "off")   # 1.10 그대로 비교 (1.11의 다른 R코드 칸은 아래 테스트)
     nar = importlib.reload(base)
     try:
-        assert nar.PORT_VERSION == "hongsu-rv2-1.10"
+        assert nar.PORT_VERSION == "hongsu-rv2-1.12"
         p110 = nar.build_prompt(mats, "INV-R-03")["user_template"]
         assert "실제로 쓴 경우에만 R5" in p110 and "인지하지 못한 채 통과·부정하면 R5" not in p110
         assert "결론만 쓰고 이유를 쓰지 않은 답안은 판정 규칙 13에 따라" in p110
@@ -362,7 +370,7 @@ def test_other_codes_block_is_record_only(monkeypatch):
     monkeypatch.setenv("RV2_OTHER_CODES", "on")
     on = importlib.reload(base)
     try:
-        assert on.PORT_VERSION == "hongsu-rv2-1.11"
+        assert on.PORT_VERSION == "hongsu-rv2-1.13"
         b = on.build_prompt(mats, "INV-R-01")
         p111 = b["user_template"]
         block = p111[p111.index("<다른 R코드 오개념 (기록용)>"):p111.index("</다른 R코드 오개념 (기록용)>")]
@@ -394,6 +402,18 @@ def test_other_code_candidates_only_on_uncoded_wrong_lines():
     assert rec["result"]["other_code_candidates"] == [{"code": "R10", "line": 3, "reason": "f⁻¹을 1/f로 읽음"}]
     assert rec["validation_issues"] == []   # 다른 R코드 칸은 재시도 사유가 아니다
 
+
+
+def test_field_additions_r5_exclude_sentence():
+    """12/4 확인요청 회신: R5 제외 조항의 '없다' 문장만 바꾼다. 그 문장이 없는 옛 자료(dataset_rv2)는 그대로."""
+    import rv2_codebook
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    m31 = rv2_codebook.load(os.path.join(here, "materials", "dataset_rv31.xlsx"))
+    r5 = [r for r in m31["r_codebook"] if r["code"] == "R5"][0]
+    assert r5["exclude"].endswith("결론만 쓴 답은 판정 규칙 13을 따른다") and "그 자체로 R5" not in r5["exclude"]
+    assert r5["exclude"].startswith("올바른 절차를 보였으나") and "R5" in m31["additions"]["codebook_patched"]
+    m2 = rv2_codebook.load(os.path.join(here, "materials", "dataset_rv2.xlsx"))
+    assert "R5" not in m2["additions"]["codebook_patched"]
 
 
 def test_field_additions_drop_r4_hold_mark_and_mark_08_unused(monkeypatch):

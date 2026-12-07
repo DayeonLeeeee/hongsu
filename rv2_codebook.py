@@ -105,10 +105,18 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
     for pt in (add.get("codebook_patches") or {}).get("r_codebook", []):
         for r in mats["r_codebook"]:
             if r.get("code") == pt.get("code"):
+                hit = False
                 for k, v in pt.items():
-                    if k != "code" and k in r:
+                    if k not in ("code", "replace") and k in r:
                         r[k] = _cell(v)
-                patched.append(pt["code"])
+                        hit = True
+                # 칸 전체 대신 문장만 바꿈. 그 문장이 없는 엑셀(옛 자료)이면 그대로
+                for k, (old, new) in (pt.get("replace") or {}).items():
+                    if k in r and old in (r[k] or ""):
+                        r[k] = r[k].replace(old, _cell(new))
+                        hit = True
+                if hit:
+                    patched.append(pt["code"])
     # 학생 화면은 항상 문항지 발문. 채점은 엑셀 발문 그대로고 sheet는 실험용 (서버에선 안 켬)
     sheet = os.environ.get("RV2_STATEMENTS", "").strip().lower() == "sheet"
     patched_ids = []
@@ -128,6 +136,8 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
             p["제시_풀이"] = [_cell(x) for x in row["제시_풀이"]]
         if row.get("시간"):
             p["시간"] = _cell(row["시간"])   # 화면용
+        if row.get("정답"):
+            p["정답"] = _cell(row["정답"])   # 채점에도 씀 (교수님 회신으로 바뀐 주석)
         patched_ids.append(p["problem_id"])
     excluded = sorted(set((add.get("field_excluded") or {}).get("problems", [])))
     mats["field_excluded"] = excluded
