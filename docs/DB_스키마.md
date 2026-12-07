@@ -1,8 +1,8 @@
 # 홍수 현장 앱 DB 스키마 (회사 인계용)
 
-2026-12-07 기준 · 대상: 역함수 오답 진단 현장 적용(염광고, 2026-12-21 주) · SQL 전체본: `sql/schema_hongsu_field.sql`
+2026-12-07 기준, 대상: 역함수 오답 진단 현장 적용(염광고, 2026-12-21 주), SQL 전체본: `sql/schema_hongsu_field.sql`
 
-이 문서에 없는 표·칸·사건은 앱이 만들지 않는다. 바꿀 일이 생기면 이 문서와 SQL을 같이 고치고 날짜를 올린다.
+이 문서에 없는 표, 칸, 사건은 앱이 만들지 않는다. 바꿀 일이 생기면 이 문서와 SQL을 같이 고치고 날짜를 올린다.
 
 ## 1. 한눈에 보기
 
@@ -16,7 +16,7 @@
 | `human_labels` | 사람이 붙인 라벨(모델 결과와 따로) | 라벨 1건 | 연구팀 | 아니오 |
 | `problem_order` | 화면 번호 ↔ problem_id | 문항 1개 | 연구팀(미리 채워 둠) | 아니오 |
 
-개인정보: 이름·학번은 어느 표에도 넣지 않는다. 학생은 연구 ID(`student_id`)로만 구분한다.
+개인정보: 이름, 학번은 어느 표에도 넣지 않는다. 학생은 연구 ID(`student_id`)로만 구분한다.
 
 연구 ID(12/7): 학생이 입력하지 않는다. 시작 화면의 '시작하기'를 누르면 서버가 다음 번호를 매긴다(`S001`, `S002` …, 모든 수업을 통틀어 겹치지 않음). 학생과 ID를 맞출 필요가 없어 화면에 보이지 않는다. 새로고침해도 태블릿이 기억한 번호로 이어 하고, 교사 초기화 뒤 다시 시작하면 새 번호를 받는다. 시작할 때 서버에 닿지 않으면 태블릿 임시 번호(`T-…`)로 수업을 이어 가고, 연결되면 서버 번호를 받아 `student_ids`(temp_id → student_id)와 `id_assigned` 사건으로 짝을 남긴다. 이 경우 그 학생의 기록은 `student_id` = 임시 번호로 남으므로 분석할 때 `student_ids`로 바꿔 읽는다.
 
@@ -25,10 +25,10 @@
 ```
 problem_start (attempt 1)                      → lesson_events
   풀이를 쓰고 '다 썼어요'                        → lesson_events: canvas_process (필기 과정, 길면 여러 건)
-                                                 + ocr_images 1행 (ocr_id) — 글씨 인식이 실패해도 이미지는 남는다
+                                                 + ocr_images 1행 (ocr_id): 글씨 인식이 실패해도 이미지는 남는다
   (인식 실패 화면)                              → lesson_events: ocr_failed / 이어서 ocr_retry(다시 시도) 또는 ocr_rewrite(다시 쓰기)
                                                    ocr_retry는 같은 그림을 다시 읽으므로 ocr_images가 새 ocr_id로 1행 더 생긴다
-  인식된 줄을 확인·수정하고 제출                 → lesson_events: lines_edited (ocr_id, 인식 원문, 제출본)
+  인식된 줄을 확인, 수정하고 제출                 → lesson_events: lines_edited (ocr_id, 인식 원문, 제출본)
   채점                                          → rv2_gradings 1행 (answer_id)
   결과 화면                                     → lesson_events: grade_shown (answer_id, 질문을 보여 줬는지)
   (힌트 한 번 더)                               → lesson_events: hint_used
@@ -37,7 +37,7 @@ problem_start (attempt 1)                      → lesson_events
   뒤에서 채점(학생은 결과를 보지 않음)            → rv2_gradings, lesson_events: grade_done
 problem_done                                   → lesson_events
 ```
-1차에 맞으면 2차 없이 problem_done으로 넘어간다. 10문항이 끝나면 lesson_done. 끝 화면의 '문제·풀이 보기'는 기록하지 않는다(12/7: 열람은 분석 대상이 아님).
+1차에 맞으면 2차 없이 problem_done으로 넘어간다. 10문항이 끝나면 lesson_done. 끝 화면의 '문제, 풀이 보기'는 기록하지 않는다(12/7: 열람은 분석 대상이 아님).
 1차 채점이 30초를 넘기면(`grade_timeout`) 학생은 '다시 시도' 또는 '다음 문제로'를 고른다. 어느 쪽이든 늦게 끝난 앞 요청도 서버에 저장되므로 `rv2_gradings`가 같은 시도에 2행 생길 수 있다. '다시 시도'면 학생이 실제로 본 결과는 `grade_shown`의 `answer_id`로 고르고, '다음 문제로'(`grade_skipped`)면 그 풀이를 뒤에서 다시 채점해 `grade_done`(attempt 1, `skipped: true`)의 `answer_id`로 고른다(2차 없음).
 1차 채점이 서버 오류나 연결 끊김으로 실패하면 학생 화면에는 '채점 결과를 받지 못했어요'와 '다시 시도'만 나오고, 실패 자체는 `lesson_events`에 남지 않는다(12/7 확인). 학생 풀이는 `lines_edited`에 이미 있고, '다시 시도'가 성공하면 평소처럼 저장된다.
 
@@ -60,7 +60,7 @@ problem_done                                   → lesson_events
 |---|---|---|
 | `answer_id` | text | 채점 1건의 고유 ID |
 | `student_id`, `problem_id`, `attempt_count` | text, text, integer | attempt_count 1 = 1차, 2 = 2차 |
-| `answer_text` | text | 채점에 들어간 풀이(학생이 확인·수정한 줄) |
+| `answer_text` | text | 채점에 들어간 풀이(학생이 확인, 수정한 줄) |
 | `lines` | jsonb | 줄별 판정 배열. 원소: `no`(학생 답안 줄 번호), `student_text`, `matched_criterion`(기준 번호), `judgment`(ok / wrong / depends 등), `violated_criterion`, `code`(R1~R11), `quote`, `reason`, `depends_on` |
 | `main_error_code` | text | 주 오류 코드, 없으면 NULL |
 | `justification_level` | text | J0 / J1 / J2 |
@@ -70,7 +70,7 @@ problem_done                                   → lesson_events
 | `outcome` | text | graded / review / incomplete / not_attempted / unreadable / error |
 | `code_candidates` | jsonb | 복수 코드 후보 |
 | `justification_reason` | text | J 판정 근거 한 문장 |
-| `prompt_version`, `codebook_version`, `model`, `git_commit` | text | 어떤 프롬프트·코드북·모델·서버로 채점했는가 |
+| `prompt_version`, `codebook_version`, `model`, `git_commit` | text | 어떤 프롬프트, 코드북, 모델, 서버로 채점했는가 |
 | `cost_usd` | numeric | 비용 |
 | `raw_responses` | jsonb | 모델 응답 원문(감사용). 태블릿이 재전송한 결과에는 비어 있음 |
 
@@ -82,7 +82,7 @@ problem_done                                   → lesson_events
 | `student_id`, `problem_id`, `attempt` | text, text, integer | |
 | `answer_id` | text | 채점 관련 사건일 때 |
 | `client_ts` | text | 태블릿 시각. 사건 순서는 이 값으로 본다(`created_at`은 서버가 받은 시각이라 와이파이가 끊겼다 붙으면 늦을 수 있음) |
-| `result_status` | text | grade_shown·grade_done의 결과 상태 |
+| `result_status` | text | grade_shown, grade_done의 결과 상태 |
 | `retry_reason` | text | 2차 problem_start의 이유 |
 | `event_id` | text | 사건 고유 번호. 같은 값은 한 번만 저장(UNIQUE) |
 | `payload` | jsonb | 태블릿이 보낸 본문 전체. 사건별 항목은 3절 |
@@ -93,7 +93,7 @@ problem_done                                   → lesson_events
 |---|---|---|
 | `ocr_id` | text | 인식 1건의 고유 ID(UNIQUE) |
 | `student_id`, `problem_id`, `attempt` | | |
-| `image`, `mime_type`, `image_bytes`, `image_sha256` | bytea, text, integer, text | 원본 이미지와 크기·지문(4절) |
+| `image`, `mime_type`, `image_bytes`, `image_sha256` | bytea, text, integer, text | 원본 이미지와 크기, 지문(4절) |
 | `gemini_steps` | jsonb | 줄별 인식 결과(학생에게 보여 준 줄) |
 | `mathpix_raw` | text | 보조 인식 결과 원문 |
 
@@ -106,15 +106,15 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 | `lesson_start` | '시작하기'를 누름 | `id_source`: server(서버가 번호를 매김) / temp(서버에 닿지 않아 임시 번호로 시작), `temp_id` (12/7) |
 | `id_assigned` | 임시 번호로 시작한 학생이 나중에 서버 번호를 받음 (12/7) | `temp_id`, `assigned_id`(S…). 이 사건의 `student_id`는 임시 번호 |
 | `problem_start` | 문항을 열 때(1차), '고쳐 쓰기'를 누를 때(2차) | 2차만 `retry_reason`: retry(틀린 줄) / incomplete(미완) / abstain(기권) |
-| `page_turn` | 필기판에서 위로·아래로 | `dir`: up / down |
-| `canvas_process` | 필기판에서 '제출'을 누름(제출마다) (12/7) | 필기 과정: `canvas_id`, `part`/`parts`(길면 여러 건으로 나뉨, `canvas_id`가 같은 건을 `part` 순으로 이으면 전체), `strokes`/`erases`/`undos`/`clears`(횟수), `started_at`(0초 = 첫 획에 펜을 댄 순간의 실제 시각, 12/7 추가: `problem_start`와의 차이가 첫 획 전 생각한 시간), `duration_ms`(첫 획부터 마지막 동작까지), `log`([{`t`(ms, 펜을 뗀·동작한 시각), `t0`(stroke·erase만, 펜을 댄 시각, 12/7 추가), `action`: stroke / erase / undo / clear, `tool`, `w`, `pts`[x,y,x,y…] 또는 `removed`(지운 획 좌표)}]). 획 사이 쉰 시간 = 다음 획 `t0` − 앞 획 `t`, 마지막 동작 뒤 제출까지 = 이 사건의 `ts` − (`started_at` + `duration_ms`). 캔버스는 1600×6400 단위. 좌표는 캔버스 단위 정수, 점은 하나 걸러 저장. 한 항목이 너무 크면 좌표를 줄이고 `thinned: true` |
+| `page_turn` | 필기판에서 위로, 아래로 | `dir`: up / down |
+| `canvas_process` | 필기판에서 '제출'을 누름(제출마다) (12/7) | 필기 과정: `canvas_id`, `part`/`parts`(길면 여러 건으로 나뉨, `canvas_id`가 같은 건을 `part` 순으로 이으면 전체), `strokes`/`erases`/`undos`/`clears`(횟수), `started_at`(0초 = 첫 획에 펜을 댄 순간의 실제 시각, 12/7 추가: `problem_start`와의 차이가 첫 획 전 생각한 시간), `duration_ms`(첫 획부터 마지막 동작까지), `log`([{`t`(ms, 펜을 뗀, 동작한 시각), `t0`(stroke, erase만, 펜을 댄 시각, 12/7 추가), `action`: stroke / erase / undo / clear, `tool`, `w`, `pts`[x,y,x,y…] 또는 `removed`(지운 획 좌표)}]). 획 사이 쉰 시간 = 다음 획 `t0` − 앞 획 `t`, 마지막 동작 뒤 제출까지 = 이 사건의 `ts` − (`started_at` + `duration_ms`). 캔버스는 1600×6400 단위. 좌표는 캔버스 단위 정수, 점은 하나 걸러 저장. 한 항목이 너무 크면 좌표를 줄이고 `thinned: true` |
 | `ocr_failed` | 글씨 인식이 줄을 못 돌려줘 '글씨를 읽지 못했어요'를 보여 줌 (12/7) | `ocr_id`(그 이미지), `reason`: no_lines(읽은 줄 없음) / error(인식 오류) / no_response(서버 응답 없음) |
 | `ocr_retry` | 인식 실패 화면에서 '다시 시도'(같은 그림을 다시 읽음) (12/7) | `ocr_id`(실패했던 이미지) |
 | `ocr_rewrite` | 인식 화면에서 '다시 쓰기'(필기판으로 돌아감) (12/7) | `ocr_id`, `after`: failed(실패 화면에서) / read(읽은 줄을 보고) / loading(읽는 중에) |
 | `lines_edited` | 인식된 줄을 확인하고 제출(고쳤든 안 고쳤든 제출마다 1번) | `ocr_id`, `ocr_original`(인식 원문 줄 배열), `submitted`(제출한 줄 배열), `added`, `deleted`, `edited`(줄 수) |
-| `grade_shown` | 1차 결과 화면을 보여 줌 | `result_status`: pass / retry / incomplete / abstain / rewrite, `review_needed`, `codes`(틀린 줄의 코드 배열), `line_mapping`([{`student_line`, `matched_criterion`, `code`}]: 학생 줄 번호와 기준 번호의 대응), `unjudged`(incomplete / abstain / null), `question_shown`(질문 문장을 보여 줬는가), `hint_offered`('힌트 한 번 더' 버튼이 있었는가) — 뒤의 둘은 12/7 추가. 질문을 띄우는 코드 표가 바뀌어도 그때 화면을 알 수 있다 |
+| `grade_shown` | 1차 결과 화면을 보여 줌 | `result_status`: pass / retry / incomplete / abstain / rewrite, `review_needed`, `codes`(틀린 줄의 코드 배열), `line_mapping`([{`student_line`, `matched_criterion`, `code`}]: 학생 줄 번호와 기준 번호의 대응), `unjudged`(incomplete / abstain / null), `question_shown`(질문 문장을 보여 줬는가), `hint_offered`('힌트 한 번 더' 버튼이 있었는가): 뒤의 둘은 12/7 추가. 질문을 띄우는 코드 표가 바뀌어도 그때 화면을 알 수 있다 |
 | `grade_done` | 뒤에서 하는 채점이 끝남(학생은 보지 않음): 2차 풀이, 또는 시간 초과로 넘긴 1차 풀이(`skipped: true`) | grade_shown의 `result_status`~`unjudged` + `no_second_attempt`, `skipped`, `retries`(실패 뒤 다시 보낸 횟수) |
-| `grade_failed` | 뒤에서 하는 채점이 실패(1차 화면의 채점 실패는 남지 않음, 1절 참고) | `final`, `still_retrying`, `http_status`, `error`, `steps`(final일 때 학생 줄), `no_second_attempt`, `skipped`. 서버 오류·연결 끊김은 3번 실패하면 `final: false, still_retrying: true`로 1번 남기고 성공할 때까지 계속 보낸다(성공하면 `grade_done`). 다시 보내도 소용없는 오류(문항 없음·형식 오류)만 `final: true`로 남기고 그만둔다 |
+| `grade_failed` | 뒤에서 하는 채점이 실패(1차 화면의 채점 실패는 남지 않음, 1절 참고) | `final`, `still_retrying`, `http_status`, `error`, `steps`(final일 때 학생 줄), `no_second_attempt`, `skipped`. 서버 오류, 연결 끊김은 3번 실패하면 `final: false, still_retrying: true`로 1번 남기고 성공할 때까지 계속 보낸다(성공하면 `grade_done`). 다시 보내도 소용없는 오류(문항 없음, 형식 오류)만 `final: true`로 남기고 그만둔다 |
 | `grade_timeout` | 1차 채점이 제한 시간을 넘김 | `waited_ms` |
 | `grade_skipped` | 시간 초과 뒤 '다음 문제로'(그 풀이는 뒤에서 채점, 2차 없음) | `reason`: timeout, `no_second_attempt`: true |
 | `grade_record` | 서버가 채점 결과를 DB에 못 넣었다고 답했을 때 태블릿이 결과 전체를 다시 보냄. 서버는 `rv2_gradings`에도 넣는다 | `grade`(채점 결과 전체) |
@@ -128,7 +128,7 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 
 지금은 `ocr_images.image`(bytea)에 이미지 파일 내용을 그대로 넣는다. 한 장 수십~수백 KB, 학생 1명 × 10문항 × 최대 2회(인식 '다시 시도'는 1장 더).
 
-용량 참고(12/7 실서버 시험, 학생 1명이 10문항을 1·2차까지 푼 경우): `ocr_images` 약 2.5MB, `lesson_events` 약 1MB(이 중 `canvas_process`가 대부분, 0.97MB). 시험 글씨는 실제 필기보다 획이 많아 실제는 이보다 작을 것으로 본다.
+용량 참고(12/7 실서버 시험, 학생 1명이 10문항을 1, 2차까지 푼 경우): `ocr_images` 약 2.5MB, `lesson_events` 약 1MB(이 중 `canvas_process`가 대부분, 0.97MB). 시험 글씨는 실제 필기보다 획이 많아 실제는 이보다 작을 것으로 본다.
 
 | 방식 | 내용 |
 |---|---|
@@ -141,8 +141,8 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 
 나중에 칸을 더하지 않도록 연구 분석에 필요한 것을 미리 표로 정했다. 앱 코드는 이 표를 읽거나 쓰지 않는다.
 
-- `research_students`: 연구 ID, 학교·학년·반, 수업 회차, `is_test`(테스트·시연 ID면 true). 이름은 넣지 않는다. 회사 DB는 수업 직전에 비우고 시작하므로 그 전의 테스트 기록은 남지 않는다. 비운 뒤에 시험한 ID가 있으면 `is_test = true`로 표시해 분석에서 뺀다.
-- `human_labels`: 사람이 붙인 라벨(12/6 교수님: 검수 때 붙이는 코드는 모델 출력과 다른 칸에). 답안마다 주 코드, 첫 오류(기준표 번호), J, 모델과 같은지. 모델이 틀렸다고 본 줄마다 사람 코드와 '목록 밖 오류' 표시(`line_labels`의 `out_of_list`) — 목록 밖 오류가 어느 문항에서 얼마나 나오는지 세기 위함. 채점 1건에 여러 사람·여러 차례 라벨을 둘 수 있다(`answer_id`, `labeler`, `label_round`가 겹치지 않게).
+- `research_students`: 연구 ID, 학교, 학년, 반, 수업 회차, `is_test`(테스트, 시연 ID면 true). 이름은 넣지 않는다. 회사 DB는 수업 직전에 비우고 시작하므로 그 전의 테스트 기록은 남지 않는다. 비운 뒤에 시험한 ID가 있으면 `is_test = true`로 표시해 분석에서 뺀다.
+- `human_labels`: 사람이 붙인 라벨(12/6 교수님: 검수 때 붙이는 코드는 모델 출력과 다른 칸에). 답안마다 주 코드, 첫 오류(기준표 번호), J, 모델과 같은지. 모델이 틀렸다고 본 줄마다 사람 코드와 '목록 밖 오류' 표시(`line_labels`의 `out_of_list`): 목록 밖 오류가 어느 문항에서 얼마나 나오는지 세기 위함. 채점 1건에 여러 사람, 여러 차례 라벨을 둘 수 있다(`answer_id`, `labeler`, `label_round`가 겹치지 않게).
 - `problem_order`: 화면 번호 1~10과 problem_id. 이번 수업의 10문항이 SQL에 들어 있다(INV-R-08은 이번 수업에서 뺌).
 
 ## 6. 기록이 빠지지 않게 하는 장치 (회사 서버에서도 유지해야 할 것)
@@ -166,4 +166,4 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 
 ## 8. 수업 뒤 검수
 
-`검수엑셀_내보내기.bat`(= `experiments/export_review.py`)이 DB를 읽기만 해서 `field_data/검수_날짜.xlsx`를 만든다. 시트: 답안(채점 1건 = 1행, [모델] 열과 빈 [사람] 열), 틀린줄(모델이 틀렸다고 본 줄, 모델 코드가 빈 줄은 '목록 밖 후보'), 채점없음(제출했지만 채점 행이 없는 시도), 이미지(저장된 손글씨 원본 전부와 지문 확인), 안내. 손글씨 원본은 엑셀 옆 `검수_날짜_이미지/` 폴더에 파일로 저장되고, 답안·채점없음 시트의 '원본 이미지' 칸을 누르면 그 시도에서 제출한 사진이 열린다(lines_edited의 ocr_id로 찾음). [사람] 열은 `human_labels` 표와 같은 항목이다. 학생 풀이가 들어 있으므로 저장소에 올리지 않는다.
+`검수엑셀_내보내기.bat`(= `experiments/export_review.py`)이 DB를 읽기만 해서 `field_data/검수_날짜.xlsx`를 만든다. 시트: 답안(채점 1건 = 1행, [모델] 열과 빈 [사람] 열), 틀린줄(모델이 틀렸다고 본 줄, 모델 코드가 빈 줄은 '목록 밖 후보'), 채점없음(제출했지만 채점 행이 없는 시도), 이미지(저장된 손글씨 원본 전부와 지문 확인), 안내. 손글씨 원본은 엑셀 옆 `검수_날짜_이미지/` 폴더에 파일로 저장되고, 답안, 채점없음 시트의 '원본 이미지' 칸을 누르면 그 시도에서 제출한 사진이 열린다(lines_edited의 ocr_id로 찾음). [사람] 열은 `human_labels` 표와 같은 항목이다. 학생 풀이가 들어 있으므로 저장소에 올리지 않는다.
