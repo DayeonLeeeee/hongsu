@@ -44,9 +44,7 @@ IS_WIN = platform.system() == "Windows"
 PY = "python" if IS_WIN else "python3"
 
 
-# ─
 # 공통
-# ─
 
 def say(msg=""):
     print(msg, flush=True)
@@ -231,7 +229,7 @@ def compare(argv, name):
     return out
 
 
-# 11/11 Opus 5.5 결과의 호출 1회당 평균 비용 (experiments/usage_report.py, 가격표 2026-11-25). 다른 모델이면 참고만.
+# 호출 1회 평균 비용 (11/11 Opus 5.5 결과 기준, 다른 모델이면 참고만)
 COST_PER_CALL_OPUS55 = 0.049
 
 
@@ -278,9 +276,7 @@ def latest_result(stem):
     return files[-1] if files else None
 
 
-# ─
 # 명령
-# ─
 
 def cmd_setup(a):
     kit = os.path.expanduser(a.kit or os.environ.get("RV2_KIT", ""))
@@ -516,7 +512,7 @@ def _summ(rec):
 
 
 def cmd_statements(a):
-    """12/6: 3번, 8번을 엑셀 발문(kit)과 문항지 발문(sheet)으로 각각 채점하고, 답안별로 나란히 비교한 표를 만든다."""
+    """3번, 8번을 엑셀 발문(kit)과 문항지 발문(sheet)으로 채점해서 나란히 비교"""
     import argparse as _ap
     calls = sum(_count_rows(p) for p in STMT_PROBLEMS) * 3 * 2
     if not a.reuse:

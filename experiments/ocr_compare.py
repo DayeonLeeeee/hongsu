@@ -46,9 +46,7 @@ HANGUL = re.compile(r"[가-힣]")
 MATHY = re.compile(r"[0-9=+\-−×÷^/√∘⁻()<>≤≥a-zA-Z]")
 
 
-# ─
 # 비교 지표
-# ─
 
 def norm(s: str) -> str:
     """비교용 정규화: 유니코드 통일, 공백 제거, 비슷한 기호 통일."""
@@ -89,9 +87,7 @@ def split_lines(text: str) -> list:
     return [ln for ln in (text or "").splitlines() if ln.strip()]
 
 
-# ─
 # 엔진
-# ─
 
 def _steps_to_lines(data) -> list:
     from hongsu.utils import normalize_plain
@@ -155,9 +151,7 @@ def run_azure(b64, mime):
 ENGINES = {"gemini": run_gemini, "mathpix": run_mathpix, "claude": run_claude, "azure": run_azure}
 
 
-# ─
 # 채점 영향 (--grade)
-# ─
 
 def grade_signature(problem_id: str, text: str) -> dict:
     """같은 채점기로 돌려 비교할 값: 주 코드, 첫 오류 기준 번호, 결과 상태."""
@@ -172,9 +166,7 @@ def grade_signature(problem_id: str, text: str) -> dict:
             "outcome": outcome, "error": rec.get("error")}
 
 
-# ─
 # 실행
-# ─
 
 def load_samples(path):
     base = os.path.dirname(os.path.abspath(path))

@@ -18,7 +18,7 @@ from tests.test_rv2_sanitize import _tool_block, good  # noqa: E402
 
 ANSWER = "1) f(1)=a\n2) f^(-1)(a)=2"
 
-# 분리 전 hongsu_server.py의 URL 목록. 구조를 바꿔도 이 목록은 그대로여야 한다.
+# URL 목록. 구조 바꿔도 그대로여야 함
 EXPECTED_ROUTES = {
     "POST /ocr", "POST /refine", "POST /grade", "POST /measure_consistency",
     "GET /admin/problems", "POST /admin/problems", "GET /admin/problems/<pid>",
@@ -26,9 +26,9 @@ EXPECTED_ROUTES = {
     "POST /admin/rv2/reload", "POST /master_solution",
     "POST /results", "GET /results", "GET /results/<rid>", "GET /stats/error_distribution",
     "GET /results/export", "GET /health", "GET /admin/usage", "GET /student", "GET /manifest.json",
-    "POST /lesson_events",   # 2026-12 추가 (학생 화면 수업 이벤트)
-    "POST /ocr_image",       # 2026-12-05 추가 (태블릿이 보관한 손글씨 이미지 재전송)
-    "POST /student_id",      # 2026-12-07 추가 (연구 ID 자동 배정)
+    "POST /lesson_events",
+    "POST /ocr_image",
+    "POST /student_id",
 }
 
 
@@ -106,7 +106,7 @@ def test_grade_rejects_unknown_problem_and_bad_mode(env):
 
 
 def test_measure_consistency_keeps_outer_request_id(env):
-    """내부에서 /grade를 다시 부를 때 바깥 요청이 죽던 버그(1.3 점검에서 발견)의 회귀 방지."""
+    """내부에서 /grade 다시 부를 때 바깥 요청 죽던 버그"""
     r = env.client.post("/measure_consistency", json={"problem_id": "INV-R-01", "solution_text": ANSWER,
                                                       "n_runs": 2}, headers={"X-Request-ID": "outer"})
     j = r.get_json()
@@ -221,7 +221,7 @@ def test_grade_incomplete_answer(env):
 
 
 def test_grade_stopped_midway_is_not_graded_right_or_wrong(env):
-    """11/11 합의 3: 중간에 멈춘 답안만 정답, 오답으로 나누지 않는다."""
+    """중간에 멈춘 답안만 is_correct=None"""
     res = good()
     res.update(response_complete=False, stopped_midway=True, missing_criteria=["5"])
     env.claude.result = res
@@ -283,7 +283,7 @@ def test_postgres_real_roundtrip(env, monkeypatch):
     assert env.client.get("/admin/usage").get_json()["db"]["total_gradings"] == 1
 
 
-# 입력 검증, 요청 횟수 제한, 재현성 (Day 5)
+# 입력 검증, 요청 제한
 
 
 @pytest.mark.parametrize("path,body", [
@@ -410,7 +410,7 @@ def test_ocr_cost_counts_gemini_tokens_and_mathpix_requests(env, monkeypatch):
     assert rows["mathpix"]["requests"] == 1 and rows["mathpix"]["cost_usd"] == pytest.approx(0.002)
 
 
-# 3회 점검에서 고친 것
+# 점검 때 고친 것들
 
 
 def test_answer_ids_unique_within_same_second(env, monkeypatch):
@@ -560,7 +560,7 @@ def test_postgres_lesson_events_roundtrip(env, monkeypatch):
 
 
 def test_justification_reason_is_returned_and_saved(env, monkeypatch):
-    """프롬프트 1.9~: J 판정 근거를 응답과 rv2_gradings.justification_reason에 남긴다."""
+    """justification_reason 저장"""
     import hongsu.db as db
     monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
     saved = []

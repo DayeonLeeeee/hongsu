@@ -134,9 +134,8 @@ def test_every_problem_builds_a_prompt_with_its_codes():
         assert b["allowed_codes"] and all(c in b["system"] + b["user_template"] for c in b["allowed_codes"])
 
 
-# 프롬프트(시스템, 사용자 틀, 도구 스키마) 지문. 프롬프트를 바꾸면 이 테스트가 실패한다.
-# → prompts/rv2.py의 PORT_VERSION(또는 엑셀)을 올리고, 실패 메시지의 새 지문을 여기에 적는다.
-#   버전을 안 올리고 프롬프트만 바뀌면 결과 파일의 prompt_version으로 두 프롬프트를 구분할 수 없게 된다.
+# 프롬프트 지문. 프롬프트 바꾸면 깨짐 -> PORT_VERSION 올리고 새 지문 적기
+# (안 올리면 결과 파일에서 두 프롬프트를 구분 못 함)
 PROMPT_FINGERPRINT = {
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.3-xdfcadb76": "a843fc32e2382099",
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.4-xdfcadb76": "7a1d2b54929654b9",  # 1.4: error_criterion 칸
@@ -218,7 +217,7 @@ def test_regression_main_returns_nonzero_on_change_and_saves_baseline(tmp_path, 
     assert R.main(["--compare", changed, "--baseline", base]) == 1
 
 
-# API 사용량, 비용 (Day 6)
+# 비용
 
 
 def test_call_cost_uses_model_price_and_date_suffix():
@@ -288,7 +287,7 @@ def test_sanitize_error_criterion_to_int():
 
 
 def test_dataset_v31_prompt(tmp_path, monkeypatch):
-    """R-v3.1 사본: 규칙 12 = 미완 처리(그대로), 13 = 주 코드 선정(11/26 답변), R4 보류, 문항 2, 7 기준표, 주의 항목."""
+    """R-v3.1 사본: 규칙 12 미완, 13 주 코드 선정, R4 보류 등"""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "experiments"))
     import build_dataset_v31
     import rv2_codebook
@@ -386,7 +385,7 @@ def test_g1_figure_slots_fill_when_files_arrive(tmp_path, monkeypatch):
 
 
 def test_g1_textbook_figure_sent_to_front():
-    """12/5: 교과서 묶음 그림(INV-R-G1_tb_all.png)이 있으면 학생 화면에 한 장으로, 출처와 함께 준다."""
+    """G1 교과서 그림은 한 장으로, 출처 같이"""
     import rv2_codebook
     g1 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-G1"][0]
     assert g1["figure_image"] == "/static/problems/INV-R-G1_tb_all.png"
@@ -400,7 +399,7 @@ def test_g1_textbook_figure_sent_to_front():
 
 
 def test_c1_narrow_variant(monkeypatch):
-    """기본은 1.10(C-1 수정안, 12/4 반영). RV2_C1=original 이면 1.9: C-1만 원문이고 나머지 프롬프트는 같다."""
+    """기본 1.10, RV2_C1=original이면 1.9 (C-1만 다름)"""
     import importlib
     from prompts import rv2 as base
     import rv2_codebook

@@ -43,9 +43,7 @@ SCHEMA_ISSUE_KEYS = ["결과 블록 없음", "응답이 객체", "lines 없음",
                      "justification_level"]
 
 
-# ─
 # 입력
-# ─
 
 def resolve_results(paths, latest=False):
     """* 패턴을 펼치고(PowerShell은 패턴을 펼쳐 주지 않음), --latest면 가장 최신 파일 하나만 남긴다.
@@ -186,9 +184,7 @@ def _extraction(rec):
     return out
 
 
-# ─
 # 실험별
-# ─
 
 def exp_1_1(results):
     n = len(results)
