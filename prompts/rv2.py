@@ -1,59 +1,37 @@
 # -*- coding: utf-8 -*-
-"""
-prompts/rv2.py — R v2 자료(엑셀)에서 문항별 채점 프롬프트를 조립한다. (hongsu 이식본)
+"""엑셀 자료로 문항별 채점 프롬프트를 만든다.
 
-이용오 선생님 키트 prompt_builder.py(kit-1.2-20261022)를 그대로 옮긴 것.
-차이는 두 가지뿐:
-  (1) 자료 출처: materials.json 대신 rv2_codebook.get() (서버 시작 시 엑셀 직접 로드, 구조 동일)
-  (2) 출력 방식: "JSON만 출력" 지시 대신 rv2_diagnose tool_use 강제
-      (실험에서 Opus가 JSON 앞 수식 중괄호 때문에 파싱 실패한 사례가 있어, 구조화 출력으로 원천 차단)
-  나머지 프롬프트 문구·규칙·순서는 키트와 동일.
+연구 키트의 prompt_builder.py(kit-1.2-20261022)를 옮긴 것으로, 자료를 엑셀에서 바로 읽고
+JSON 대신 rv2_diagnose 도구로 답하게 한다는 점만 다르다. 코드북 내용은 코드에 없고 전부 엑셀에서 온다.
 
-hongsu-rv2-1.2 (코드북 R-v3, 2026-10-30 오세준 교수님 승인본 대응):
-  - 출력에 response_complete(요구 항목을 다 썼는지)·missing_criteria(대응 풀이가 없는 기준 번호) 추가
-    (R-v3 판정 규칙 12 — 미완 답안을 wrong 대신 기록할 칸)
-  - 판정 절차에 '안 쓴 기준' 처리 단계 추가 (인용할 원문이 없는 누락을 wrong 줄로 만들지 않음)
-  - C-3 적용 범위를 R-v3 판정 규칙 11에 맞춰 '결론이 옳은 답안'으로 한정
-  - prompt_version의 코드북 버전을 하드코딩 대신 엑셀(rv2_codebook)에서 읽음
+  mode="grade_only"     코드북 없이 줄별 정오와 이유만 (비교 실험용)
+  mode="with_codebook"  그 문항의 R코드, J 수준, 기권 규칙까지
 
---- 아래는 키트 원본 설명 ---
-prompt_builder.py — R v2 자료(materials.json)에서 문항별 채점 프롬프트를 조립한다.
+  p = build_prompt(rv2_codebook.get(), "INV-R-01", mode="with_codebook")
+  user = p["user_template"].replace("{STUDENT_ANSWER}", 답안)
 
-설계 원칙:
-  - 프롬프트에 하드코딩된 코드북 내용은 없다. 전부 materials.json(= 오세준 교수님
-    엑셀의 변환본)에서 읽는다. 엑셀이 바뀌면 convert 스크립트만 다시 돌리면 된다.
-  - mode="grade_only"   : 1·2단계용. 코드북 없이 줄별 정오 판정 + 이유 서술만.
-  - mode="with_codebook": 3단계용. 이 문항에 걸린 R코드만 발췌 주입 + J 수준 + 기권 규칙.
-  - 같은 답안을 두 모드로 돌린 차이 = 전문가 코드북의 기여분 (절제 실험).
-
-사용:
-    from prompt_builder import load_materials, build_prompt
-    mats = load_materials()
-    p = build_prompt(mats, "INV-R-01", mode="with_codebook")
-    # p["system"], p["user_template"], p["version"], p["allowed_codes"]
-    # 실제 호출 시 p["user_template"]의 {STUDENT_ANSWER} 를 답안으로 치환
+PORT_VERSION을 바꾸지 않고 프롬프트 문구를 고치면 tests/test_units.py의 지문 테스트가 실패한다.
+버전 이력은 CHANGELOG.md.
 """
 import os
 import re
 
 
-CODEBOOK_VERSION = "R-v2"             # 엑셀에 버전이 없을 때만 쓰는 기본값 (실제 값은 mats["codebook_version"])
-BUILDER_VERSION = "kit-1.2-20261022"  # v1.2: 33건 개발셋 교정 패치 (J 6규칙, C-1~C-5)
-_PORT_BASE = "hongsu-rv2-1.9"       # hongsu 이식본 버전 (1.2: R-v3 규칙 11·12 대응, 1.3: 출력 형식 규칙 추가 — 판정 기준 변경 없음, 1.4: 줄별 어긴 기준 칸(11/11 합의 2), 1.5: stopped_midway 칸(합의 3), 1.6: 1.3 + 어긴 기준 칸을 코드북 v3.1 이름 violated_criterion으로 — stopped_midway 뺌, 1.7: R-v3.1 자료(dataset_rv31.xlsx)를 읽을 수 있게 — 코드 주의 항목, 미완 처리 참조 이름. dataset_rv2.xlsx로 만든 프롬프트는 1.6과 같음, 1.8: 교수님 11/26 — 판정 절차 4번 '누락이 오류이면 main_error_code' 문장과 main_error_code 설명의 누락 기준 괄호 삭제, code_candidates 칸 추가, 1.9: 출력에 justification_reason(J 판정 근거) 칸 추가 — 판정 규칙은 그대로, 1.10: 1.9 + C-1 문구를 R5 정의에 맞게 좁힘(11/30 회의 결정, 12/4 이용오 교수님 반영 결정 — 기본값), 1.11: 1.10 + '다른 R코드 오개념' 기록 칸(other_code_candidates): 문항 코드로 설명되지 않아 code를 비운 wrong 줄에만 — 주 코드 판정은 그대로)
-# C-1: 기본은 1.10(수정안). 비교용으로 RV2_C1=original 이면 1.9(C-1 원문). experiments/run.py v31 --c1 이 설정한다.
+CODEBOOK_VERSION = "R-v2"             # 엑셀에 버전이 없을 때만 쓴다
+BUILDER_VERSION = "kit-1.2-20261022"
+_PORT_BASE = "hongsu-rv2-1.9"
+# 기본은 1.10. RV2_C1=original이면 C-1 원문인 1.9 (비교용)
 C1_NARROW = os.environ.get("RV2_C1", "").strip().lower() != "original"
-# 다른 R코드 오개념 기록 칸 (12/5): 문항 코드 밖 오개념을 주 코드와 따로 기록. 기본은 끔(1.10) — 코드는 사람이 줄 사유를 보고 붙임.
-# RV2_OTHER_CODES=on 일 때만 1.11.
+# RV2_OTHER_CODES=on이면 1.11: 문항 밖 R코드를 따로 적는 칸을 연다. 현장에서는 끈다.
 OTHER_CODES = os.environ.get("RV2_OTHER_CODES", "").strip().lower() in ("on", "1", "true")
 if not C1_NARROW:
-    PORT_VERSION = _PORT_BASE                       # 1.9 (C-1 원문, 비교용)
+    PORT_VERSION = _PORT_BASE
 elif OTHER_CODES:
     PORT_VERSION = "hongsu-rv2-1.11"
 else:
     PORT_VERSION = "hongsu-rv2-1.10"
 
-# v1.2 패치 — 33건 개발셋(전문가 라벨)으로 교정된 추가 판정 규칙.
-# 주의: 사후 적합된 규칙이므로 홀드아웃(신규 합성답안)에서 검증 전까지는 잠정.
+# 개발셋 33건(전문가 라벨)에 맞춰 더한 규칙. 사후에 맞춘 것이라 holdout으로 검증하기 전까지는 잠정이다.
 V12_CODE_RULES = """<추가 판정 규칙 v1.2>
 C-1 (R1/R5 경계): '한 입력에 두 값' 문제를 인지하고 다루다가 틀리면 R1,
     역함수 존재 조건 자체를 인지하지 못한 채 통과·부정하면 R5.
@@ -69,8 +47,7 @@ C-5 (복수 후보): 한 줄에 코드가 둘 이상 성립하면 기준 판정�
     main으로 하고 나머지는 code_candidates에 병기한다.
 </추가 판정 규칙 v1.2>"""
 
-# 1.10 — 11/30 회의 결정 "C-1 문구를 R 정의에 맞게 좁힘"(규칙 13은 그대로). 수정안: 코드북 v3.1 R5 정의·제외와
-#        판정 규칙 13 뒷문장(이유 없는 오류 찾기 답안)에 맞춤. 교수님 확인 전.
+# 1.10: C-1 문구를 코드북 v3.1의 R5 정의와 판정 규칙 13에 맞게 좁힌 것
 V12_CODE_RULES_C1_NARROW = V12_CODE_RULES.replace(
     """C-1 (R1/R5 경계): '한 입력에 두 값' 문제를 인지하고 다루다가 틀리면 R1,
     역함수 존재 조건 자체를 인지하지 못한 채 통과·부정하면 R5.""",
@@ -93,7 +70,6 @@ V12_J_RULES = """J 판정 세부 규칙 (v1.2):
 
 
 def load_materials() -> dict:
-    """키트와 같은 구조의 dict (엑셀에서 로드)."""
     import rv2_codebook
     return rv2_codebook.get()
 
@@ -110,7 +86,7 @@ def _lines_for(mats: dict, problem_id: str) -> list:
 
 
 def allowed_codes(mats: dict, problem_id: str) -> list:
-    """이 문항에서 판정 가능한 R코드 집합 = 01시트 주_R코드 + 06시트 wrong일_때에 등장하는 코드."""
+    """01시트 주_R코드와 06시트 wrong일_때에 나오는 코드."""
     codes = set(re.findall(r"R\d+", _problem(mats, problem_id).get("주_R코드", "")))
     for r in _lines_for(mats, problem_id):
         codes |= set(re.findall(r"R\d+", r.get("wrong일_때", "") or ""))
@@ -118,7 +94,7 @@ def allowed_codes(mats: dict, problem_id: str) -> list:
 
 
 def _other_codes_block(mats: dict, codes: list) -> str:
-    """1.11 — 이 문항의 오류 코드가 아닌 R코드: 이름과 정의만 (기록용). 주 코드 판정에는 쓰지 않는다."""
+    """1.11 전용. 이 문항에 없는 R코드의 이름과 정의."""
     rows = [r for r in mats["r_codebook"] if r["code"] not in codes and re.fullmatch(r"R\d+", str(r["code"]))]
     lines = [f"{r['code']}. {r['name']}: {r['definition']}" for r in rows]
     return ("아래 코드는 이 문항의 오류 코드가 아니다. lines[].code, main_error_code, code_candidates에는 쓰지 않는다.\n"
@@ -137,7 +113,7 @@ def _codebook_block(mats: dict, codes: list) -> str:
             f"- 포함: {r['include']}\n"
             f"- 제외: {r['exclude']}\n"
             f"- 예시: {r['example']}"
-            + (f"\n- 주의: {r['caution']}" if r.get("caution") else "")   # R-v3.1: R2·R9·R11 주의
+            + (f"\n- 주의: {r['caution']}" if r.get("caution") else "")
         )
     return "\n\n".join(out)
 
@@ -163,15 +139,13 @@ def _criteria_block(mats: dict, problem_id: str, with_codes: bool) -> str:
 
 
 def _incomplete_rule_ref(mats: dict) -> str:
-    """판정 절차 4번이 가리키는 미완 처리 규칙의 이름.
-    R-v3 자료와 지금의 R-v3.1 자료(11/26 답변 반영)에서는 판정 규칙 12.
-    1.7 때의 v3.1 사본처럼 미완 처리가 '답안 상태'로 개명된 자료면 그 이름을 쓴다."""
+    """판정 절차 4번이 가리키는 미완 처리 규칙. 보통 판정 규칙 12이고, '답안 상태'로 이름이 바뀐 자료면 그 이름."""
     nums = {str(r.get("번호")) for r in mats.get("prompt_rules", [])}
     return "판정 규칙 '답안 상태'" if "답안 상태" in nums else "판정 규칙 12"
 
 
 def _rules_block(mats: dict, with_codes: bool) -> str:
-    skip_for_grade_only = {"5", "9", "10"}  # 코드 선택·오탐검사·피드백 관련 규칙은 3단계부터
+    skip_for_grade_only = {"5", "9", "10"}  # 코드 선택, 오탐 검사, 피드백 규칙
     out = []
     for r in mats["prompt_rules"]:
         if not with_codes and str(r["번호"]) in skip_for_grade_only:
@@ -211,14 +185,13 @@ SCHEMA_WITH_CODEBOOK = """{
 
 TOOL_NAME = "rv2_diagnose"
 
-# 1.3 — 출력 형식 규칙. 판정 기준·코드북 내용은 건드리지 않고, 응답이 파싱 가능한 형태로 오도록만 한다.
-# (문자열로 된 줄, "true"/"null" 같은 문자열 값, 도구 미사용 응답 대응)
+# 1.3: 응답을 파싱할 수 있게만 하는 규칙. 판정 기준과 코드북 내용은 건드리지 않는다.
 #
-# [보류 — 1.3에서 제외한 규칙] 줄 나누는 방식, 즉 줄별 판정 내용에 영향을 줄 수 있어 넣지 않았다.
-# 되돌리려면 아래 줄을 FORMAT_RULES의 "- lines의 각 원소는 …" 바로 다음 줄에 그대로 넣고 PORT_VERSION을 올린다.
+# 1.3에서 뺀 규칙 두 개. 줄을 나누는 방식이 바뀌어 줄별 판정에 영향을 줄 수 있어서 넣지 않았다.
+# 되돌리려면 FORMAT_RULES의 "- lines의 각 원소는 ..." 다음 줄에 넣고 PORT_VERSION을 올린다.
 # 변경 이력을 정리할 때 반드시 함께 보고할 것.
-# - 학생 답안의 줄 하나 = lines 원소 하나.
-# - (같은 이유로 제외) 여러 줄을 한 원소에 합치지 않는다.  ← "lines의 각 원소는 …" 규칙 끝에 붙어 있던 문장
+#   - 학생 답안의 줄 하나 = lines 원소 하나.
+#   - 여러 줄을 한 원소에 합치지 않는다. ("lines의 각 원소는 ..." 규칙 끝에 붙어 있던 문장)
 FORMAT_RULES = """<출력 형식 규칙>
 - lines의 각 원소는 반드시 위 구조의 객체다. 줄을 문자열로 요약해 넣지 않는다.
 - true/false는 따옴표 없는 불리언으로 쓴다 ("true" 같은 문자열 금지).
@@ -233,10 +206,8 @@ _LINE_PROPS = {
     "student_text": {"type": "string"},
     "matched_criterion": {"type": ["integer", "null"], "description": "대응되는 기준 번호, 없으면 null"},
     "judgment": {"type": "string", "enum": ["ok", "wrong", "depends"]},
-    # 1.4 — 11/11 회의 합의 2: '이 줄이 어느 기준에 해당하나'(matched_criterion)와
-    # '어디서 틀렸나'를 한 칸에 섞지 않도록 칸을 나눈다.
-    # 1.6 — 이름을 코드북 R v3.1 기록 표에 맞춤: line_results[].violated_criterion = 어긴 기준.
-    #       (코드북의 error_criterion = '이 줄이 어느 기준에 해당하는가' = 여기의 matched_criterion)
+    # 어느 기준에 해당하는지(matched_criterion)와 어느 기준을 어겼는지를 따로 둔다.
+    # 코드북의 error_criterion은 여기의 matched_criterion과 같다.
     "violated_criterion": {"type": ["integer", "null"], "description": "wrong이면 이 줄의 오류가 어긴 기준 번호, 아니면 null"},
     "quote": {"type": ["string", "null"], "description": "wrong이면 학생 답안 원문 인용, 아니면 null"},
     "reason": {"type": ["string", "null"]},
@@ -257,7 +228,6 @@ def tool_schema(mode: str) -> dict:
         props.update({
             "main_error_code": {"type": ["string", "null"], "description": "첫 독립 wrong 줄의 R코드, 없으면 null"},
             "justification_level": {"type": "string", "enum": ["J0", "J1", "J2", "not_applicable"]},
-            # 1.9 — J 판정 근거 (J 불일치 확인용, 판정 규칙은 그대로)
             "justification_reason": {"type": "string", "description": "J를 그렇게 판정한 근거 한 문장"},
             "review_needed": {"type": "boolean"},
             "review_reason": {"type": "string"},
@@ -265,7 +235,6 @@ def tool_schema(mode: str) -> dict:
                                   "description": "문항의 요구 항목을 모두 썼으면 true, 중단·누락이 있으면 false"},
             "missing_criteria": {"type": "array", "items": {"type": "integer"},
                                  "description": "대응하는 학생 풀이가 없는 기준 번호 (코드 아님, 피드백용). 없으면 []"},
-            # 1.8 — 오세준 교수님 11/26: 코드북 기록 표의 복수 후보 칸(C-5 '나머지는 code_candidates에 병기')
             "code_candidates": {"type": "array",
                                 "items": {"type": "object",
                                           "properties": {"code": {"type": "string"}, "reason": {"type": "string"}},
@@ -275,7 +244,6 @@ def tool_schema(mode: str) -> dict:
         required += ["main_error_code", "justification_level", "justification_reason", "review_needed",
                      "response_complete", "missing_criteria", "code_candidates"]
         if OTHER_CODES and C1_NARROW:
-            # 1.11 — 다른 R코드 오개념 (12/5, 기록용). 주 코드 판정과 별개
             props["other_code_candidates"] = {
                 "type": "array",
                 "items": {"type": "object",
@@ -296,8 +264,7 @@ def tool_schema(mode: str) -> dict:
 
 
 def _statement_extras(p: dict) -> str:
-    """12/6 문항지: 발문 아래에 함숫값 표와 제시된 학생 풀이를 글로 붙인다. 문항지 발문으로 채점할 때(RV2_STATEMENTS=sheet,
-    '문항_원본'이 있을 때)만. 기본(엑셀 발문)에서는 빈 문자열이라 프롬프트가 그대로다."""
+    """문항지 발문으로 채점할 때(RV2_STATEMENTS=sheet)만 함숫값 표와 제시된 풀이를 글로 붙인다. 기본은 빈 문자열."""
     out = ""
     if "문항_원본" not in p:
         return out
@@ -348,8 +315,7 @@ def build_prompt(mats: dict, problem_id: str, mode: str = "with_codebook") -> di
         steps += [
             "3) wrong 줄에는 원문 인용과 함께 코드 부여."
             " 기준 판정표로 설명되지 않는 오류는 코드를 억지로 고르지 말고 review_needed=true",
-            # 1.8 — 오세준 교수님 11/26: "그 누락이 … 오류이면 그 코드를 main_error_code에 적고" 삭제
-            #        (누락은 인용할 원문이 없어 evidence_quote 조건을 못 맞춤 → missing_criteria로만)
+            # 누락은 인용할 원문이 없어서 missing_criteria에만 적는다
             "4) 학생 풀이가 대응하지 않는 기준은 wrong 줄로 만들지 말고 missing_criteria에 기준 번호를 적는다"
             " (인용할 원문이 없으므로). 누락·중단은 코드 없이"
             f" response_complete=false로만 기록한다 ({_incomplete_rule_ref(mats)})",
@@ -372,7 +338,7 @@ def build_prompt(mats: dict, problem_id: str, mode: str = "with_codebook") -> di
         "user_template": "\n\n".join(parts),
         "version": f"{mats.get('codebook_version') or CODEBOOK_VERSION}-{mode}-{BUILDER_VERSION}"
                    f"-{PORT_VERSION}-x{mats.get('xlsx_sha8', 'na')}"
-                   # 12/6: 문항지 발문으로 바꿨으면 그 내용의 지문(s…)을 붙여, 엑셀 발문으로 채점한 결과와 구분한다
+                   # 문항지 발문으로 채점했으면 -s를 붙여 구분한다
                    + (f"-s{(mats.get('additions') or {}).get('patches_sha8')}"
                       if (mats.get('additions') or {}).get('statement_patched') else ""),
         "allowed_codes": codes,
