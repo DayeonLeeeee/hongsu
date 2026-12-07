@@ -2,7 +2,7 @@
 """
 현장 기록 → 검수용 엑셀. 수업이 끝난 뒤 사람이 라벨을 붙일 때 쓴다.
 
-  python experiments/export_review.py            (또는 검수엑셀_내보내기.bat 더블클릭)
+  python tools/export_review.py            (또는 검수엑셀_내보내기.bat 더블클릭)
 
 DB 주소는 환경변수 DATABASE_URL에서 읽고, 없으면 물어본다(화면에 보이지 않음, 파일에 남기지 않음).
 DB는 읽기만 한다.
