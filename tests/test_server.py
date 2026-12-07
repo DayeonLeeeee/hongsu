@@ -393,21 +393,14 @@ def test_usage_endpoint_counts_grade_and_refine(env):
     assert u["prices_checked"] and c.get("/admin/usage?days=0").status_code == 400
 
 
-def test_ocr_cost_counts_gemini_tokens_and_mathpix_requests(env, monkeypatch):
+def test_ocr_cost_counts_gemini_tokens(env):
     import usage_cost
-    from hongsu.routes import ocr as ocr_route
     img = base64.b64encode(b"img").decode()
     j = env.client.post("/ocr", json={"image": img}).get_json()
     gemini = (1000 * 0.30 + (100 + 300) * 2.50) / 1_000_000          # thinking 토큰도 출력 요금
-    assert "_usage" not in j and j["cost_usd"] == pytest.approx(gemini)   # Mathpix 키 없음 → 부르지 않음
-    monkeypatch.setattr(ocr_route, "MATHPIX_APP_ID", "id")
-    monkeypatch.setattr(ocr_route, "MATHPIX_APP_KEY", "key")
-    monkeypatch.setattr(ocr_route.ocr_service, "call_mathpix", lambda *a: "$x$")
-    j = env.client.post("/ocr", json={"image": img}).get_json()
-    assert j["cost_usd"] == pytest.approx(gemini + 0.002)
+    assert "_usage" not in j and "mathpix_raw" not in j and j["cost_usd"] == pytest.approx(gemini)
     rows = {r["model"]: r for r in usage_cost.snapshot() if r["kind"] == "ocr"}
-    assert rows["gemini-2.5-flash"]["requests"] == 2 and rows["gemini-2.5-flash"]["output_tokens"] == 800
-    assert rows["mathpix"]["requests"] == 1 and rows["mathpix"]["cost_usd"] == pytest.approx(0.002)
+    assert set(rows) == {"gemini-2.5-flash"} and rows["gemini-2.5-flash"]["output_tokens"] == 400
 
 
 # 점검 때 고친 것들
@@ -595,7 +588,7 @@ def test_ocr_saves_original_image_with_results(env, monkeypatch):
     assert row["image"] == base64.b64decode(PNG) and row["image_bytes"] == len(row["image"])
     assert row["image_sha256"] == hashlib.sha256(row["image"]).hexdigest()
     assert (row["student_id"], row["problem_id"], row["attempt"]) == ("S01", "INV-R-01", 2)
-    assert row["gemini_steps"] == d["steps"] and "mathpix_raw" in row
+    assert row["gemini_steps"] == d["steps"] and "mathpix_raw" not in row
     assert set(row) <= set(db.OCR_COLUMNS)
 
 
@@ -608,7 +601,7 @@ def test_ocr_image_kept_when_recognition_fails(env, monkeypatch):
 
     def boom(*a, **k):
         raise RuntimeError("engine down")
-    monkeypatch.setattr(ocr_service, "submit_with_context", boom)
+    monkeypatch.setattr(ocr_service, "call_gemini_ocr", boom)
     r = env.client.post("/ocr", json={"image": PNG})
     assert r.status_code == 500 and saved and saved[0]["error"].startswith("RuntimeError")
     assert saved[0]["image"] == base64.b64decode(PNG) and r.get_json()["ocr_id"] == saved[0]["ocr_id"]

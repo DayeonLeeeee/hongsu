@@ -3,7 +3,6 @@
 
 https://platform.claude.com/docs/en/about-claude/pricing
 https://ai.google.dev/gemini-api/docs/pricing
-https://mathpix.com/pricing/api
 가격 바뀌면 PRICES_CHECKED도. 표에 없는 모델은 None
 """
 import threading
@@ -19,7 +18,6 @@ PRICES: Dict[str, Dict[str, float]] = {
     "claude-haiku-4-5":  {"input": 1.00, "output": 5.00, "cache_write": 1.25, "cache_read": 0.10},
     "gemini-2.5-flash":  {"input": 0.30, "output": 2.50, "cache_write": 0.0, "cache_read": 0.0},
 }
-PER_REQUEST: Dict[str, float] = {"mathpix": 0.002}
 _FIELDS = {"input_tokens": "input", "output_tokens": "output",
            "cache_creation_input_tokens": "cache_write", "cache_read_input_tokens": "cache_read"}
 

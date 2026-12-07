@@ -187,7 +187,6 @@ python experiments/run.py 1-4
    | 엔진 | Windows | macOS |
    | --- | --- | --- |
    | Gemini | `$env:GEMINI_API_KEY = "..."` | `export GEMINI_API_KEY="..."` |
-   | Mathpix | `$env:MATHPIX_APP_ID = "..."` / `$env:MATHPIX_APP_KEY = "..."` | `export MATHPIX_APP_ID="..."` / `export MATHPIX_APP_KEY="..."` |
    | Azure | `$env:AZURE_VISION_ENDPOINT = "https://<이름>.cognitiveservices.azure.com"` / `$env:AZURE_VISION_KEY = "..."` | `export AZURE_VISION_ENDPOINT="..."` / `export AZURE_VISION_KEY="..."` |
    | Claude | `ANTHROPIC_API_KEY` (위와 같음), 모델은 `OCR_CLAUDE_MODEL`로 변경 가능 (기본 Opus 5.5) | 같음 |
 3. 실행:

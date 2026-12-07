@@ -1,6 +1,6 @@
 # 홍수 현장 앱 DB 스키마 (회사 인계용)
 
-2026-12-07 기준, 대상: 역함수 오답 진단 현장 적용(염광고, 2026-12-21 주), SQL 전체본: `sql/schema_hongsu_field.sql`
+2026-12-07 기준 (9~11절 실행, 확인, 내보내기 쿼리 추가), 대상: 역함수 오답 진단 현장 적용(염광고, 2026-12-21 주), SQL 전체본: `sql/schema_hongsu_field.sql`
 
 이 문서에 없는 표, 칸, 사건은 앱이 만들지 않는다. 바꿀 일이 생기면 이 문서와 SQL을 같이 고치고 날짜를 올린다.
 
@@ -12,7 +12,6 @@
 | `lesson_events` | 학생 화면에서 일어난 일(문항 시작, 줄 수정, 결과 봄, 힌트 누름 등) | 사건 1개 | 태블릿 → 서버 | 예 |
 | `ocr_images` | 손글씨 원본 이미지와 글자 인식 결과 | 인식 요청 1번 | 서버(태블릿이 재전송) | 예 |
 | `student_ids` | 연구 ID 자동 배정 기록(S001 …)과 임시 번호 짝 | 학생(수업) 1명 | 서버 | 예 (12/7) |
-| `research_students` | 연구 ID 목록, 학급 정보, 테스트 ID 표시 | 연구 ID 1개 | 연구팀 | 아니오 |
 | `human_labels` | 사람이 붙인 라벨(모델 결과와 따로) | 라벨 1건 | 연구팀 | 아니오 |
 | `problem_order` | 화면 번호 ↔ problem_id | 문항 1개 | 연구팀(미리 채워 둠) | 아니오 |
 
@@ -95,7 +94,7 @@ problem_done                                   → lesson_events
 | `student_id`, `problem_id`, `attempt` | | |
 | `image`, `mime_type`, `image_bytes`, `image_sha256` | bytea, text, integer, text | 원본 이미지와 크기, 지문(4절) |
 | `gemini_steps` | jsonb | 줄별 인식 결과(학생에게 보여 준 줄) |
-| `mathpix_raw` | text | 보조 인식 결과 원문 |
+| `mathpix_raw` | text | 쓰지 않음. 12/7 이전 기록에만 Mathpix 결과가 있음 |
 
 ## 3. `lesson_events` 사건 20종과 payload
 
@@ -141,7 +140,6 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 
 나중에 칸을 더하지 않도록 연구 분석에 필요한 것을 미리 표로 정했다. 앱 코드는 이 표를 읽거나 쓰지 않는다.
 
-- `research_students`: 연구 ID, 학교, 학년, 반, 수업 회차, `is_test`(테스트, 시연 ID면 true). 이름은 넣지 않는다. 회사 DB는 수업 직전에 비우고 시작하므로 그 전의 테스트 기록은 남지 않는다. 비운 뒤에 시험한 ID가 있으면 `is_test = true`로 표시해 분석에서 뺀다.
 - `human_labels`: 사람이 붙인 라벨(12/6 교수님: 검수 때 붙이는 코드는 모델 출력과 다른 칸에). 답안마다 주 코드, 첫 오류(기준표 번호), J, 모델과 같은지. 모델이 틀렸다고 본 줄마다 사람 코드와 '목록 밖 오류' 표시(`line_labels`의 `out_of_list`): 목록 밖 오류가 어느 문항에서 얼마나 나오는지 세기 위함. 채점 1건에 여러 사람, 여러 차례 라벨을 둘 수 있다(`answer_id`, `labeler`, `label_round`가 겹치지 않게).
 - `problem_order`: 화면 번호 1~10과 problem_id. 이번 수업의 10문항이 SQL에 들어 있다(INV-R-08은 이번 수업에서 뺌).
 
@@ -158,12 +156,196 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 
 ## 7. 회사 서버로 옮길 때
 
-1. 회사 PostgreSQL을 만들고 서버의 환경변수 `DATABASE_URL`에 넣는다. 표 A 4개는 서버가 처음 저장할 때 스스로 만든다(이 SQL을 먼저 실행해도 된다). 표 B 3개는 이 SQL로 만든다.
+1. 회사 PostgreSQL을 만들고 서버의 환경변수 `DATABASE_URL`에 넣는다. 표 A 4개는 서버가 처음 저장할 때 스스로 만든다(이 SQL을 먼저 실행해도 된다). 표 B 2개는 이 SQL로 만든다.
 2. 기존 데이터를 옮길 때는 `pg_dump`로 지금 DB를 덤프해 회사 DB에 넣는다.
 3. 태블릿 주소를 바꾸기 전에, 각 태블릿의 시작 화면에 '서버로 보낼 기록 0건'인지 확인한다(남은 기록이 있으면 예전 서버로 먼저 보내지도록 와이파이를 켜 둔다).
 4. 백업: 회사 DB의 자동 백업 여부를 확인한다. 없다면 수업 날마다 `pg_dump`를 받는다.
-5. 수업 직전에 표 A 4개를 비운다(테스트 기록 제거). `student_ids`는 `TRUNCATE student_ids RESTART IDENTITY`로 비워야 번호가 S001부터 다시 시작한다. 그 뒤 리허설로 쓴 ID는 `research_students.is_test`로 표시한다.
+5. 수업 직전에 표 A 4개를 비운다(테스트 기록 제거). `student_ids`는 `TRUNCATE student_ids RESTART IDENTITY`로 비워야 번호가 S001부터 다시 시작한다.
 
 ## 8. 수업 뒤 검수
 
 `검수엑셀_내보내기.bat`(= `experiments/export_review.py`)이 DB를 읽기만 해서 `field_data/검수_날짜.xlsx`를 만든다. 시트: 답안(채점 1건 = 1행, [모델] 열과 빈 [사람] 열), 틀린줄(모델이 틀렸다고 본 줄, 모델 코드가 빈 줄은 '목록 밖 후보'), 채점없음(제출했지만 채점 행이 없는 시도), 이미지(저장된 손글씨 원본 전부와 지문 확인), 안내. 손글씨 원본은 엑셀 옆 `검수_날짜_이미지/` 폴더에 파일로 저장되고, 답안, 채점없음 시트의 '원본 이미지' 칸을 누르면 그 시도에서 제출한 사진이 열린다(lines_edited의 ocr_id로 찾음). [사람] 열은 `human_labels` 표와 같은 항목이다. 학생 풀이가 들어 있으므로 저장소에 올리지 않는다.
+
+## 9. SQL 실행 방법
+
+아래 명령의 `$DATABASE_URL`은 DB 접속 주소다(`postgresql://사용자:비밀번호@호스트:포트/DB이름`). 주소에 비밀번호가 들어 있으므로 문서나 메신저에 붙여 넣지 않는다.
+
+| 할 일 | 명령 |
+|---|---|
+| 표 6개 만들기 | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/schema_hongsu_field.sql` |
+| 쿼리 하나 실행 | `psql "$DATABASE_URL" -c "SELECT count(*) FROM lesson_events"` |
+| 결과를 CSV로 저장 | `psql "$DATABASE_URL" -c "\copy (쿼리) TO '파일.csv' WITH (FORMAT csv, HEADER)"` |
+| 백업 받기 | `pg_dump "$DATABASE_URL" -Fc -f hongsu_20261221.dump` |
+| 백업을 새 DB에 넣기 | `pg_restore -d "$새_DATABASE_URL" --no-owner hongsu_20261221.dump` |
+
+- SQL 파일은 여러 번 실행해도 된다. 표는 `IF NOT EXISTS`, 문항 순서는 `ON CONFLICT DO NOTHING`이라 이미 있는 것은 건드리지 않는다.
+- psql 없이 Railway에서 볼 때는 DB 서비스의 Data 탭 쿼리 칸에 SELECT 문을 넣는다. 큰 표는 끝에 `LIMIT 100`을 붙인다.
+- CSV는 UTF-8이다. 엑셀에서 한글이 깨지면 더블클릭하지 말고 '데이터 → 텍스트/CSV에서'로 열고 파일 원본을 UTF-8로 고른다.
+- 손글씨 이미지는 SQL로 꺼내지 않고 `experiments/export_review.py`로 꺼낸다(파일로 저장하고 지문을 확인함).
+
+### 수업 직전에 비우기
+
+```sql
+TRUNCATE rv2_gradings, lesson_events, ocr_images, student_ids RESTART IDENTITY;
+```
+
+`RESTART IDENTITY`가 있어야 연구 ID가 S001부터 다시 매겨진다. 연구용 표 2개(`human_labels`, `problem_order`)는 비우지 않는다. 되돌릴 수 없으므로 실행 전에 백업을 받는다.
+
+## 10. 확인 쿼리
+
+수업 중이나 수업 직후에 기록이 제대로 들어오는지 보는 쿼리다. 모두 읽기만 한다.
+
+### 10.1 표별 행 수와 마지막 기록 시각
+
+```sql
+SELECT 'rv2_gradings' AS 표, count(*) AS 행수, max(created_at) AS 마지막 FROM rv2_gradings
+UNION ALL SELECT 'lesson_events', count(*), max(created_at) FROM lesson_events
+UNION ALL SELECT 'ocr_images', count(*), max(created_at) FROM ocr_images
+UNION ALL SELECT 'student_ids', count(*), max(created_at) FROM student_ids;
+```
+
+수업 중에 `마지막`이 몇 분째 그대로면 서버나 DB 연결을 본다(`/health?deep=1`).
+
+### 10.2 오늘 학생별 진행
+
+```sql
+SELECT student_id,
+       count(DISTINCT problem_id) FILTER (WHERE event = 'problem_done') AS 끝낸_문항,
+       bool_or(event = 'lesson_done') AS 수업_끝,
+       max(client_ts) AS 마지막_기록
+FROM lesson_events
+WHERE created_at >= current_date
+GROUP BY student_id
+ORDER BY student_id;
+```
+
+### 10.3 제출했는데 채점 행이 없는 시도
+
+```sql
+SELECT e.student_id, e.problem_id, e.attempt, e.client_ts
+FROM lesson_events e
+WHERE e.event = 'lines_edited'
+  AND NOT EXISTS (
+    SELECT 1 FROM rv2_gradings g
+    WHERE g.student_id = e.student_id AND g.problem_id = e.problem_id
+      AND g.attempt_count = e.attempt)
+ORDER BY e.client_ts;
+```
+
+수업 직후에는 뒤에서 하는 채점이 아직 끝나지 않았을 수 있다. 태블릿마다 '서버로 보낼 기록 0건'을 확인한 뒤에도 남는 행이 진짜 빠진 채점이다. 학생 풀이는 `lines_edited`의 `payload.submitted`에 있으므로 다시 채점할 수 있다.
+
+### 10.4 원본 이미지가 없는 제출
+
+```sql
+SELECT e.student_id, e.problem_id, e.attempt, e.payload->>'ocr_id' AS ocr_id
+FROM lesson_events e
+WHERE e.event = 'lines_edited'
+  AND NOT EXISTS (SELECT 1 FROM ocr_images o WHERE o.ocr_id = e.payload->>'ocr_id');
+```
+
+### 10.5 채점 오류와 최종 실패
+
+```sql
+SELECT created_at, student_id, problem_id, attempt_count AS attempt, outcome, error
+FROM rv2_gradings WHERE outcome = 'error'
+UNION ALL
+SELECT created_at, student_id, problem_id, attempt, 'grade_failed', payload->>'error'
+FROM lesson_events WHERE event = 'grade_failed' AND (payload->>'final')::boolean
+ORDER BY created_at;
+```
+
+### 10.6 임시 번호로 시작한 학생
+
+```sql
+SELECT temp_id, student_id, created_at FROM student_ids WHERE temp_id IS NOT NULL ORDER BY seq;
+```
+
+이 학생들의 기록은 `student_id`가 임시 번호(`T-…`)로 남아 있다. 11절 쿼리는 이 표로 연구 ID로 바꿔 읽는다.
+
+## 11. 내보내기 쿼리
+
+분석용으로 꺼내는 쿼리다. CSV로 저장하려면 9절의 `\copy`로 감싼다.
+
+### 11.1 학생이 본 1차 결과 (답안 1건 = 1행)
+
+```sql
+SELECT COALESCE(s.student_id, e.student_id) AS 연구id, po.display_no AS 화면번호, e.problem_id,
+       e.result_status AS 학생이_본_결과, g.main_error_code, g.justification_level,
+       g.math_result_correct, g.review_needed, g.review_reason, g.answer_text, e.answer_id
+FROM lesson_events e
+JOIN rv2_gradings g ON g.answer_id = e.answer_id
+LEFT JOIN student_ids s ON s.temp_id = e.student_id
+LEFT JOIN problem_order po ON po.problem_id = e.problem_id AND po.lesson_label = '2026-12 역함수'
+WHERE e.event = 'grade_shown'
+ORDER BY 1, 2;
+```
+
+### 11.2 시도별 채점 (1차, 2차, 시간 초과로 넘긴 1차 포함)
+
+```sql
+SELECT e.student_id, e.problem_id, e.attempt, e.event, e.result_status,
+       g.main_error_code, g.math_result_correct, e.answer_id
+FROM lesson_events e
+JOIN rv2_gradings g ON g.answer_id = e.answer_id
+WHERE e.event IN ('grade_shown', 'grade_done')
+ORDER BY e.student_id, e.problem_id, e.attempt;
+```
+
+같은 시도에 채점 행이 여러 개일 수 있으므로(1절) `rv2_gradings`를 바로 세지 않고 이 쿼리처럼 `grade_shown`, `grade_done`의 `answer_id`로 고른다.
+
+### 11.3 줄별 판정 펼치기 (줄 1개 = 1행)
+
+```sql
+SELECT g.answer_id, g.student_id, g.problem_id, g.attempt_count,
+       (l->>'no')::int AS 줄, l->>'student_text' AS 학생_줄, l->>'judgment' AS 판정,
+       l->>'code' AS 코드, l->>'matched_criterion' AS 맞춘_기준, l->>'violated_criterion' AS 어긴_기준,
+       l->>'reason' AS 사유
+FROM rv2_gradings g, jsonb_array_elements(g.lines) AS l
+WHERE g.answer_id IN (SELECT answer_id FROM lesson_events WHERE event IN ('grade_shown', 'grade_done'))
+ORDER BY g.answer_id, 줄;
+```
+
+### 11.4 문항별 주 오류 코드 분포
+
+```sql
+SELECT g.problem_id, g.attempt_count, COALESCE(g.main_error_code, '(없음)') AS 주코드, count(*) AS 답안수
+FROM rv2_gradings g
+WHERE g.answer_id IN (SELECT answer_id FROM lesson_events WHERE event IN ('grade_shown', 'grade_done'))
+GROUP BY 1, 2, 3
+ORDER BY 1, 2, 4 DESC;
+```
+
+### 11.5 문항별 재시도 화면과 힌트 사용
+
+```sql
+SELECT problem_id,
+       count(*) FILTER (WHERE result_status = 'retry') AS 재시도_화면,
+       (SELECT count(*) FROM lesson_events h
+        WHERE h.event = 'hint_used' AND h.problem_id = e.problem_id) AS 힌트_누름
+FROM lesson_events e
+WHERE event = 'grade_shown'
+GROUP BY problem_id
+ORDER BY problem_id;
+```
+
+### 11.6 학생이 인식 결과를 고친 정도
+
+```sql
+SELECT student_id, problem_id, attempt,
+       payload->'ocr_original' AS 인식_원문, payload->'submitted' AS 제출본,
+       (payload->>'added')::int AS 추가, (payload->>'deleted')::int AS 삭제, (payload->>'edited')::int AS 수정
+FROM lesson_events
+WHERE event = 'lines_edited'
+ORDER BY student_id, problem_id, attempt, client_ts;
+```
+
+### 11.7 비용과 이미지 용량
+
+```sql
+SELECT sum(cost_usd) AS 채점비용_usd, count(*) AS 채점수 FROM rv2_gradings;
+SELECT sum(cost_usd) AS 인식비용_usd, count(*) AS 인식수,
+       round(sum(image_bytes) / 1024.0 / 1024.0, 1) AS 이미지_mb
+FROM ocr_images;
+```
+
+위 쿼리는 모두 로컬 PostgreSQL 16에서 이 SQL 파일로 만든 표에 예시 행을 넣어 실행해 확인했다(12/7).

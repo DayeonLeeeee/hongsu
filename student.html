@@ -195,6 +195,8 @@ button{cursor:pointer;background:none;border:0}
   font:800 24px/1 var(--font);letter-spacing:-0.01em}
 .btn svg{width:24px;height:24px;stroke:currentColor;stroke-width:2.2;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .btn:active:not(:disabled){filter:brightness(.94)}
+a.btn{text-decoration:none}
+.survey-back{align-self:flex-start;min-height:48px;margin-top:12px}
 .btn:disabled{background:var(--rule);color:var(--ink-soft);cursor:default}
 
 /* 시작 */
@@ -311,8 +313,8 @@ html.canvas-open,html.canvas-open body{overflow:hidden;overscroll-behavior:none}
 .end-screen{height:100vh;height:100dvh;overflow:hidden}
 .board.start.end-head{min-height:0;padding-top:56px;padding-bottom:44px}
 .end-head .start-title{font-size:64px}
-.end-head .start-sub{margin-top:18px;font-size:20px}
-.end-note{flex:1;min-height:0;overflow-y:auto;padding:12px var(--pad) 40px}
+.end-head .start-sub{margin-top:0;font-size:20px}
+.end-note{flex:1;min-height:0;overflow-y:auto;padding:12px var(--pad) max(132px,16dvh)}
 .res-list{list-style:none;border-top:1px solid var(--rule)}
 .res{border-bottom:1px solid var(--rule)}
 .res-row{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:16px;width:100%;min-height:60px;padding:8px 0;text-align:left}
@@ -400,6 +402,7 @@ var HongsuCore = (function () {
     MAX_LINES: 20,
     UNDO_MS: 8000,
     EVENTS_ENDPOINT: '/lesson_events',
+    SURVEY_URL: 'https://forms.gle/JWMPgVnokwbjypzd9',   // 사후 설문 (끝 화면 다음 안내 화면)
     BG_RETRIES: 3,                          // 뒤쪽 채점 자동 재시도
     BG_BACKOFF_MS: [2000, 5000, 10000],
     // 08 대신 G1
@@ -1032,18 +1035,34 @@ var HongsuCore = (function () {
 <!-- 끝 (결과) -->
 <div id="s-end" class="screen end-screen">
   <section class="board start end-head" aria-label="끝">
-    <h1 class="start-title potato" id="end-title">수고하셨습니다</h1>
-    <p class="start-sub" id="end-sub">제출이 모두 끝났어요. 태블릿을 선생님께 전달해 주세요.</p>
+    <p class="start-sub" id="end-sub">제출이 모두 끝났어요. 문항을 눌러 풀이를 확인한 뒤 다음을 눌러 주세요.</p>
   </section>
   <section class="note end-note" aria-label="전체 결과">
     <ol class="res-list" id="end-results"></ol>
   </section>
+  <div class="action">
+    <button class="btn" id="btn-to-survey" type="button" onclick="go('survey')">다음<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  </div>
   <div class="modal" id="sol-modal" role="dialog" aria-modal="true" aria-labelledby="sol-modal-title" hidden>
     <div class="modal-backdrop" id="sol-backdrop"></div>
     <div class="modal-card" id="sol-card" tabindex="-1">
       <div class="modal-head"><h2 id="sol-modal-title"></h2><button class="text-btn modal-close" id="sol-close" type="button">닫기</button></div>
       <div class="modal-scroll" id="sol-modal-body"></div>
     </div>
+  </div>
+</div>
+
+<!-- 마지막 (사후 설문 안내) -->
+<div id="s-survey" class="screen end-screen">
+  <section class="board start" aria-label="설문 안내">
+    <h1 class="start-title potato" id="survey-title">수고하셨습니다</h1>
+    <p class="start-sub">마지막으로 하단의 '설문 참여하기' 버튼을 눌러 설문조사를 완료해주세요.</p>
+  </section>
+  <section class="note">
+    <button class="text-btn survey-back" type="button" onclick="go('end')">풀이 결과 다시 보기</button>
+  </section>
+  <div class="action">
+    <a class="btn" id="survey-link" href="#" target="_blank" rel="noopener noreferrer">설문 참여하기<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
   </div>
 </div>
 
@@ -1484,7 +1503,7 @@ function resume() {
   openProblem(t.seq_index, t.attempt, { firstAppearance: false });
 }
 
-// 교사용 초기화: ?reset=1 또는 제목/'문항 i / N' 5번 탭
+// 교사용 초기화: ?reset=1 또는 시작, 설문 화면 제목 5번 탭
 // loadLesson 뒤에 불러야 함
 function teacherReset() {
   const p = HongsuCore.loadProgress(localStorage, STORE.progress) || {};
@@ -1525,11 +1544,6 @@ function teacherResetFlow() {
   teacherReset();
   go('start');
   return true;
-}
-
-function onBoardTap(e) {
-  if (!e.target.closest('.meta') || e.target.closest('.meta-link')) return;
-  onLogoTap();
 }
 
 // 개발용 홈
@@ -2750,8 +2764,8 @@ function completeLesson(opts) {
 
 function showEnd(timedOut) {
   document.getElementById('end-sub').textContent = timedOut
-    ? '결과는 선생님께 전달돼요. 문항을 눌러 풀이를 확인한 뒤 태블릿을 전달해 주세요.'
-    : '제출이 모두 끝났어요. 문항을 눌러 풀이를 확인한 뒤 태블릿을 선생님께 전달해 주세요.';
+    ? '결과는 선생님께 전달돼요. 문항을 눌러 풀이를 확인한 뒤 다음을 눌러 주세요.'
+    : '제출이 모두 끝났어요. 문항을 눌러 풀이를 확인한 뒤 다음을 눌러 주세요.';
   renderEndResults();
   go('end');
 }
@@ -2863,9 +2877,9 @@ async function init() {
   // 못 보낸 것부터 보냄
   flushOutbox(); flushImages(); flushPendingIds(); updateSyncBadge();
   if (app.queue.jobs.length) pumpQueue();
+  document.getElementById('survey-link').href = CFG.SURVEY_URL;
   document.getElementById('start-title').addEventListener('click', onLogoTap);
-  document.getElementById('end-title').addEventListener('click', onLogoTap);
-  document.querySelectorAll('.board-host').forEach(el => el.addEventListener('click', onBoardTap));
+  document.getElementById('survey-title').addEventListener('click', onLogoTap);
   document.getElementById('start-dev').hidden = !(app.flags.dev || !CFG.FIELD_MODE);
 
   // reset은 문항 불러온 뒤에

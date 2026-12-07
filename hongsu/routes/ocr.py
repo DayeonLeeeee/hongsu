@@ -13,7 +13,7 @@ import usage_cost
 import rv2_grader
 from hongsu import clients, storage
 from hongsu import ocr as ocr_service
-from hongsu.config import MATHPIX_APP_ID, MATHPIX_APP_KEY, MAX_ANSWER_CHARS, MODEL_GEMINI, MODEL_HAIKU
+from hongsu.config import MAX_ANSWER_CHARS, MODEL_GEMINI, MODEL_HAIKU
 from hongsu.guard import BadInput, get_int, get_str, json_body, rate_limited
 from hongsu.logging_setup import current_request_id, log
 from hongsu.utils import make_image_block, normalize_plain, now_iso, parse_tool_use
@@ -48,7 +48,7 @@ TOOL_REFINE_TEXT = {
 @bp.route("/ocr", methods=["POST"])
 @rate_limited
 def ocr_endpoint() -> ResponseReturnValue:
-    # steps는 Gemini, mathpix_raw는 참고용. 이미지는 ocr_images에 저장
+    # steps는 Gemini. 이미지는 ocr_images에 저장
     data = json_body()
     image_b64 = get_str(data, "image")
     mime_type = get_str(data, "mime_type", "image/jpeg", max_len=50)
@@ -71,23 +71,13 @@ def ocr_endpoint() -> ResponseReturnValue:
     try:
         log.info(f"[OCR 요청] 이미지={len(image_b64)//1024}KB")
 
-        f_mathpix = ocr_service.submit_with_context(ocr_service.call_mathpix, image_b64, mime_type)
-        f_gemini  = ocr_service.submit_with_context(ocr_service.call_gemini_ocr, image_b64, mime_type)
-        mathpix_result = f_mathpix.result()
-        gemini_result  = f_gemini.result()
-        # Gemini는 토큰, Mathpix는 건당
+        gemini_result = ocr_service.call_gemini_ocr(image_b64, mime_type)
         g_usage = gemini_result.pop("_usage", None)
         g_cost = usage_cost.call_cost(MODEL_GEMINI, g_usage) if g_usage else None
         usage_cost.add("ocr", MODEL_GEMINI, g_usage, g_cost)
-        m_cost = None
-        if MATHPIX_APP_ID and MATHPIX_APP_KEY:
-            m_cost = usage_cost.PER_REQUEST["mathpix"]
-            usage_cost.add("ocr", "mathpix", None, m_cost)
-        ocr_cost = round((g_cost or 0) + (m_cost or 0), 6) if g_cost is not None else None
-        log.info(f"[OCR 비용] gemini={g_usage} ${g_cost if g_cost is not None else '?'} "
-                 f"mathpix=${m_cost or 0}")
+        ocr_cost = round(g_cost, 6) if g_cost is not None else None
+        log.info(f"[OCR 비용] gemini={g_usage} ${g_cost if g_cost is not None else '?'}")
 
-        log.info(f"→ Mathpix: {mathpix_result[:60]}")
         log.info(f"→ Gemini: {json.dumps(gemini_result, ensure_ascii=False)[:100]}")
 
         steps = gemini_result.get("steps", [])
@@ -95,12 +85,11 @@ def ocr_endpoint() -> ResponseReturnValue:
             {"index": s.get("index", i + 1), "text": normalize_plain(s.get("text", ""))}
             for i, s in enumerate(steps)
         ]
-        rec.update(gemini_steps=steps, mathpix_raw=mathpix_result, cost_usd=ocr_cost)
+        rec.update(gemini_steps=steps, cost_usd=ocr_cost)
         saved = storage.save_ocr(rec)
         return jsonify({
             "success": True,
             "steps": steps,
-            "mathpix_raw": mathpix_result,
             "cost_usd": ocr_cost,
             "ocr_id": rec["ocr_id"],
             "image_saved": saved,
