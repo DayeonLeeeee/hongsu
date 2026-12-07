@@ -794,7 +794,39 @@ var HongsuCore = (function () {
     } catch (e) { return 'skipped'; }
   }
 
-  return { CONFIG: CONFIG, studentView: studentView, scrubDiagnostics: scrubDiagnostics, studentAnswer: studentAnswer, parseFlags: parseFlags,
+  // 필기 과정 기록을 서버 1건 한도(MAX_EVENT_BYTES 64KB)에 맞게 나눈다. 풀이가 길면 한 건이 한도를 넘어 서버가 거절하고,
+  // 그러면 기록이 태블릿 사본에만 남는다. 항목 하나가 한도보다 크면(전체 지우기 등) 그 항목의 좌표를 절반씩 줄여 넣는다(thinned: true).
+  function thinCoords(a) {
+    if (!Array.isArray(a)) return a;
+    if (a.length && typeof a[0] === 'object') return a.map(function (o) { return o && o.pts ? Object.assign({}, o, { pts: thinCoords(o.pts) }) : o; });
+    if (a.length <= 8) return a;
+    var out = [];
+    for (var i = 0; i < a.length; i += 4) { out.push(a[i], a[i + 1]); }
+    if (a.length % 4 !== 0 || out.length < 2 || out[out.length - 2] !== a[a.length - 2]) out.push(a[a.length - 2], a[a.length - 1]);
+    return out;
+  }
+  function chunkCanvasLog(log, maxBytes) {
+    var chunks = [], cur = [], curSize = 2;
+    function size(x) { return JSON.stringify(x).length + 1; }
+    (log || []).forEach(function (e) {
+      var s = size(e), guard = 0;
+      while (s > maxBytes && guard++ < 12) {
+        var t = Object.assign({}, e, { thinned: true });
+        if (t.pts) t.pts = thinCoords(t.pts);
+        if (t.removed) t.removed = thinCoords(t.removed);
+        var s2 = size(t);
+        e = t;
+        if (s2 >= s) { s = s2; break; }
+        s = s2;
+      }
+      if (cur.length && curSize + s > maxBytes) { chunks.push(cur); cur = []; curSize = 2; }
+      cur.push(e); curSize += s;
+    });
+    if (cur.length) chunks.push(cur);
+    return chunks;
+  }
+
+  return { chunkCanvasLog: chunkCanvasLog, CONFIG: CONFIG, studentView: studentView, scrubDiagnostics: scrubDiagnostics, studentAnswer: studentAnswer, parseFlags: parseFlags,
            classifyResult: classifyResult, afterResult: afterResult, canShowSolution: canShowSolution, afterGradeStep: afterGradeStep, questionFor: questionFor, firstWrongCode: firstWrongCode, verdictMark: verdictMark, solutionModal: solutionModal, unjudgedKind: unjudgedKind, resultKind: resultKind, solutionLines: solutionLines, gradeCodes: gradeCodes, lineMapping: lineMapping, verdictText: verdictText, resultStatus: resultStatus, applyDevOverrides: applyDevOverrides, summarizeEdits: summarizeEdits,
            normalizeStudentId: normalizeStudentId, resolveSequence: resolveSequence, loadProgress: loadProgress,
            saveProgress: saveProgress, clearProgress: clearProgress, resumeTarget: resumeTarget, makeEvent: makeEvent,
@@ -1621,6 +1653,36 @@ let strokes = [];       // [{points, tool, color, width}]
 let currentStroke = null;
 let currentTool = 'pen'; // 'pen' | 'eraser'
 let isDrawing = false;
+// 필기 과정 기록: 지우개·되돌리기·전체 지우기로 사라지는 내용까지 남긴다(12/6: 틀리거나 방향을 바꾼 풀이 과정을 저장).
+// 제출할 때 한 번 'canvas_process' 이벤트로 내보내고 비운다. 점은 정수 좌표로 줄여 저장한다.
+let canvasLog = [], canvasT0 = 0;
+function packPoints(pts) {
+  const out = [];
+  (pts || []).forEach((p, i) => { if (i % 2 === 0 || i === pts.length - 1) out.push(Math.round(p.x), Math.round(p.y)); });
+  return out;
+}
+function logCanvas(action, extra) {
+  const now = Date.now();
+  if (!canvasT0) canvasT0 = now;
+  canvasLog.push(Object.assign({ t: now - canvasT0, action: action }, extra || {}));
+}
+function flushCanvasLog() {
+  if (!canvasLog.length) return;
+  const log = canvasLog;
+  canvasLog = []; canvasT0 = 0;
+  const count = a => log.filter(e => e.action === a).length;
+  try {
+    // 서버는 한 건 64KB까지만 받는다. 길면 canvas_id가 같은 여러 건(part/parts)으로 나눠 보낸다.
+    const parts = HongsuCore.chunkCanvasLog(log, 40000);
+    const canvasId = HongsuCore.newId();
+    parts.forEach((chunk, i) => {
+      logEvent('canvas_process', { extra: {
+        canvas_id: canvasId, part: i + 1, parts: parts.length,
+        strokes: count('stroke'), erases: count('erase'), undos: count('undo'), clears: count('clear'),
+        duration_ms: log[log.length - 1].t, log: chunk } });
+    });
+  } catch (e) { /* 연구 기록은 흐름을 막지 않는다 */ }
+}
 const CANVAS_W = 1600;
 const CANVAS_H = 6400;   // 종이 길이(가로의 4배). 화면에는 비율 그대로 보이고 아래로 넘겨 쓴다
 let RULE_GAP = 90;       // 줄 간격(캔버스 단위). 화면에서 약 64px이 되게 기기 폭에 맞춰 정한다(빈 종이일 때만)
@@ -1940,6 +2002,8 @@ function onPointerUp(e) {
     finishSmooth(drawCtx, currentStroke);
     delete currentStroke._mid;
     strokes.push(currentStroke);
+    logCanvas(currentStroke.tool === 'eraser' ? 'erase' : 'stroke',
+              { tool: currentStroke.tool, w: Math.round(currentStroke.width), pts: packPoints(currentStroke.points) });
   }
   drawCtx.globalCompositeOperation = 'source-over';
   currentStroke = null;
@@ -1974,13 +2038,15 @@ function exportInk(type, quality) {
 
 function undoStroke() {
   if (strokes.length === 0) return;
-  strokes.pop();
+  const gone = strokes.pop();
+  logCanvas('undo', { tool: gone.tool, removed: packPoints(gone.points) });
   redrawAll();
 }
 
 function clearCanvas() {
   if (strokes.length === 0) return;
   if (!confirm('전체 지울까요?')) return;
+  logCanvas('clear', { removed: strokes.map(s => ({ tool: s.tool, pts: packPoints(s.points) })) });
   strokes = [];
   clearCanvasPixels();
 }
@@ -2029,6 +2095,7 @@ function updatePreview() {
 
 function submitCanvas() {
   if (strokes.length === 0) return;
+  flushCanvasLog();
   const c = document.getElementById('draw-canvas');
   app.photoB64 = exportInk('image/jpeg', 0.9).split(',')[1];
   redrawBoard();

@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS lesson_events (
     student_id     text,
     problem_id     text,
     attempt        integer,     -- 1 | 2
-    event          text,        -- 사건 종류 (문서 3절의 19종)
+    event          text,        -- 사건 종류 (문서 3절의 20종)
     answer_id      text,        -- 채점과 관련된 사건이면 rv2_gradings.answer_id
     client_ts      text,        -- 태블릿 시각(ISO 8601). 사건 순서는 이 값으로 본다
     client         text,        -- 화면 버전 (student.html@field-1)
