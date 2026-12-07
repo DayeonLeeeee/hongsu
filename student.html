@@ -19,9 +19,9 @@
   --board:#1E3B34; --board-line:#2C4C44; --board-edge:#18302A;
   --chalk:#ECEDE4; --chalk-dim:#A9B5AC; --yellow:#F2D35B; --pink:#EE7B6A;
   --paper:#FFFFFF; --ink:#1B2622; --ink-soft:#5E6B66; --rule:#E7E9E3; --wrong-bg:#FDF1EE;
-  /* 결과 화면 글자색: 스케치의 #9AA39F(흰 바탕 2.59:1)·#C8503F(#FDF1EE 위 4.06:1)를 같은 색조에서 어둡게 */
-  --ink-dim:#6A7570;   /* 흰 바탕 4.78:1 — 영향 줄 */
-  --pink-ink:#AD4535;  /* #FDF1EE 위 5.16:1 — 틀린 줄 번호·표시 */
+  /* 결과 화면 글자색: 스케치의 #9AA39F(흰 바탕 2.59:1), #C8503F(#FDF1EE 위 4.06:1)를 같은 색조에서 어둡게 */
+  --ink-dim:#6A7570;   /* 흰 바탕 4.78:1: 영향 줄 */
+  --pink-ink:#AD4535;  /* #FDF1EE 위 5.16:1: 틀린 줄 번호, 표시 */
   --pad:56px;
   --font:'Pretendard',-apple-system,'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
 }
@@ -41,7 +41,7 @@ button{cursor:pointer;background:none;border:0}
 .screen{display:none;flex-direction:column;min-height:100vh;min-height:100dvh}
 .screen.active{display:flex}
 
-/* ── 판 ── */
+/* 판 */
 .board{position:relative;flex:none;background:var(--board);color:var(--chalk);
   padding:0 var(--pad) 58px;min-height:508px}
 .board::after{content:"";position:absolute;left:0;right:0;bottom:0;height:10px;background:var(--board-edge)}
@@ -77,17 +77,17 @@ button{cursor:pointer;background:none;border:0}
 .fig .cv{fill:none;stroke:var(--ink);stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}
 .sync-badge{margin:10px 0 0;font-size:13px;color:var(--ink-soft)}
 .figs.one{grid-template-columns:1fr;max-width:400px}
-/* 12/7: 묶음 그림을 한 줄 네 칸(1x4)으로 */
+/* 묶음 그림을 한 줄 네 칸(1x4)으로 */
 .figs.row4{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:760px}
 .figs.row4 .tile{display:block;width:100%;aspect-ratio:593/680;background-color:#fff;background-repeat:no-repeat;background-size:200% 200%;border-radius:10px}
-/* 묶음 그림은 첫 화면 안에 다 보이게: 화면 높이에서 위쪽 지문·아래 버튼 몫을 뺀 만큼까지만 키운다 */
+/* 묶음 그림은 첫 화면 안에 다 보이게: 화면 높이에서 위쪽 지문, 아래 버튼 몫을 뺀 만큼까지만 키운다 */
 .figs.one .fig{align-items:flex-start}
 .figs.one img{width:auto;height:auto;max-width:100%;max-height:max(240px,calc(100vh - 470px))}
 .fig img{display:block;width:100%;height:auto;background:#fff;border-radius:12px}
 .fig-src{grid-column:1/-1;margin:0;font-size:14px;color:var(--chalk)}
 .fig figcaption{font-size:30px;line-height:1;font-weight:700;color:var(--chalk)}  /* 한글 자모(ㄱ~ㄹ)는 대체 글꼴이라 작게 보여 크게 둔다 */
 .board.compact .figs,.board.compact .extras{display:none}
-/* 12/6 문항지: 함숫값 표와 제시된 학생 풀이 */
+/* 함숫값 표와 제시된 학생 풀이 */
 .extras{margin-top:22px;max-width:720px}
 .ptable-wrap{overflow-x:auto}
 .ptable{border-collapse:collapse;font-size:20px;color:var(--chalk);background:transparent}
@@ -105,20 +105,20 @@ button{cursor:pointer;background:none;border:0}
 .cq .ptable th,.cq .ptable td{padding:3px 14px}
 .cq .figs{display:none;max-width:420px;margin-top:10px}
 .cq.expanded .figs{display:grid}
-/* 필기 화면 문제 칸: 그림을 한 줄로 작게, 좌우로 밀어 ㄱ~ㄹ을 본다(12/6). 펼쳐도 쓸 칸이 넉넉히 남게 */
+/* 필기 화면 문제 칸: 그림을 한 줄로 작게, 좌우로 밀어 ㄱ~ㄹ을 본다. 펼쳐도 쓸 칸이 넉넉히 남게 */
 .cq .figs.strip-wrap{max-width:none;grid-column:1 / -1}
 .cq.expanded .figs.strip-wrap{display:block}
 .cq .strip{display:flex;gap:10px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;touch-action:pan-x;padding-bottom:6px;cursor:grab}
 .cq .strip .tile{flex:0 0 auto;height:min(210px,24vh);background-color:#fff;background-repeat:no-repeat;border-radius:10px;scroll-snap-align:start}
 .cq .strip img.tile{width:auto;object-fit:contain}
 .cq .strip-wrap .fig-src{margin-top:6px}
-/* 판 축소형: 인식 확인·채점 중 화면 */
+/* 판 축소형: 인식 확인, 채점 중 화면 */
 .board.compact{min-height:0;padding-bottom:36px}
 .board.compact .num{display:none}
 .board.compact .statement{margin-top:16px;font-size:21px;line-height:1.65;
   display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 
-/* ── 연습장 ── */
+/* 연습장 */
 .note{flex:1;display:flex;flex-direction:column;padding:40px var(--pad) 172px}
 .note-head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:14px}
 .note-head h2{font-size:20px;font-weight:700}
@@ -135,7 +135,7 @@ button{cursor:pointer;background:none;border:0}
 .preview .ph-sub{margin-top:8px;font-size:18px;line-height:1.6;color:var(--ink-soft);word-break:keep-all}
 .preview.filled{border:1.5px solid var(--rule);padding:0}
 .preview.filled img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top left;display:block}
-/* 2차: 1차 필기 미리보기를 눌러 고친다는 표시(12/6) */
+/* 2차: 1차 필기 미리보기를 눌러 고친다는 표시 */
 .preview .edit-cue{position:absolute;right:16px;top:16px;z-index:1;display:flex;align-items:center;gap:8px;padding:10px 16px;border-radius:999px;
   background:var(--ink);color:var(--chalk);font-size:17px;font-weight:700}
 .preview .edit-cue svg{width:18px;height:18px;stroke:currentColor;stroke-width:2.2;fill:none}
@@ -153,7 +153,7 @@ button{cursor:pointer;background:none;border:0}
 .status{margin-top:20px;font-size:18px;color:var(--ink-soft);font-variant-numeric:tabular-nums}
 .status strong{color:var(--ink);font-weight:700}
 
-/* 입력 칸 · 보조 버튼 */
+/* 입력 칸, 보조 버튼 */
 .field{flex:1;min-width:0;height:60px;border:1.5px solid var(--ink-soft);border-radius:12px;padding:0 18px;
   font-size:19px;background:var(--paper);outline:none}
 .field::placeholder{color:var(--ink-soft)}
@@ -162,7 +162,7 @@ button{cursor:pointer;background:none;border:0}
   font-size:19px;font-weight:700;color:var(--ink);background:var(--paper)}
 .btn-line:disabled{border-color:var(--rule);color:var(--ink-soft);cursor:default}
 
-/* 줄 직접 수정: 줄마다 번호 · 글 칸 · 삭제 */
+/* 줄 직접 수정: 줄마다 번호, 글 칸, 삭제 */
 .edit-lines li{grid-template-columns:44px 1fr auto;column-gap:12px;align-items:start;padding:10px 0}
 .edit-lines .n{padding-top:15px}
 .line-input{display:block;width:100%;min-height:56px;resize:none;overflow:hidden;border:1.5px solid var(--ink-soft);
@@ -187,7 +187,7 @@ button{cursor:pointer;background:none;border:0}
 .line-msg .text-btn{padding:10px 8px;margin-left:4px}
 .line-help{margin-top:12px;font-size:17px;font-weight:700;color:var(--ink)}
 
-/* ── 하단 주 버튼 ── */
+/* 하단 주 버튼 */
 .action{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:800px;z-index:20;
   background:var(--paper);padding:20px var(--pad) max(40px,env(safe-area-inset-bottom))}
 .btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;height:76px;
@@ -197,7 +197,7 @@ button{cursor:pointer;background:none;border:0}
 .btn:active:not(:disabled){filter:brightness(.94)}
 .btn:disabled{background:var(--rule);color:var(--ink-soft);cursor:default}
 
-/* ── 시작 ── */
+/* 시작 */
 .board.start{min-height:620px;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:72px}
 .start-top{margin-bottom:auto;padding-bottom:28px}
 .start-title{font-size:76px;line-height:1.15;color:var(--chalk);word-break:keep-all;text-wrap:balance}
@@ -206,7 +206,7 @@ button{cursor:pointer;background:none;border:0}
 .id-field{height:76px;font-size:28px;font-weight:700;padding:0 24px;width:100%;flex:none;letter-spacing:.02em}
 .id-help{margin-top:12px;font-size:17px;line-height:1.6;color:var(--ink-soft)}
 
-/* ── 필기 오버레이 ── */
+/* 필기 오버레이 */
 .canvas-full{position:fixed;inset:0;background:var(--paper);z-index:100;display:none;flex-direction:column}
 .canvas-full.active{display:flex}
 .canvas-toolbar{display:flex;gap:10px;align-items:center;padding:12px 20px;padding-top:max(12px,env(safe-area-inset-top));
@@ -229,7 +229,7 @@ button{cursor:pointer;background:none;border:0}
 .cq.no-toggle{cursor:default}
 .cq.no-toggle .cq-toggle{display:none}
 /* 필기 칸: 종이 비율 그대로(늘이지 않음), 아래로 길게. 쓰는 중에 종이가 밀리지 않도록 손으로는 넘기지 않고,
-   오른쪽 아래 '위로·아래로' 버튼으로만 넘긴다(12/6: 쓰다가 손바닥·손가락에 너무 쉽게 내려감). */
+   오른쪽 아래 '위로, 아래로' 버튼으로만 넘긴다. 손으로 넘기면 쓰다가 너무 쉽게 내려간다. */
 .draw-wrap{flex:1;position:relative;min-height:0;display:flex}
 .draw-area{flex:1;overflow-x:hidden;overflow-y:hidden;touch-action:none;cursor:crosshair;position:relative;overscroll-behavior:contain}
 .draw-area canvas{display:block;touch-action:none;background-color:#fff;background-repeat:repeat-y}
@@ -242,7 +242,7 @@ html.canvas-open,html.canvas-open body{overflow:hidden;overscroll-behavior:none}
 .page-nav button svg{width:22px;height:22px;stroke:currentColor;stroke-width:2.4;fill:none}
 .page-nav button:disabled{opacity:.35}
 .canvas-toolbar .tb-hint{font-size:14px;color:var(--ink-soft);margin-right:4px;flex:0 1 auto;min-width:0;text-align:right;line-height:1.35;word-break:keep-all}
-/* 세로로 든 태블릿처럼 폭이 좁으면 버튼 글자가 두 줄로 쪼개지던 문제(12/6): 버튼은 줄바꿈 없이 그대로 두고 안내 글이 줄어든다 */
+/* 폭이 좁으면 버튼 글자는 줄바꿈 없이 두고 안내 글을 줄인다 */
 .canvas-toolbar .tb{white-space:nowrap;flex-shrink:0}
 @media (max-width:640px){.canvas-toolbar .tb-hint{display:none}.canvas-toolbar{gap:8px;padding-left:12px;padding-right:12px}.canvas-toolbar .tb{padding:0 14px}}
 
@@ -252,10 +252,10 @@ html.canvas-open,html.canvas-open body{overflow:hidden;overscroll-behavior:none}
 .start-warn{margin-top:20px;font-size:17px;font-weight:700;color:var(--ink)}
 .dev-tools{margin-top:28px}
 
-/* ── 채점 중 ── */
+/* 채점 중 */
 .status.failed strong{display:block;font-size:24px;margin-bottom:6px}
 
-/* ── 결과 ── */
+/* 결과 */
 .headline{font-size:44px;line-height:1.25;color:var(--ink);margin-bottom:28px;word-break:keep-all}
 .result-lines li{grid-template-columns:44px 1fr auto;position:relative}
 .result-lines .ok{width:22px;height:22px;stroke:var(--ink-soft);stroke-width:2.2;fill:none;margin-left:16px}
@@ -300,14 +300,14 @@ html.canvas-open,html.canvas-open body{overflow:hidden;overscroll-behavior:none}
   display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:16px;line-height:1.6}
 .diag dt{font-weight:700;color:var(--ink-soft)}
 
-/* ── 해설 ── */
+/* 해설 */
 .sol-block{padding:20px 0;border-top:1px solid var(--rule)}
 .sol-block:last-child{border-bottom:1px solid var(--rule)}
 .sol-block h3{font-size:17px;font-weight:700;color:var(--ink-soft)}
 .sol-block p{margin-top:8px;font-size:24px;line-height:1.6;font-weight:700;word-break:keep-all;overflow-wrap:anywhere}
 .sol-block p.model{font-size:20px;font-weight:500;white-space:pre-wrap}
 
-/* ── 끝 ── */
+/* 끝 */
 .board.start.end-board{flex:1;min-height:0;padding-bottom:max(120px,14dvh)}
 .end-screen{height:100vh;height:100dvh;overflow:hidden}
 .board.start.end-head{min-height:0;padding-top:56px;padding-bottom:44px}
@@ -338,7 +338,7 @@ html.modal-open .end-note{overflow:hidden}
 .res-h{font-size:16px;font-weight:700;color:var(--ink-soft);margin-bottom:4px}
 .res-body .lines li{min-height:52px;font-size:20px}
 
-/* ── 개발용 홈·목록 (FIELD_MODE=false 전용) ── */
+/* 개발용 홈, 목록 (FIELD_MODE=false 전용) */
 .dev-head{padding:40px var(--pad) 20px;border-bottom:1px solid var(--rule)}
 .dev-head h1{font-size:28px;font-weight:800}
 .dev-head p{margin-top:6px;font-size:17px;color:var(--ink-soft)}
@@ -352,7 +352,7 @@ html.modal-open .end-note{overflow:hidden}
 .seg button[aria-pressed="true"]{border-color:var(--ink);color:var(--ink)}
 .back{font-size:17px;font-weight:700;color:var(--ink-soft);padding:8px 0;margin-bottom:8px;text-decoration:underline;text-underline-offset:5px}
 
-/* ── 낮은 화면(가로 1280×800, 휴대폰): 판 높이를 화면에 맞춰 줄이고, 입력·버튼은 줄이지 않고 내용은 스크롤 ──
+/* 낮은 화면(가로 1280×800, 휴대폰): 판 높이를 화면에 맞춰 줄이고, 입력, 버튼은 줄이지 않고 내용은 스크롤
    기준 기기(800×1280)는 이 블록에 걸리지 않아 위 값 그대로다. */
 .id-label,.id-field,.id-help,.note-head{flex-shrink:0}
 @media (max-height:1100px){
@@ -390,12 +390,12 @@ var HongsuCore = (function () {
     FIELD_MODE: true,
     SHOW_DIAGNOSTICS: false,
     MAX_ATTEMPTS: 2,
-    AFTER_SECOND: 'next',       // 2차 채점 뒤: 'next' 바로 다음 문항 | 'result' 결과 화면 | 'solution' 모범답안만
-    ENABLE_SOLUTION: false,     // false: 해설 버튼·화면 없음
+    AFTER_SECOND: 'next',       // 2차 채점 뒤: 'next' 바로 다음 문항, 'result' 결과 화면, 'solution' 모범답안만
+    ENABLE_SOLUTION: false,     // false: 해설 버튼, 화면 없음
     HINT_CARD_LABEL: '힌트 한 번 더',   // 1차 결과 화면의 작은 카드 글자(누르는 것이 아니다)
     HINT_LABEL: '무엇을 해야 할까요?',  // 힌트 화면(2차 질문)으로 가는 버튼 글자(한 줄로 바꿀 수 있다)
-    UNJUDGED_VIEW: 'explain',   // 기권·미완 1차 화면: 'explain'(경우를 나누어 안내, 12/4 용오 교수님 결정) | 'same'(일반 재시도와 같게)
-    GRADING_TIMEOUT_MS: 30000,  // 1차 채점을 기다리는 화면의 시간 제한(12/5 오세준: 답안 하나에 10~20초). 넘으면 '다시 시도' 또는 '다음 문제로'
+    UNJUDGED_VIEW: 'explain',   // 기권, 미완 1차 화면: 'explain'은 경우를 나누어 안내, 'same'은 일반 재시도와 같게
+    GRADING_TIMEOUT_MS: 30000,  // 1차 채점 대기 시간 제한 (보통 10~20초 걸린다). 넘으면 '다시 시도' 또는 '다음 문제로'
     PENDING_TIMEOUT_MS: 20000,  // '결과를 정리하고 있어요' 화면을 최대 이만큼만 보여 주고 끝 화면으로 넘어간다(채점이 끝난 문항만 표시)
     SHOW_AFFECTED_NOTE: true,   // true: 흐린 줄 밑에 '앞 줄 때문에 아직 보지 않았어요'를 작게 보여 줌
     MAX_LINES: 20,              // 인식 확인 화면의 줄 수 상한
@@ -403,11 +403,11 @@ var HongsuCore = (function () {
     EVENTS_ENDPOINT: '/lesson_events',
     BG_RETRIES: 3,                          // 2차 뒤에서 채점: 실패하면 자동으로 다시 보내는 횟수
     BG_BACKOFF_MS: [2000, 5000, 10000],     // 다시 보내기 전 기다리는 시간
-    // INV-R-08은 이번 적용에서 뺀다(자료에서는 지우지 않음). INV-R-G1이 새 8번째 문항이다.
+    // INV-R-08은 현장에서 빼고 INV-R-G1을 8번째로 쓴다
     LESSON_SEQUENCE: ['INV-R-01','INV-R-04','INV-R-03','INV-R-06','INV-R-07','INV-R-02','INV-R-05','INV-R-G1','INV-R-09','INV-R-10'],
-    // 질문(힌트)을 띄우는 코드: 수업안 12/5 문항 배치표의 '코드' 열(12/7 결정). 여기 없는 코드는 질문 없이 줄 표시만.
-    // 채점(모델이 붙이는 코드)은 그대로 — 예: 4·5·9번의 R6은 기록에 남고 학생 화면에는 줄 표시만 나온다.
-    // 이 표에 없는 문항만 서버 grade.allowed_codes(기준 판정표)를 쓴다.
+    // 질문(힌트)을 띄우는 코드. 수업안 문항 배치표의 '코드' 열이다. 여기 없는 코드는 줄 표시만 한다.
+    // 채점에서 붙는 코드는 그대로 기록된다. 예를 들어 4, 5, 9번의 R6은 기록에만 남는다.
+    // 이 표에 없는 문항은 서버의 allowed_codes를 쓴다.
     QUESTION_CODES: {
       'INV-R-01': ['R8'], 'INV-R-04': ['R10'], 'INV-R-03': ['R5', 'R1'], 'INV-R-06': ['R3', 'R7'], 'INV-R-07': ['R2'],
       'INV-R-02': ['R6'], 'INV-R-05': ['R11', 'R6', 'R7'], 'INV-R-G1': ['R4'], 'INV-R-09': ['R9', 'R7'], 'INV-R-10': ['R9']
@@ -437,8 +437,8 @@ var HongsuCore = (function () {
     return true;
   }
 
-  // 12/5 오세준 교수님: 채점 뒤 화면은 줄에서 정한다. 검토 요청(review_needed)·J·오류 코드는 화면을 고르는 데 쓰지 않고 기록만 한다.
-  // 정오 표시는 response_complete가 아니라 math_result_correct로 가른다(11/26): 틀린 줄이 없어도 최종 답이 틀렸으면 통과 화면이 아니다.
+  // 채점 뒤 화면은 줄로 정한다. review_needed, J, 오류 코드는 기록만 하고 화면을 고르는 데 쓰지 않는다.
+  // 통과는 math_result_correct로 가른다. 틀린 줄이 없어도 최종 답이 틀렸으면 통과가 아니다.
   // ① 틀린 줄 있음 → 줄 표시(⑥, 코드 없으면 ⑧) ② 틀린 줄 없이 끝까지 씀 → ⑤ ③ 틀린 줄 없이 덜 씀 → ⑫ ④ 풀이를 읽지 못함 → ⑬
   function hasOkLine(grade) { return ((grade && grade.steps) || []).some(function (s) { return s.status === 'ok'; }); }
 
@@ -447,9 +447,8 @@ var HongsuCore = (function () {
     if (st === 'not_attempted' || st === 'unreadable') return 'rewrite';
     var steps = grade.steps || [];
     var hasWrong = steps.some(function (s) { return s.status === 'wrong'; });
-    // 12/4 결정: 검토 요청(review_needed, 예: J만 애매함)은 서버에 기록만 하고, 통과 여부는 정답·틀린 줄로만 정한다.
     if (st === 'confirmed' && !hasWrong && grade.response_complete !== false && grade.stopped_midway !== true && hasOkLine(grade) &&
-        grade.math_result_correct !== false) return 'pass';   // 정오는 math_result_correct로(오세준 11/26): 최종 답이 틀렸으면 통과 아님
+        grade.math_result_correct !== false) return 'pass';
     return 'retry';
   }
 
@@ -516,8 +515,8 @@ var HongsuCore = (function () {
     for (var i = 0; i < steps.length; i++) {
       if (steps[i].status === 'wrong') {
         var c = steps[i].code;
-        // 12/6 교수님: 그 문항의 코드 목록에 없는 코드면 질문 없이 줄 표시만 한다.
-        // 목록은 수업안 표(CONFIG.QUESTION_CODES)가 먼저, 표에 없는 문항만 서버 allowed_codes (12/7)
+        // 그 문항의 코드 목록에 없는 코드면 질문 없이 줄 표시만 한다.
+        // 목록은 CONFIG.QUESTION_CODES를 먼저 보고, 없으면 서버 allowed_codes
         var pid = grade && grade.problem_id;
         var allowed = (pid && Object.prototype.hasOwnProperty.call(CONFIG.QUESTION_CODES, pid)) ? CONFIG.QUESTION_CODES[pid]
                     : (grade && grade.allowed_codes);
@@ -554,14 +553,14 @@ var HongsuCore = (function () {
              figures: (problem && Array.isArray(problem.figures)) ? problem.figures : [], lines: sol.lines, alt: sol.alt };
   }
   function verdictMark(kind) { return kind === 'pass' ? '○' : kind === 'unjudged' ? '–' : '×'; }
-  // 끝 화면 기준 풀이: 7번(INV-R-05)·10번(INV-R-10)은 허용 대안이 있어 한 줄을 덧붙인다.
+  // 끝 화면 기준 풀이: 7번(INV-R-05), 10번(INV-R-10)은 허용 대안이 있어 한 줄을 덧붙인다.
   var ALT_OK = { 'INV-R-05': true, 'INV-R-10': true };
   function solutionLines(pid, model) {
     var l = (model && model[pid]) ? model[pid].slice() : [];
     return { lines: l, alt: !!(l.length && ALT_OK[pid]) };
   }
 
-  // 기권(review_needed)·미완(응답이 중간에 끊김) 이고 틀린 줄 표시가 없는 채점. 틀린 줄이 있으면 null(일반 재시도).
+  // 기권(review_needed), 미완(응답이 중간에 끊김) 이고 틀린 줄 표시가 없는 채점. 틀린 줄이 있으면 null(일반 재시도).
   function unjudgedKind(grade) {
     var steps = (grade && grade.steps) || [];
     if (steps.some(function (s) { return s.status === 'wrong'; })) return null;
@@ -569,14 +568,14 @@ var HongsuCore = (function () {
     if (!hasOkLine(grade)) return 'abstain';   // 읽을 수 있는 줄이 하나도 없다(기권 판정이 같은 풀이에서 갈려도 화면은 줄로 정한다)
     return null;
   }
-  // 끝 화면에 저장하는 판정: 통과 'pass' / 틀림 'retry' / 미완·기권 'unjudged'(학생 잘못이 아니라 –로 따로 표시)
+  // 끝 화면에 저장하는 판정: 통과 'pass' / 틀림 'retry' / 미완, 기권 'unjudged'(학생 잘못이 아니라서 따로 표시)
   function resultKind(grade) {
     var k = classifyResult(grade);
     return (k === 'retry' && unjudgedKind(grade)) ? 'unjudged' : k;
   }
 
-  // 기록용 결과 상태 (lesson_events.result_status): 일반 재시도와 미완·기권 재시도를 구분한다.
-  // pass(통과) | retry(틀린 줄로 재시도) | incomplete(미완) | abstain(기권) | rewrite(백지·판독 불가)
+  // 기록용 결과 상태 (lesson_events.result_status): 일반 재시도와 미완, 기권 재시도를 구분한다.
+  // pass(통과) | retry(틀린 줄로 재시도) | incomplete(미완) | abstain(기권) | rewrite(백지, 판독 불가)
   function resultStatus(grade) {
     var kind = classifyResult(grade);
     if (kind !== 'retry') return kind;
@@ -595,7 +594,7 @@ var HongsuCore = (function () {
     var headline, message;
     var unj = (kind === 'retry' && attempt < CONFIG.MAX_ATTEMPTS) ? unjudgedKind(grade) : null;
     var explainMode = (cfg.UNJUDGED_VIEW !== undefined ? cfg : CONFIG).UNJUDGED_VIEW === 'explain';
-    // 마지막 차수의 결과(통과·오답)에는 머리말도 안내 문장도 붙이지 않는다: 줄과 표시만 보여 준다.
+    // 마지막 차수의 결과(통과, 오답)에는 머리말도 안내 문장도 붙이지 않는다: 줄과 표시만 보여 준다.
     var quiet = kind !== 'rewrite' && attempt >= CONFIG.MAX_ATTEMPTS;
     if (quiet) {
       headline = '';
@@ -740,7 +739,7 @@ var HongsuCore = (function () {
     } catch (e) { return false; }
   }
 
-  // ── 보낼 기록 보관함 (12/5): 서버가 DB에 저장했다고 답한 것만 지운다. 학생이 바뀌거나 교사용 초기화를 해도 지우지 않는다.
+  // 보낼 기록 보관함. 서버가 DB에 저장했다고 답한 것만 지운다. 학생이 바뀌거나 교사용 초기화를 해도 지우지 않는다.
   var OUTBOX_KEY = 'hongsu.outbox';
   function outboxRead(storage, key) {
     try {
@@ -782,7 +781,7 @@ var HongsuCore = (function () {
   // 다시 보내기 간격: 처음엔 짧게, 실패가 이어지면 길게(최대 1분). 수업 중 복구되면 1분 안에 따라잡는다.
   var RETRY_MS = [2000, 5000, 15000, 30000, 60000];
   function retryDelay(n) { return RETRY_MS[Math.min(Math.max(n, 0), RETRY_MS.length - 1)]; }
-  // 다시 보내도 결과가 같은 요청 오류(형식·문항 없음 등). 429(잠시 막힘)와 5xx는 다시 보낸다.
+  // 다시 보내도 결과가 같은 요청 오류(형식, 문항 없음 등). 429(잠시 막힘)와 5xx는 다시 보낸다.
   function isPermanentHttpError(status) { return status >= 400 && status < 500 && status !== 408 && status !== 429; }
 
   async function postEvent(fetchFn, endpoint, ev) {
@@ -838,7 +837,7 @@ var HongsuCore = (function () {
 </head>
 <body>
 
-<!-- ══════ 시작 ══════ -->
+<!-- 시작 -->
 <div id="s-start" class="screen">
   <section class="board start" aria-label="시작">
     <div class="start-top">
@@ -860,7 +859,7 @@ var HongsuCore = (function () {
   </div>
 </div>
 
-<!-- ══════ 개발용 홈 (FIELD_MODE=false) ══════ -->
+<!-- 개발용 홈 (FIELD_MODE=false) -->
 <div id="s-home" class="screen">
   <header class="dev-head">
     <h1>개발용 문항 보기</h1>
@@ -876,7 +875,7 @@ var HongsuCore = (function () {
   </div>
 </div>
 
-<!-- ══════ 개발용 문항 목록 (FIELD_MODE=false) ══════ -->
+<!-- 개발용 문항 목록 (FIELD_MODE=false) -->
 <div id="s-list" class="screen">
   <header class="dev-head">
     <button class="back" type="button" onclick="go('home')">뒤로</button>
@@ -887,7 +886,7 @@ var HongsuCore = (function () {
   <div class="dev-body" id="list-items"></div>
 </div>
 
-<!-- ══════ 문항 ══════ -->
+<!-- 문항 -->
 <div id="s-problem" class="screen">
   <section class="board board-host" aria-label="문제"></section>
   <section class="note" aria-label="내 풀이">
@@ -907,7 +906,7 @@ var HongsuCore = (function () {
   </div>
 </div>
 
-<!-- ══════ 필기 (전체 화면) ══════ -->
+<!-- 필기 (전체 화면) -->
 <div id="s-canvas" class="canvas-full" role="dialog" aria-label="풀이 쓰기">
   <div class="canvas-toolbar">
     <button class="tb tb-done" type="button" onclick="closeCanvas()">완료</button>
@@ -940,7 +939,7 @@ var HongsuCore = (function () {
   </div>
 </div>
 
-<!-- ══════ 인식 확인 ══════ -->
+<!-- 인식 확인 -->
 <div id="s-ocr" class="screen">
   <section class="board compact board-host" aria-label="문제"></section>
   <section class="note" aria-label="읽은 풀이">
@@ -971,7 +970,7 @@ var HongsuCore = (function () {
   </div>
 </div>
 
-<!-- ══════ 채점 중 ══════ -->
+<!-- 채점 중 -->
 <div id="s-grading" class="screen">
   <section class="board compact board-host" aria-label="문제"></section>
   <section class="note" aria-live="polite">
@@ -991,7 +990,7 @@ var HongsuCore = (function () {
   </div>
 </div>
 
-<!-- ══════ 결과 ══════ -->
+<!-- 결과 -->
 <div id="s-result" class="screen">
   <section class="board compact board-host" aria-label="문제"></section>
   <section class="note" aria-label="채점 결과">
@@ -1006,7 +1005,7 @@ var HongsuCore = (function () {
   </div>
 </div>
 
-<!-- ══════ 힌트 ══════ -->
+<!-- 힌트 -->
 <div id="s-hint" class="screen">
   <section class="board compact board-host" aria-label="문제"></section>
   <section class="note" aria-label="힌트"><div id="hint-body"></div></section>
@@ -1015,7 +1014,7 @@ var HongsuCore = (function () {
   </div>
 </div>
 
-<!-- ══════ 해설 ══════ -->
+<!-- 해설 -->
 <div id="s-solution" class="screen">
   <section class="board compact board-host" aria-label="문제"></section>
   <section class="note" aria-label="해설">
@@ -1030,7 +1029,7 @@ var HongsuCore = (function () {
   </div>
 </div>
 
-<!-- ══════ 끝 ══════ -->
+<!-- 끝 -->
 <div id="s-pending" class="screen">
   <section class="board start end-board" aria-label="정리 중">
     <h1 class="start-title" id="pending-title">결과를 정리하고 있어요.</h1>
@@ -1038,7 +1037,7 @@ var HongsuCore = (function () {
   </section>
 </div>
 
-<!-- ══════ 끝 (제출 마침 + 전체 결과) ══════ -->
+<!-- 끝 (제출 마침 + 전체 결과) -->
 <div id="s-end" class="screen end-screen">
   <section class="board start end-head" aria-label="끝">
     <h1 class="start-title potato" id="end-title">수고하셨습니다</h1>
@@ -1092,7 +1091,7 @@ const app = {
   unit: '전체',      // 개발용 목록 필터
 };
 
-HongsuCore.applyDevOverrides(app.flags, CFG);  // ?dev=1 일 때만 시안용 after2·sol 적용
+HongsuCore.applyDevOverrides(app.flags, CFG);  // ?dev=1 일 때만 시안용 after2, sol 적용
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c =>
@@ -1101,15 +1100,15 @@ function esc(s) {
 
 function currentProblem() { return app.items[app.seqIndex] || null; }
 
-// 저장 키 (progress·events는 core 기본값)
+// 저장 키 (progress, events는 core 기본값)
 const STORE = { progress: undefined, events: undefined, queue: 'hongsu.queue', results: 'hongsu.results', outbox: 'hongsu.outbox' };
 
-// ─── API: 같은 서버 ───
+// API: 같은 서버
 async function apiFetch(path, opts) {
   return fetch(API + path, opts);
 }
 
-// ─── 진행 상태 · 이벤트 ───
+// 진행 상태, 이벤트
 function persist(phase) {
   app.phase = phase;
   if (!CFG.FIELD_MODE) return;  // 개발용 화면은 복구하지 않는다
@@ -1219,7 +1218,7 @@ function recordGradeIfUnsaved(d, ctx) {
   sendEvent('grade_record', Object.assign({ answer_id: d.answer_id, extra: { grade: d } }, ctx));
 }
 
-// 교사용: 아직 서버에 못 보낸 기록 수 (개발 화면·시작 화면 아래 작은 글씨)
+// 교사용: 아직 서버에 못 보낸 기록 수 (개발 화면, 시작 화면 아래 작은 글씨)
 async function pendingRecordCounts() {
   let imgs = 0;
   try { imgs = ((await imgTx('readonly', s => s.getAll())) || []).length; } catch (e) { imgs = 0; }
@@ -1260,7 +1259,7 @@ function downloadEvents() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// 제출·채점·저장 버튼은 app.busy 동안 모두 막는다.
+// 제출, 채점, 저장 버튼은 app.busy 동안 모두 막는다.
 const BUSY_BUTTONS = ['btn-start', 'btn-grade', 'grading-retry', 'result-primary', 'result-solution', 'solution-primary'];
 function setBusy(on) {
   app.busy = on;
@@ -1272,7 +1271,7 @@ function setBusy(on) {
   });
 }
 
-// ─── 네비게이션 ───
+// 네비게이션
 function go(screen) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   document.getElementById('s-' + screen).classList.add('active');
@@ -1281,12 +1280,12 @@ function go(screen) {
   if (screen === 'list') loadList();
 }
 
-// ─── 판: 진행 눈금 · 문항 표기 · 큰 번호 · 지문 ───
+// 판: 진행 눈금, 문항 표기, 큰 번호, 지문
 // firstAppearance=true 이면 문항 화면의 큰 번호만 감자체로(문항이 처음 뜰 때만).
-// 다른 화면(인식 확인·채점 중·결과·해설)의 판은 언제나 Pretendard 800 번호로 그린다.
+// 다른 화면(인식 확인, 채점 중, 결과, 해설)의 판은 언제나 Pretendard 800 번호로 그린다.
 // 문항의 그림. 서버가 figure_image(묶음 한 장, 기호 포함)를 주면 그것을, 아니면 figures([{label, url}] 또는 [{label, path}])를 2x2로 그린다.
-// figure_source(출처)는 그림 아래에 한 줄. 모두 esc()를 거친다.
-// 12/6 문항지: 발문 아래 함숫값 표와 제시된 학생 풀이(①~⑥)
+// figure_source(출처)는 그림 아래에 한 줄. 모두 esc를 거친다.
+// 발문 아래 함숫값 표와 제시된 학생 풀이(①~⑥)
 function extrasHtml(problem) {
   if (!problem) return '';
   let h = '';
@@ -1310,7 +1309,7 @@ function extrasHtml(problem) {
 function figuresHtml(problem) {
   const src = problem && problem.figure_source ? `<p class="fig-src">${esc(problem.figure_source)}</p>` : '';
   if (problem && problem.figure_image) {
-    // 12/7: 묶음 그림(2x2)을 네 칸으로 잘라 한 줄(1x4)로 — 필기판 위 문항 띠(cqFiguresHtml)와 같은 방식
+    // 묶음 그림(2x2)을 네 칸으로 잘라 한 줄(1x4)로. cqFiguresHtml과 같은 방식
     const url = esc(problem.figure_image), labels = ['ㄱ', 'ㄴ', 'ㄷ', 'ㄹ'], pos = ['0% 0%', '100% 0%', '0% 100%', '100% 100%'];
     return '<div class="figs row4" role="group" aria-label="그래프 ㄱ, ㄴ, ㄷ, ㄹ">' + pos.map((ps, i) =>
       `<span class="tile" role="img" aria-label="그래프 ${labels[i]}" style="background-image:url('${url}');background-position:${ps}"></span>`).join('') +
@@ -1352,8 +1351,8 @@ function redrawBoard(label) {
   renderBoard(currentProblem(), app.seqIndex, app.items.length, app.attempt, { firstAppearance: false, label: label });
 }
 
-// ─── 시작 · 문항 불러오기 · 복구 ───
-// 시작 판: 빈 진행 눈금(문항 수만큼, 현재 칸 없음). 날짜는 보여 주지 않는다(12/5)
+// 시작, 문항 불러오기, 복구
+// 시작 판: 빈 진행 눈금(문항 수만큼, 현재 칸 없음). 날짜는 보여 주지 않는다
 function renderStartBoard(total) {
   const t = document.getElementById('start-ticks');
   t.innerHTML = '<i></i>'.repeat(total);
@@ -1386,7 +1385,7 @@ async function loadLesson() {
   return false;
 }
 
-// ─── 연구 ID 자동 배정 (12/7) ───
+// 연구 ID 자동 배정
 // 시작할 때 서버가 다음 번호(S001, S002 …)를 매긴다. 학생과 ID를 맞출 필요가 없어 화면에는 보이지 않는다.
 // 서버에 닿지 않으면 태블릿이 만든 임시 번호(T-…)로 수업을 이어 가고, 연결되면 서버 번호를 받아 그 짝을
 // id_assigned 이벤트와 서버 student_ids 표에 남긴다(수업 중의 기록은 임시 번호 그대로).
@@ -1503,7 +1502,7 @@ function resume() {
   openProblem(t.seq_index, t.attempt, { firstAppearance: false });
 }
 
-// ─── 교사용 초기화: ?reset=1, 또는 시작·끝 제목이나 판 위 '문항 i / N' 줄 5회 연속 탭 ───
+// 교사용 초기화: ?reset=1, 또는 시작, 끝 제목이나 판 위 '문항 i / N' 줄 5회 연속 탭
 // 문항 진행 중이면 그 문항 ID를 함께 남긴다(loadLesson 뒤에 불러야 문항을 찾는다).
 function teacherReset() {
   const p = HongsuCore.loadProgress(localStorage, STORE.progress) || {};
@@ -1513,7 +1512,7 @@ function teacherReset() {
   app.session++;
   ocrToken++;
   clearInterval(gradingTimer);
-  // 교사용 초기화도 남은 뒤쪽 채점과 보낼 기록 보관함은 지우지 않는다(학생 답안·AI 결과가 빠지지 않게).
+  // 교사용 초기화도 남은 뒤쪽 채점과 보낼 기록 보관함은 지우지 않는다(학생 답안, AI 결과가 빠지지 않게).
   app.results = {};
   clearInterval(pendingTimer);
   HongsuCore.clearProgress(localStorage, STORE.results);
@@ -1546,13 +1545,13 @@ function teacherResetFlow() {
   return true;
 }
 
-// 판 위 '문항 i / N · …' 줄을 탭하면 같은 5회 탭으로 센다(목록 링크는 제외).
+// 판 위 '문항 i / N, …' 줄을 탭하면 같은 5회 탭으로 센다(목록 링크는 제외).
 function onBoardTap(e) {
   if (!e.target.closest('.meta') || e.target.closest('.meta-link')) return;
   onLogoTap();
 }
 
-// ─── 개발용 홈 (FIELD_MODE=false) ───
+// 개발용 홈 (FIELD_MODE=false)
 async function loadHome() {
   const resp = await apiFetch('/admin/problems');
   const d = await resp.json();
@@ -1563,7 +1562,7 @@ async function loadHome() {
     </button>`).join('');
 }
 
-// ─── 개발용 문항 목록 ───
+// 개발용 문항 목록
 async function loadList() {
   const u = app.unit === '전체' ? '' : '?unit=' + encodeURIComponent(app.unit);
   const resp = await apiFetch('/admin/problems' + u);
@@ -1581,8 +1580,8 @@ async function loadList() {
     </button>`).join('');
 }
 
-// ─── 문항 ───
-// 새 문항·고쳐 풀기·다시 쓰기 모두 여기로 온다. 필기와 인식 결과는 비운다.
+// 문항
+// 새 문항, 고쳐 풀기, 다시 쓰기 모두 여기로 온다. 필기와 인식 결과는 비운다.
 function openProblem(seqIndex, attempt, opts) {
   app.seqIndex = seqIndex;
   app.attempt = attempt;
@@ -1591,9 +1590,9 @@ function openProblem(seqIndex, attempt, opts) {
   app.rows = [];
   app.photoB64 = null;
   app.inkOpened = false;
-  // 새 문항이 뜰 때(재시도·다시 쓰기 아님) 힌트 사용 여부와 1차 풀이 참고를 지운다.
+  // 새 문항이 뜰 때(재시도, 다시 쓰기 아님) 힌트 사용 여부와 1차 풀이 참고를 지운다.
   if (opts && opts.firstAppearance) { app.hintUsed = false; app.retryRef = null; }
-  // 고쳐 풀기(keepInk): 1차 필기를 남겨 그 위에서 고친다. 빈 화면에서 처음부터 다시 쓰지 않게 한다(12/5 오세준 3).
+  // 고쳐 풀기(keepInk): 1차 필기를 남겨 그 위에서 고친다. 빈 화면에서 처음부터 다시 쓰지 않게 한다.
   if (!(opts && opts.keepInk)) {
     strokes = [];
     if (drawCtx) clearCanvasPixels();
@@ -1629,7 +1628,7 @@ function renderRetryRef() {
 }
 
 function backToProblem() {
-  // 12/7: 인식 화면에서 '다시 쓰기'(필기판으로 돌아감). after: 인식 실패 화면에서 눌렀는지, 읽은 줄을 보고 눌렀는지
+  // 인식 화면에서 '다시 쓰기'(필기판으로 돌아감). after: 인식 실패 화면에서 눌렀는지, 읽은 줄을 보고 눌렀는지
   try { logEvent('ocr_rewrite', { extra: { ocr_id: app.ocrId || null,
     after: !document.getElementById('ocr-error').hidden ? 'failed' : (!document.getElementById('ocr-edit').hidden ? 'read' : 'loading') } }); } catch (e) { /* 기록은 흐름을 막지 않는다 */ }
   ocrToken++;  // 읽는 중이던 응답은 버린다
@@ -1638,7 +1637,7 @@ function backToProblem() {
   go('problem');
 }
 
-// 2차: 노트를 한 번도 열지 않았으면 큰 버튼은 '풀이 고치기'(노트 열기). 한 번 열었다 닫으면 '제출하기'(12/6)
+// 2차: 노트를 한 번도 열지 않았으면 큰 버튼은 '풀이 고치기'(노트 열기). 한 번 열었다 닫으면 '제출하기'
 function needsEditFirst() { return app.attempt > 1 && !app.inkOpened && strokes.length > 0; }
 function problemPrimary() {
   if (strokes.length === 0 || needsEditFirst()) openCanvas();
@@ -1647,13 +1646,13 @@ function problemPrimary() {
 const ICON_PEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>';
 const ICON_UP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 
-// ─── 캔버스 (S Pen 필기) ───
+// 캔버스 (S Pen 필기)
 let drawCtx = null;
 let strokes = [];       // [{points, tool, color, width}]
 let currentStroke = null;
 let currentTool = 'pen'; // 'pen' | 'eraser'
 let isDrawing = false;
-// 필기 과정 기록: 지우개·되돌리기·전체 지우기로 사라지는 내용까지 남긴다(12/6: 틀리거나 방향을 바꾼 풀이 과정을 저장).
+// 필기 과정 기록: 지우개, 되돌리기, 전체 지우기로 사라지는 내용까지 남긴다. 틀리거나 방향을 바꾼 과정도 연구에 쓴다.
 // 제출할 때 한 번 'canvas_process' 이벤트로 내보내고 비운다. 점은 정수 좌표로 줄여 저장한다.
 let canvasLog = [], canvasT0 = 0, canvasPenDown = 0;
 function packPoints(pts) {
@@ -1697,7 +1696,7 @@ function initCanvas() {
   const c = document.getElementById('draw-canvas');
   c.width = CANVAS_W;
   c.height = CANVAS_H;
-  // (12/6) desynchronized 설정은 갤럭시탭 크롬에서 쓰는 동안 획이 화면에 안 보여 뺐다
+  // desynchronized 설정은 갤럭시탭 크롬에서 쓰는 동안 획이 화면에 안 보여 뺐다
   drawCtx = c.getContext('2d');
   clearCanvasPixels();
 
@@ -1710,7 +1709,7 @@ function initCanvas() {
   c.addEventListener('pointermove', moveEraserRing);
   c.addEventListener('pointerdown', moveEraserRing);
   c.addEventListener('pointerleave', hideEraserRing);
-  // 펜·손이 연습장 위에서 움직일 때 브라우저가 화면을 끌어 올리거나 내리지 못하게 막는다(버튼은 그대로 눌림)
+  // 펜, 손이 연습장 위에서 움직일 때 브라우저가 화면을 끌어 올리거나 내리지 못하게 막는다(버튼은 그대로 눌림)
   const sc = document.getElementById('s-canvas');
   const block = e => { if (!e.target.closest('button, a, summary, details, input')) e.preventDefault(); };
   sc.addEventListener('touchstart', block, { passive: false });
@@ -1726,8 +1725,8 @@ function pickRuleGap() {
   RULE_GAP = Math.round(Math.min(160, Math.max(70, 64 / scale)));
 }
 
-// 노트 줄은 필기 캔버스에 그리지 않고 캔버스 바탕(CSS)으로 깐다. 지우개가 줄까지 지우지 않게(12/6).
-// 서버로 보내는 그림에는 exportInk에서 흰 바탕 + 줄 + 필기 순서로 합쳐 예전과 같은 모양으로 보낸다.
+// 노트 줄은 필기 캔버스에 그리지 않고 캔버스 바탕(CSS)으로 깐다. 지우개가 줄까지 지우지 않게.
+// 서버로 보내는 그림은 exportInk에서 흰 바탕, 줄, 필기 순서로 합친다.
 function clearCanvasPixels() {
   if (!strokes.length) pickRuleGap();   // 이미 쓴 필기가 있으면 줄 간격을 바꾸지 않는다
   drawCtx.globalCompositeOperation = 'source-over';
@@ -1777,7 +1776,7 @@ function openCanvas() {
     figs.className = strip ? 'figs strip-wrap' : 'figs';
     figs.innerHTML = strip;
   }
-  // 표·제시 풀이가 있는 문항(1·3번)은 풀 때 꼭 봐야 하므로 펼친 채로 연다(그림 문항은 접힌 채)
+  // 표, 제시 풀이가 있는 문항(1, 3번)은 풀 때 꼭 봐야 하므로 펼친 채로 연다(그림 문항은 접힌 채)
   const pp = currentProblem();
   setCanvasQuestionExpanded(!!(pp && ((pp.table && pp.table.length) || (pp.given_steps && pp.given_steps.length))));
   if (!drawCtx) initCanvas();
@@ -1817,7 +1816,7 @@ function setCanvasQuestionExpanded(on) {
   document.getElementById('canvas-question-toggle').textContent = on ? '접기' : '펼치기';
 }
 
-// 펼칠 것이 없으면(그림 없음 + 접힌 상태에서 글이 다 보임) 펼치기 버튼을 숨기고 눌러도 아무 일 없게(12/6)
+// 펼칠 것이 없으면(그림 없음 + 접힌 상태에서 글이 다 보임) 펼치기 버튼을 숨기고 눌러도 아무 일 없게
 function updateCqToggle() {
   const el = document.getElementById('canvas-question');
   if (!el) return;
@@ -1837,7 +1836,7 @@ function toggleCanvasQuestion(e) {
   requestAnimationFrame(() => fitCanvas());
 }
 
-// 가로·세로를 같은 비율로 맞춘다(예전에는 화면 높이에 맞춰 세로로 눌려 줄 간격이 좁고 글씨가 찌그러졌다)
+// 가로, 세로를 같은 비율로 맞춘다. 화면 높이에 맞추면 글씨가 세로로 눌린다.
 function fitCanvas() {
   const c = document.getElementById('draw-canvas');
   const area = c.parentElement;
@@ -1875,7 +1874,7 @@ function setTool(tool) {
 }
 
 const ERASER_W = 40;   // 지우개 굵기(캔버스 단위)
-// 펜 굵기: 누르는 힘과 상관없이 화면에서 늘 같은 굵기(약 2.6px). 힘을 빼면 획이 가늘어져 흐리고 들쭉날쭉하던 문제(12/6)
+// 펜 굵기는 누르는 힘과 상관없이 화면에서 약 2.6px. 힘에 따르면 획이 흐리고 들쭉날쭉해진다.
 const PEN_SCREEN_PX = 2.6;
 function penWidth() {
   const k = document.getElementById('draw-canvas').getBoundingClientRect().width / CANVAS_W || 0.5;
@@ -1928,7 +1927,7 @@ function getCanvasPos(e) {
 }
 
 // 손가락: 하나는 쓰기. 두 손가락 이상이 닿으면 아무것도 하지 않고, 첫 손가락으로 막 시작한 선은 지운다
-// (엄지·검지를 같이 대고 밀 때 직선이 줄줄 생기던 문제). 손으로는 종이를 넘기지 않는다(버튼으로만). 한 포인터만 받는다.
+// (엄지와 검지를 같이 대고 밀면 직선이 생기기 때문). 손으로는 종이를 넘기지 않는다(버튼으로만). 한 포인터만 받는다.
 const touches = new Map();   // pointerId -> {x, y}
 let gesture = null;          // 두 손가락 넘기기 중: { y: 이전 평균 y }
 let drawPointer = null;
@@ -2122,7 +2121,7 @@ function handleFileFallback(event) {
   event.target.value = '';
 }
 
-// ─── OCR ───
+// OCR
 let ocrToken = 0;  // 다시 쓰기로 나간 뒤 늦게 온 응답을 버리기 위한 번호
 
 function setOcrView(mode) {  // 'loading' | 'result' | 'error'
@@ -2152,7 +2151,7 @@ async function doOcr() {
     const resp = await apiFetch('/ocr', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      // student_id·problem_id·attempt: 서버가 원본 이미지를 ocr_images에 남길 때 쓴다
+      // student_id, problem_id, attempt: 서버가 원본 이미지를 ocr_images에 남길 때 쓴다
       body: JSON.stringify(img),
     });
     d = await resp.json();
@@ -2175,26 +2174,26 @@ async function doOcr() {
   if (steps.length) { renderRows(); setOcrView('result'); }
   else {
     setOcrView('error');
-    // 12/7: 학생이 '글씨를 읽지 못했어요'를 봤다는 기록. 그 이미지는 ocr_images에 ocr_id로 남는다
+    // 학생이 '글씨를 읽지 못했어요'를 봤다는 기록. 그 이미지는 ocr_images에 ocr_id로 남는다
     try { logEvent('ocr_failed', { extra: { ocr_id: app.ocrId || null,
       reason: !d ? 'no_response' : (d.error ? 'error' : 'no_lines') } }); } catch (e) { /* 기록은 흐름을 막지 않는다 */ }
   }
 }
-// 12/7: 인식 실패 화면에서 '다시 시도'(같은 그림을 다시 읽음)
+// 인식 실패 화면의 '다시 시도'. 같은 그림을 다시 읽는다.
 function retryOcr() {
   try { logEvent('ocr_retry', { extra: { ocr_id: app.ocrId || null } }); } catch (e) { /* 기록은 흐름을 막지 않는다 */ }
   doOcr();
 }
 
-// ─── 줄 직접 수정 ───
+// 줄 직접 수정
 let undoState = null, undoTimer = null;
 
 function canGrade() {
   return !app.busy && !document.getElementById('ocr-edit').hidden && app.rows.some(r => r.text.trim());
 }
 
-// ─── 기호 입력(태블릿 자판에 없는 ⁻¹ √ 등) ───
-// 12/6: 이 단원(역함수·합성함수) 문항과 인식 표기 규칙에 맞춰 자주 쓰는데 자판으로 치기 어려운 것만
+// 기호 입력(태블릿 자판에 없는 ⁻¹ √ 등)
+// 이 단원에서 자주 쓰는데 자판으로 치기 어려운 것만
 const SYMBOLS = ['⁻¹', '²', '√', '/', '∘', '|', '≤', '≥', '≠', '×', '∴', '→'];
 let lastLineInput = null;
 (function buildSymbols() {
@@ -2231,16 +2230,16 @@ function updateGradeState() {
 
 function autosize(ta) { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; }
 
-// 보기용 표기: 인식 결과의 f^(-1)을 화면에서만 f⁻¹로 보여 준다(12/6). 채점·기록에 들어가는 글은 원래 그대로.
+// 보기용 표기: 인식 결과의 f^(-1)을 화면에서만 f⁻¹로 보여 준다. 채점, 기록에 들어가는 글은 원래 그대로.
 // 고친 줄도 화면의 ⁻¹을 다시 ^(-1)로 되돌려 저장한다(원래 글에 ^ 지수가 있던 줄만).
-// 보기용: 발문 속 소문항 (1) (2) … 와 ① ② … 를 줄을 바꿔 보여 준다(12/6). 원문은 그대로 둔다.
+// 보기용: 발문 속 소문항 (1) (2) … 와 ① ② … 를 줄을 바꿔 보여 준다. 원문은 그대로 둔다.
 // 앞뒤가 띄어 쓴 소문항 번호만 바꾼다(f(1), ①~⑥ 같은 것은 그대로).
 function statementLines(t) {
   return String(t == null ? '' : t)
     .replace(/\s+\((\d{1,2})\)\s+/g, '\n($1) ')
     .replace(/\s+([①-⑳])\s+/g, '\n$1 ');
 }
-// 보기용: 발문 속 ⅓ 같은 분수 글자를 위아래로 쌓은 분수로 보여 준다(12/6). 원문은 그대로 둔다.
+// 보기용: 발문 속 ⅓ 같은 분수 글자를 위아래로 쌓은 분수로 보여 준다. 원문은 그대로 둔다.
 const VULGAR_FRAC = /[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒]/g;
 function fracHtml(ch) {
   const [n, d] = ch.normalize('NFKD').split('\u2044');
@@ -2249,14 +2248,14 @@ function fracHtml(ch) {
 function fracPair(n, d) {
   return `<span class="frac" role="math" aria-label="${d}분의 ${n}"><span class="fn">${n}</span><span class="fd">${d}</span></span>`;
 }
-// 1/2, 1/26 처럼 숫자/숫자, 1/f(8) 처럼 숫자/함수값을 위아래 분수로(12/6)
+// 1/2, 1/26 처럼 숫자/숫자, 1/f(8) 처럼 숫자/함수값을 위아래 분수로
 const SLASH_FRAC = /(^|[^\w)])(\d+)\/(\d+|[a-zA-Z](?:⁻¹)?\([^()\s]*\))/g;
 function statementHtml(t) {
   // 분수가 든 식 덩어리(띄어쓰기 사이)는 줄이 중간에 끊기지 않게 묶는다
   return radHtml(esc(statementLines(t)).replace(/[^\s]*(?:[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅐⅛⅜⅝⅞⅑⅒]|\d\/[\w])[^\s]*/g,
     w => `<span class="nw">${w.replace(VULGAR_FRAC, fracHtml).replace(SLASH_FRAC, (m, pre, n, d) => pre + fracPair(n, d))}</span>`));
 }
-// 보기용(12/7): √(1+x) → 근호 위에 가로선을 덮은 모양(문항지처럼). 괄호 짝을 찾아 안쪽만 덮고, 원문은 그대로 둔다.
+// 보기용: √(1+x) → 근호 위에 가로선을 덮은 모양(문항지처럼). 괄호 짝을 찾아 안쪽만 덮고, 원문은 그대로 둔다.
 function radHtml(h) {
   let out = '', i = 0;
   for (;;) {
@@ -2272,15 +2271,15 @@ function radHtml(h) {
     i = j + 1;
   }
 }
-// 보기용(12/7): 끝 화면 기준 풀이 한 줄. a/3, −2/a, (x−3)/a, 1/f(8) 같은 '/' 분수와 ⅓ 같은 분수 글자를 쌓은 분수로,
-// √(…)는 근호 가로선으로. 분자·분모는 괄호 묶음, 또는 숫자·영문자(뒤에 ⁻¹·(…) 가능). 괄호 묶음은 겉 괄호를 뗀다. 원문은 그대로.
+// 보기용: 끝 화면 기준 풀이 한 줄. a/3, −2/a, (x−3)/a, 1/f(8) 같은 '/' 분수와 ⅓ 같은 분수 글자를 쌓은 분수로,
+// √(…)는 근호 가로선으로. 분자, 분모는 괄호 묶음, 또는 숫자, 영문자(뒤에 ⁻¹, (…) 가능). 괄호 묶음은 겉 괄호를 뗀다. 원문은 그대로.
 const SOL_FRAC = /(\([^()]+\)|[0-9A-Za-z]+(?:⁻¹)?(?:\([^()\s]*\))?)\/(\([^()]+\)|[0-9A-Za-z]+(?:⁻¹)?(?:\([^()\s]*\))?)/g;
 function mathHtml(t) {
   const strip = x => /^\([^()]+\)$/.test(x) ? x.slice(1, -1) : x;
   return radHtml(esc(String(t == null ? '' : t)).replace(VULGAR_FRAC, fracHtml)
     .replace(SOL_FRAC, (m, n, d) => fracPair(strip(n), strip(d))));
 }
-// 12/6 추가: x^2 → x², y^10 → y¹⁰, ^(-2) → ⁻² 처럼 숫자 지수도 화면에서만 위첨자로. 저장은 다시 ^ 꼴로 되돌린다.
+// x^2, y^10, ^(-2) 같은 숫자 지수도 화면에서만 위첨자로 보여 준다. 저장은 다시 ^ 꼴로 되돌린다.
 const SUP = { '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' };
 const UNSUP = Object.fromEntries(Object.entries(SUP).map(([k, v]) => [v, k]));
 const supDigits = d => d.replace(/\d/g, c => SUP[c]);
@@ -2380,16 +2379,16 @@ document.getElementById('ocr-result').addEventListener('click', e => {
   if (i >= 0) deleteLine(i);
 });
 
-// ─── 채점 ───
-// 서버 /grade가 기록을 저장한다(예전 /results POST는 쓰지 않는다).
-// 실패(응답 오류·네트워크 오류)일 때만 같은 풀이를 같은 차수로 다시 보낸다. 시간 제한은 두지 않는다.
+// 채점
+// 기록은 서버 /grade가 저장한다.
+// 실패(응답 오류, 네트워크 오류)일 때만 같은 풀이를 같은 차수로 다시 보낸다. 시간 제한은 두지 않는다.
 let gradingTimer = null, gradeToken = 0;
 
 // 1차 채점이 시간 제한을 넘겼을 때 '다음 문제로': 같은 풀이를 뒤에서 채점하고 넘어간다(2회차 기회는 없다).
 function skipGrading() {
   if (app.busy) return;
   const p = currentProblem();
-  // 12/5 이용오 교수님: 이 문항은 2회차가 없었다는 표시를 기록에 남긴다(분석용).
+  // 이 문항은 2회차가 없었다는 표시를 기록에 남긴다 (분석용).
   logEvent('grade_skipped', { extra: { reason: 'timeout', no_second_attempt: true } });
   submitInBackground(p, HongsuCore.summarizeEdits(app.ocrOriginal, app.rows), { skipped: 'timeout' });
 }
@@ -2486,7 +2485,7 @@ async function startGrading() {
   if (p) setResult(p.id, HongsuCore.resultKind(d));
   persist('result');  // 화면을 그리기 전에 먼저 저장: 새로고침해도 같은 결과
   showResult();
-  // 12/7: 질문(1차 질문 문장)과 '힌트 한 번 더' 버튼을 실제로 보여 줬는지. 질문 표가 바뀌어도 그때 화면을 알 수 있게
+  // 질문 문장과 '힌트 한 번 더' 버튼을 실제로 보여 줬는지. 질문 표가 바뀌어도 그때 화면을 알 수 있게
   let shown = { question: false, hint: false };
   try { const v = resultView(); shown = { question: !!v.question, hint: !!v.hint }; } catch (e) { /* 기록은 흐름을 막지 않는다 */ }
   logEvent('grade_shown', { answer_id: d.answer_id, extra: { result_status: HongsuCore.resultStatus(d), review_needed: !!d.review_needed,
@@ -2494,7 +2493,7 @@ async function startGrading() {
     question_shown: shown.question, hint_offered: shown.hint } });
 }
 
-// ─── 2차 뒤에서 채점: 순서대로 하나씩, 실패하면 BG_RETRIES번까지 자동으로 다시 ───
+// 2차 뒤에서 채점: 순서대로 하나씩, 실패하면 BG_RETRIES번까지 자동으로 다시
 let pumping = false, bgTimer = null, pendingTimer = null;
 
 function saveQueue() { HongsuCore.saveProgress(localStorage, app.queue, STORE.queue); }
@@ -2509,7 +2508,7 @@ function submitInBackground(p, edits, opts) {
     steps: edits.steps, retries: 0, wait_until: 0, skipped: skipped });
   saveQueue();
   if (p) setResult(p.id, 'pending');  // 결과가 오기 전까지는 끝 화면에 표시하지 않는다
-  // problem_done은 제출 때 남긴다. 1차 대기 중 넘어간 문항이면 2회차가 없었다는 표시도 함께(12/5).
+  // problem_done은 제출 때 남긴다. 1차 대기 중 넘어간 문항이면 2회차가 없었다는 표시도 함께.
   advanceFrom(undefined, skipped ? { no_second_attempt: true, reason: 'grading_timeout' } : undefined);
   pumpQueue();
 }
@@ -2553,7 +2552,7 @@ async function pumpQueue() {
             retries: job.retries || undefined } }, ctx));
         if (mine && app.phase === 'done') renderEndResults();  // 시간 초과로 끝 화면이 먼저 나왔다면 늦게 끝난 문항을 더한다
       } else if (status && HongsuCore.isPermanentHttpError(status)) {
-        // 다시 보내도 같은 오류(문항 없음·형식 오류). 학생 답안은 이 기록과 lines_edited에 남기고 대기열에서 뺀다.
+        // 다시 보내도 같은 오류(문항 없음, 형식 오류). 학생 답안은 이 기록과 lines_edited에 남기고 대기열에서 뺀다.
         app.queue.jobs = app.queue.jobs.filter(j => j !== job); saveQueue();
         if (mine) setResult(job.problem_id, 'pending', { failed: true });
         sendEvent('grade_failed', Object.assign({ extra: { final: true, http_status: status, error: body && body.error,
@@ -2599,7 +2598,7 @@ function showPending() {
   go('pending');
 }
 
-// ─── 결과 ───
+// 결과
 const ICON_CHECK = '<svg class="ok" viewBox="0 0 24 24" role="img" aria-label="맞은 줄"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const ICON_NEXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 const ICON_CHEVRON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
@@ -2690,8 +2689,8 @@ function showHint() {
     <div class="msg"><div class="msg-body"><p class="hint-q1">${esc(v.question)}</p><p class="hint-q2">${esc(v.hint)}</p></div></div>`;
   document.getElementById('hint-continue').innerHTML = ICON_PEN + '고쳐 풀기';
   go('hint');
-  // 힌트 버튼을 누르면 화면이 맨 위(문제)부터 보여 줄이 많으면 힌트 문장이 아래로 밀려 안 보이던 문제(12/6):
-  // 힌트 문장(질문·힌트)이 아래 '고쳐 풀기' 버튼 위에 다 보이게 필요한 만큼만 내린다.
+  // 줄이 많으면 힌트 문장이 아래로 밀려 안 보인다.
+  // 힌트 문장이 아래 '고쳐 풀기' 버튼 위에 다 보이게 필요한 만큼만 내린다.
   requestAnimationFrame(() => {
     const msg = document.querySelector('#hint-body .msg');
     const bar = document.querySelector('#s-hint .action');
@@ -2707,7 +2706,7 @@ function showHint() {
 
 // 고쳐 풀기: 차수 +1, 1차 필기는 남김(결과 화면과 힌트 화면이 같이 쓴다)
 function startRetry() {
-  const reason = app.lastGrade ? HongsuCore.resultStatus(app.lastGrade) : null;  // 왜 다시 푸는지: retry·incomplete·abstain
+  const reason = app.lastGrade ? HongsuCore.resultStatus(app.lastGrade) : null;  // 왜 다시 푸는지: retry, incomplete, abstain
   // 1차 풀이 줄, 다시 볼 줄, 질문을 2차 화면에 가져간다.
   app.retryRef = null;
   try {
@@ -2726,7 +2725,7 @@ function resultPrimary() {
   if (action === 'retry') {
     startRetry();
   } else if (action === 'rewrite') {
-    // 백지·판독 불가: 시도로 세지 않고 같은 차수로 다시 쓴다
+    // 백지, 판독 불가: 시도로 세지 않고 같은 차수로 다시 쓴다
     app.lastGrade = null;
     openProblem(app.seqIndex, app.attempt, { firstAppearance: false });
   } else {
@@ -2739,7 +2738,7 @@ function backToResult() {
   showResult();
 }
 
-// ─── 다음 · 끝 ───
+// 다음, 끝
 function goNext() {
   if (app.busy || !app.lastGrade) return;
   const v = resultView();
@@ -2827,7 +2826,7 @@ function renderEndResults() {
   }).join('');
 }
 
-// ─── 해설: 2차 제출 뒤 또는 정답 직후에만 ───
+// 해설: 2차 제출 뒤 또는 정답 직후에만
 // only=true: 모범답안만 보여 주는 안('solution')이라 결과로 돌아가기가 없고 버튼은 '다음 문제'.
 async function showSolution(only) {
   if (app.busy || !app.lastGrade) return;
@@ -2867,8 +2866,8 @@ async function showSolution(only) {
   logEvent('solution_viewed', { answer_id: app.lastGrade.answer_id });
 }
 
-// ─── 처음 열 때 ───
-// 정적 자료(질문 문장·기준 풀이). 없거나 실패하면 빈 값으로 두고 흐름은 그대로 간다.
+// 처음 열 때
+// 정적 자료(질문 문장, 기준 풀이). 없거나 실패하면 빈 값으로 두고 흐름은 그대로 간다.
 async function loadStatic() {
   for (const [file, key] of [['question_by_code.json', 'qmap'], ['model_solutions.json', 'model']]) {
     try {
@@ -2894,7 +2893,7 @@ async function init() {
   app.queue = { jobs: (q && Array.isArray(q.jobs)) ? q.jobs : [] };
   const rs = HongsuCore.loadProgress(localStorage, STORE.results);
   app.results = (rs && rs.byProblem && typeof rs.byProblem === 'object') ? rs.byProblem : {};
-  // 어느 화면으로 시작하든, 새로고침 전에 못 보낸 기록·이미지·뒤쪽 채점을 먼저 이어서 보낸다
+  // 어느 화면으로 시작하든, 새로고침 전에 못 보낸 기록, 이미지, 뒤쪽 채점을 먼저 이어서 보낸다
   flushOutbox(); flushImages(); flushPendingIds(); updateSyncBadge();
   if (app.queue.jobs.length) pumpQueue();
   document.getElementById('start-title').addEventListener('click', onLogoTap);
