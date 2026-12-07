@@ -1,8 +1,5 @@
 # coding: utf-8
-"""문항과 결과(메모리), DB 저장, 엑셀 문항 로드.
-
-메모리에 둔 것은 서버를 다시 켜면 사라진다. DB는 DATABASE_URL이 있으면 PostgreSQL(db.py), 없으면 Supabase.
-"""
+"""저장. 메모리 것은 재시작하면 날아감"""
 import json
 import threading
 from collections import deque
@@ -14,7 +11,7 @@ from hongsu.logging_setup import log
 from hongsu.utils import now_iso
 
 problems_db: Dict[str, dict] = {}
-results_db: Dict[str, dict] = {}    # /results
+results_db: Dict[str, dict] = {}
 _next_id = 1
 
 
@@ -35,8 +32,8 @@ RV2_SAVE_KEYS_V13 = ["request_id", "outcome", "review_sources", "grader_version"
                      "reveal_answer", "feedback", "git_commit", "cost_usd",
                      "code_candidates", "justification_reason", "other_code_candidates"]
 
-# DB에 못 넣은 행은 메모리에 두었다가 다음 저장이나 /health?deep=1 때 다시 넣는다.
-# 서버를 다시 켜면 사라지므로 행 전체를 "[DB 보류 행]" 로그로도 남긴다.
+# DB 실패한 행은 잡아 뒀다가 다음 저장 때 다시 넣음
+# 재시작하면 날아가니까 로그에도 통째로 남김 ("[DB 보류 행]")
 _pending: "deque[dict]" = deque(maxlen=5000)
 _pending_lock = threading.Lock()
 
@@ -46,12 +43,11 @@ def pending_count() -> int:
 
 
 def flush_pending() -> int:
-    """순서대로 넣다가 실패하면 멈춘다. 넣은 수를 돌려준다."""
     done = 0
     with _pending_lock:
         while _pending:
             try:
-                # 그 사이 태블릿이 grade_record로 먼저 넣었을 수 있다
+                # 태블릿이 먼저 넣었을 수 있음
                 db.insert_rv2_if_absent(_pending[0])
             except Exception as e:
                 log.warning(f"[DB] 보류 행 다시 넣기 실패 (남은 {len(_pending)}건): {type(e).__name__}: {e}")
@@ -64,13 +60,13 @@ def flush_pending() -> int:
 
 
 def save_rv2(r: dict) -> bool:
-    """DB에 들어갔으면 True. False면 태블릿이 결과를 grade_record로 다시 보낸다."""
+    # False면 태블릿이 grade_record로 다시 보냄
     if db.enabled():
         row = {k: r.get(k) for k in RV2_SAVE_KEYS + RV2_SAVE_KEYS_V13}
         if _pending:
             flush_pending()
         try:
-            if _pending:   # 순서를 지키려고 보류 행 뒤에 붙인다
+            if _pending:   # 순서 유지
                 raise RuntimeError("앞선 보류 행이 남아 있음")
             db.insert_rv2(row)
             log.info(f"[DB] rv2_gradings 저장 완료 ({r.get('answer_id')})")
@@ -85,8 +81,7 @@ def save_rv2(r: dict) -> bool:
 
 
 def save_rv2_record(r: dict) -> bool:
-    """태블릿이 다시 보낸 채점 결과. 같은 answer_id가 이미 있으면 저장된 것으로 본다.
-    응답 원문은 태블릿에 없어서 비어 있다."""
+    # 태블릿이 다시 보낸 채점 결과. 원문(raw_responses)은 없음
     if not r.get("answer_id"):
         return False
     if not db.enabled():
@@ -102,7 +97,7 @@ def save_rv2_record(r: dict) -> bool:
         return False
 
 
-# 수업 이벤트도 채점 행과 같은 방식으로 보류한다. 로그 줄은 "[이벤트 보류 행]".
+# 이벤트도 같은 방식
 _event_pending: "deque[dict]" = deque(maxlen=20000)
 _event_lock = threading.Lock()
 
@@ -128,7 +123,6 @@ def flush_event_pending() -> int:
 
 
 def save_event(row: dict) -> bool:
-    """DATABASE_URL이 없으면 로그에만 남긴다."""
     if not db.enabled():
         log.info("[이벤트] %s", json.dumps(row, ensure_ascii=False, default=str))
         return False
@@ -146,7 +140,7 @@ def save_event(row: dict) -> bool:
         return False
 
 
-# 손글씨 이미지는 커서 보류 개수를 작게 잡고, 로그에는 이미지를 빼고 남긴다.
+# 이미지는 커서 보류 개수 작게, 로그엔 이미지 빼고
 _ocr_pending: "deque[dict]" = deque(maxlen=200)
 _ocr_lock = threading.Lock()
 
@@ -176,7 +170,6 @@ def flush_ocr_pending() -> int:
 
 
 def save_ocr(row: dict) -> bool:
-    """실패해도 OCR 응답은 나간다."""
     if not db.enabled():
         log.warning("[OCR 이미지] DB 없음, 이미지 저장 안 함: %s", _ocr_meta(row))
         return False
@@ -196,13 +189,13 @@ def save_ocr(row: dict) -> bool:
         return False
 
 
-# DB가 없으면(로컬) 메모리에서 매긴다. 서버를 다시 켜면 1부터 시작하므로 현장용이 아니다.
+# DB 없을 때(로컬)만. 재시작하면 1부터라 현장에선 쓰면 안 됨
 _mem_ids: dict = {}
 _mem_ids_lock = threading.Lock()
 
 
 def assign_student_id(temp_id: str, offline: bool, client: Any = None, request_id: Any = None, git_commit: Any = None) -> Optional[str]:
-    """DB가 안 되면 None. 태블릿은 임시 번호로 진행하고 나중에 다시 묻는다."""
+    # 실패하면 None -> 태블릿이 임시 번호로 진행
     if not db.enabled():
         with _mem_ids_lock:
             if temp_id not in _mem_ids:
@@ -223,7 +216,7 @@ def save_rv2_to_supabase(r: dict) -> bool:
         return False
     row = {k: r.get(k) for k in RV2_SAVE_KEYS + RV2_SAVE_KEYS_V13}
     try:
-        # 기본값은 저장한 행을 다시 읽어서 select 권한이 없으면 RLS 오류가 난다
+        # minimal 아니면 select 권한 없을 때 RLS 에러
         sb.table("rv2_gradings").insert(row, returning="minimal").execute()
         log.info(f"[Supabase] rv2_gradings 저장 완료 ({r.get('answer_id')})")
         return True
@@ -244,7 +237,6 @@ def save_rv2_to_supabase(r: dict) -> bool:
 
 
 def load_rv2_problems() -> None:
-    """서버 시작과 /admin/rv2/reload에서 부른다."""
     for p in rv2_codebook.problems_for_server_db():
         p["created_at"] = now_iso()
         problems_db[p["id"]] = p

@@ -1,5 +1,5 @@
 # coding: utf-8
-"""공용 도우미: 시각, 이미지 블록, Claude 응답 파싱, 평문 정리."""
+"""잡다한 함수"""
 import datetime
 import re
 from typing import Any
@@ -11,7 +11,6 @@ def now_iso() -> str:
 
 
 def parse_tool_use(response: Any) -> dict:
-    """Claude 응답에서 결과 dict를 꺼낸다 (rv2_grader.extract_result와 같은 규칙)."""
     parsed, _source = rv2_grader.extract_result(getattr(response, "content", []))
     if not isinstance(parsed, dict):
         raise ValueError("Claude 응답에서 구조화된 결과를 찾지 못함")
@@ -29,17 +28,17 @@ def make_image_block(image_b64: str, mime_type: str = "image/jpeg") -> dict:
 
 
 def normalize_plain(text: str) -> str:
-    """Gemini가 LaTeX를 섞어 보내면 평문으로 바꾼다."""
+    # Gemini가 가끔 LaTeX 섞어서 보냄
     if not text:
         return ""
     s = text
-    # \frac{x-2}{3}은 ((x-2)/3). 괄호가 없으면 x-2/3으로 읽힌다.
+    # 괄호 없으면 x-2/3으로 읽힘
     def _frac(m: "re.Match") -> str:
         a, b = (t.strip() for t in m.groups())
         wrap = lambda t: t if re.fullmatch(r"[\w.√^]+", t) else f"({t})"  # noqa: E731
         return f"({wrap(a)}/{wrap(b)})"
     s = re.sub(r'\\frac\s*\{([^{}]+)\}\s*\{([^{}]+)\}', _frac, s)
-    # \sqrt{x+1}은 √(x+1). 괄호가 없으면 √x + 1로 읽힌다.
+    # 마찬가지로 √(x+1)
     s = re.sub(r'\\sqrt\s*\{([^{}]+)\}',
                lambda m: "√" + (m.group(1) if re.fullmatch(r"[\w.^]+", m.group(1).strip()) else f"({m.group(1).strip()})"), s)
     s = re.sub(r'\\log_\s*\{([^{}]+)\}', r'log_\1', s)

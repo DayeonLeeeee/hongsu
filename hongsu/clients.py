@@ -1,5 +1,5 @@
 # coding: utf-8
-"""외부 API 클라이언트. 처음 쓸 때 만든다. 테스트에서 바꿔 끼울 수 있게 clients.get_claude()처럼 모듈을 거쳐 부른다."""
+"""외부 API 클라이언트. 테스트에서 갈아끼우려고 clients.get_claude() 식으로 부름"""
 from typing import TYPE_CHECKING, Optional
 
 if TYPE_CHECKING:

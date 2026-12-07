@@ -1,5 +1,5 @@
 # coding: utf-8
-"""풀이 인식(/ocr, /ocr_image)과 인식 결과 고치기(/refine)."""
+"""/ocr, /ocr_image, /refine"""
 import base64
 import re
 import hashlib
@@ -48,8 +48,7 @@ TOOL_REFINE_TEXT = {
 @bp.route("/ocr", methods=["POST"])
 @rate_limited
 def ocr_endpoint() -> ResponseReturnValue:
-    """줄별 텍스트(steps)는 Gemini 결과이고, Mathpix 결과는 mathpix_raw로 같이 준다.
-    원본 이미지와 인식 결과는 ocr_images에 저장하고 응답의 ocr_id로 찾는다."""
+    # steps는 Gemini, mathpix_raw는 참고용. 이미지는 ocr_images에 저장
     data = json_body()
     image_b64 = get_str(data, "image")
     mime_type = get_str(data, "mime_type", "image/jpeg", max_len=50)
@@ -76,7 +75,7 @@ def ocr_endpoint() -> ResponseReturnValue:
         f_gemini  = ocr_service.submit_with_context(ocr_service.call_gemini_ocr, image_b64, mime_type)
         mathpix_result = f_mathpix.result()
         gemini_result  = f_gemini.result()
-        # Gemini는 토큰으로, Mathpix는 요청 건수로 센다
+        # Gemini는 토큰, Mathpix는 건당
         g_usage = gemini_result.pop("_usage", None)
         g_cost = usage_cost.call_cost(MODEL_GEMINI, g_usage) if g_usage else None
         usage_cost.add("ocr", MODEL_GEMINI, g_usage, g_cost)
@@ -111,15 +110,14 @@ def ocr_endpoint() -> ResponseReturnValue:
     except Exception as e:
         log.exception("[OCR 에러]")
         rec["error"] = f"{type(e).__name__}: {e}"[:500]
-        saved = storage.save_ocr(rec)   # 인식이 실패해도 이미지는 남긴다
+        saved = storage.save_ocr(rec)   # 실패해도 이미지는 남김
         return jsonify({"success": False, "error": str(e), "ocr_id": rec["ocr_id"], "image_saved": saved}), 500
 
 
 @bp.route("/ocr_image", methods=["POST"])
 @rate_limited
 def ocr_image_endpoint() -> ResponseReturnValue:
-    """이미지만 저장한다. /ocr에서 이미지가 저장되지 않았으면 태블릿이 보관해 둔 이미지를 여기로 다시 보낸다.
-    같은 ocr_id는 한 번만 저장된다."""
+    # /ocr에서 이미지 저장 못 했을 때 태블릿이 다시 보내는 곳
     data = json_body()
     ocr_id = get_str(data, "ocr_id", max_len=64)
     if not re.match(r"^[A-Za-z0-9_-]{8,64}$", ocr_id or ""):
@@ -151,7 +149,7 @@ def ocr_image_endpoint() -> ResponseReturnValue:
 @bp.route("/refine", methods=["POST"])
 @rate_limited
 def refine_endpoint() -> ResponseReturnValue:
-    """학생이 말로 한 수정 지시("2단계에서 3+4로")를 인식 결과에 반영한다."""
+    # "2단계에서 3+4로" 같은 수정 지시
     try:
         data = json_body()
         image_b64 = get_str(data, "image")

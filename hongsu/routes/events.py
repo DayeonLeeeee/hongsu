@@ -1,9 +1,8 @@
 # coding: utf-8
-"""학생 화면이 보내는 수업 이벤트(/lesson_events)와 연구 ID 배정(/student_id).
+"""/lesson_events, /student_id
 
-본문: {"student_id", "problem_id", "attempt", "event", "answer_id", "ts", "client", 그 밖의 키}
-이벤트 이름은 형식만 검사한다. 화면에 새 이벤트가 생겨도 기록이 버려지지 않게 하려고 목록으로 막지 않는다.
-본문 전체를 payload에 그대로 저장한다.
+이벤트 이름은 형식만 봄. 목록으로 막으면 화면에서 새 이벤트 추가할 때 기록이 버려짐
+본문은 통째로 payload에
 """
 import re
 
@@ -47,8 +46,7 @@ def _row(data: dict) -> dict:
 
 
 def _save(data: dict) -> bool:
-    """grade_record는 DB에 못 넣었던 채점 결과를 태블릿이 다시 보낸 것이라 rv2_gradings에도 넣는다.
-    둘 다 들어가야 True를 돌려준다. False면 태블릿이 다시 보낸다."""
+    # grade_record는 rv2_gradings에도 넣음. 둘 다 들어가야 True (False면 태블릿이 또 보냄)
     row = _row(data)
     saved = storage.save_event(row)
     if row["event"] == "grade_record" and isinstance(data.get("grade"), dict):
@@ -62,7 +60,7 @@ def _save(data: dict) -> bool:
 @bp.route("/lesson_events", methods=["POST"])
 @rate_limited
 def lesson_event() -> ResponseReturnValue:
-    """이벤트 하나, 또는 {"events": [...]}로 여러 건. 태블릿은 saved가 true인 것만 보관함에서 지운다."""
+    # 한 건 또는 {"events": [...]}. 태블릿은 saved=true만 지움
     data = json_body()
     if isinstance(data.get("events"), list):
         if request.content_length and request.content_length > MAX_EVENT_BATCH_BYTES:
@@ -75,7 +73,7 @@ def lesson_event() -> ResponseReturnValue:
             try:
                 ok = _save(ev)
             except BadInput as e:
-                # 다시 보내도 소용없으니 이유를 같이 돌려준다
+                # 다시 보내봤자 똑같음
                 results.append({"event_id": ev.get("event_id") if isinstance(ev, dict) else None,
                                 "saved": False, "rejected": str(e)[:200]})
                 continue
@@ -87,8 +85,8 @@ def lesson_event() -> ResponseReturnValue:
     return jsonify({"success": True, "saved": saved, "request_id": current_request_id()})
 
 
-# '시작하기'를 누르면 태블릿이 만든 임시 번호(T-...)를 보내고 서버가 S001, S002 순으로 매겨 준다.
-# 같은 temp_id면 같은 번호를 준다. offline=true는 인터넷 없이 임시 번호로 수업한 뒤 나중에 붙이는 요청이다.
+# 시작하기 -> 임시 번호(T-...) 보내면 S001부터 매겨 줌
+# offline=true: 인터넷 없이 수업하고 나중에 받는 경우
 _TEMP_ID = re.compile(r"^T-[A-Za-z0-9]{6,32}$")
 
 

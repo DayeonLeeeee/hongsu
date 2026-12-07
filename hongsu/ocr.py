@@ -1,5 +1,5 @@
 # coding: utf-8
-"""학생 풀이 OCR. Mathpix와 Gemini Flash를 동시에 부른다."""
+"""풀이 OCR (Mathpix, Gemini 동시 호출)"""
 import base64
 import contextvars
 import json
@@ -21,17 +21,13 @@ executor = ThreadPoolExecutor(max_workers=4)
 
 
 def submit_with_context(fn: Callable[..., T], *args: Any, **kwargs: Any) -> "Future[T]":
-    """request_id가 이어지도록 컨텍스트를 복사해서 넘긴다."""
+    # request_id 넘기려고 컨텍스트 복사
     ctx = contextvars.copy_context()
     return executor.submit(ctx.run, fn, *args, **kwargs)
 
 
 def call_mathpix(image_b64: str, mime_type: str = "image/jpeg") -> str:
-    """Mathpix 수식 OCR. 실패하면 빈 문자열.
-
-    text 형식만 받는다. $...$ 안에 수식이 든 평문이라 normalize_plain으로 정리된다.
-    rm_spaces를 끄는 건 손글씨 간격으로 분수를 구분하기 위해서다.
-    """
+    # 실패하면 "". rm_spaces=False는 분수 구분하려고
     if not (MATHPIX_APP_ID and MATHPIX_APP_KEY):
         return ""
     try:
@@ -64,7 +60,6 @@ def call_mathpix(image_b64: str, mime_type: str = "image/jpeg") -> str:
 
 
 def call_gemini_ocr(image_b64: str, mime_type: str) -> dict:
-    """Gemini Flash로 풀이를 줄별 평문으로 읽는다."""
     instruction = p_ocr.build_solution_ocr_prompt()
     try:
         model = clients.get_gemini_model()
@@ -72,7 +67,7 @@ def call_gemini_ocr(image_b64: str, mime_type: str) -> dict:
             [instruction, {"mime_type": mime_type, "data": base64.b64decode(image_b64)}],
             generation_config={"response_mime_type": "application/json"},
         )
-        usage = usage_cost.gemini_usage(response)   # 파싱이 실패해도 토큰은 썼다
+        usage = usage_cost.gemini_usage(response)   # 파싱 실패해도 토큰은 씀
         try:
             out = json.loads(response.text)
         except (json.JSONDecodeError, ValueError):

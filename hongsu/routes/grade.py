@@ -1,5 +1,5 @@
 # coding: utf-8
-"""채점(/grade)과 반복 채점 일관성(/measure_consistency)."""
+"""/grade, /measure_consistency"""
 import uuid
 
 from flask import Blueprint, current_app, jsonify
@@ -22,14 +22,12 @@ bp = Blueprint("grade", __name__)
 @rate_limited
 def grade_rv2_endpoint() -> ResponseReturnValue:
     """
-    입력:
-      problem_id      엑셀 01_PROBLEMS의 문항 ID (필수)
-      solution_steps  [{index, text}] 학생이 확인한 인식 결과
-      solution_text   steps가 없을 때 답안 텍스트 (실험용)
-      input_status    confirmed(기본), not_attempted, unreadable
-      mode            with_codebook(기본) 또는 grade_only(코드북 없이, 실험용)
-      student_id, attempt_count
-    이미지는 받지 않는다. 학생이 확인한 텍스트로만 채점한다.
+    problem_id      필수
+    solution_steps  [{index, text}] 학생이 확인한 인식 결과
+    solution_text   steps 없을 때 (실험용)
+    input_status    confirmed / not_attempted / unreadable
+    mode            with_codebook / grade_only
+    이미지는 안 받음
     """
     try:
         data = json_body()
@@ -63,12 +61,12 @@ def grade_rv2_endpoint() -> ResponseReturnValue:
             return jsonify({"success": False,
                             "error": "R v2는 확인된 OCR 텍스트로 채점합니다. /ocr → (/refine) 후 solution_steps로 보내세요."}), 400
 
-        # 같은 초에 같은 문항을 낸 학생끼리 겹치지 않게 무작위 6자를 붙인다
+        # 같은 초에 겹칠 수 있어서 랜덤 6자
         answer_id = (f"A-{now_iso().replace(':','').replace('-','').replace('.','')[:15]}-{problem_id}"
                      f"-{uuid.uuid4().hex[:6]}")
         log.info(f"[R v2 진단] {answer_id} mode={mode} status={input_status}")
 
-        # 백지와 판독 불가는 오류가 아니다 (판정 규칙 2). 모델을 부르지 않는다.
+        # 백지, 판독 불가는 모델 안 부름 (판정 규칙 2)
         if input_status in ("not_attempted", "unreadable") or not answer_text.strip():
             rec = {"problem_id": problem_id, "mode": mode, "model": None,
                    "prompt_version": p_rv2.build_prompt(rv2_codebook.get(), problem_id, mode)["version"],
@@ -102,19 +100,18 @@ def grade_rv2_endpoint() -> ResponseReturnValue:
             "justification_level": res.get("justification_level"),
             "justification_reason": res.get("justification_reason"),
             "math_result_correct": res.get("math_result_correct"),
-            "outcome": outcome,                  # graded, review, incomplete, not_attempted, unreadable, error
-            "review_sources": review_sources,    # review로 간 이유: model(기권), validation, max_tokens, error
+            "outcome": outcome,
+            "review_sources": review_sources,    # review 이유
             "review_needed": review_needed,
             "review_reason": res.get("review_reason", ""),
-            "response_complete": res.get("response_complete"),       # 요구 항목을 다 썼는지 (규칙 12)
-            "stopped_midway": res.get("stopped_midway"),               # 중간에 멈춘 답안. 미완 표시는 response_complete가 아니라 이것으로 한다
+            "response_complete": res.get("response_complete"),
+            "stopped_midway": res.get("stopped_midway"),               # 미완 표시는 이걸로
             "completion_status": {True: "incomplete", False: "complete"}.get(res.get("stopped_midway")),
-            "missing_criteria": res.get("missing_criteria", []),      # 풀이가 없는 기준 번호
+            "missing_criteria": res.get("missing_criteria", []),
             "code_candidates": res.get("code_candidates", []),
-            "other_code_candidates": res.get("other_code_candidates", []),   # 프롬프트 1.11에서만 채워진다
+            "other_code_candidates": res.get("other_code_candidates", []),   # 1.11에서만
             "validation_issues": rec.get("validation_issues", []),
             "error": rec.get("error"),
-            # 어떤 버전으로 채점했는지
             "prompt_version": rec.get("prompt_version"),
             "grader_version": rec.get("grader_version", rv2_grader.GRADER_VERSION),
             "git_commit": rec.get("git_commit", rv2_grader.code_commit()),
@@ -126,20 +123,19 @@ def grade_rv2_endpoint() -> ResponseReturnValue:
             "timestamp": now_iso(),
             "n_calls": rec.get("n_calls"),
             "usage": rec.get("usage"),
-            "cost_usd": rec.get("cost_usd", 0.0),           # 재시도 포함
+            "cost_usd": rec.get("cost_usd", 0.0),
             "stop_reasons": rec.get("stop_reasons"),
             "tool_choice": rec.get("tool_choice"),
-            "extraction": rec.get("extraction", []),        # 호출별로 결과를 tool, text 중 어디서 꺼냈는지
-            "first_issues": rec.get("first_issues", []),    # 재시도로 해결돼도 첫 호출의 문제를 남긴다
-            # 중간에 멈춘 답안은 정답, 오답으로 나누지 않는다. 끝까지 쓴 오답은 오답이다.
+            "extraction": rec.get("extraction", []),
+            "first_issues": rec.get("first_issues", []),
+            # 중간에 멈춘 답안만 None
             "is_correct": None if res.get("stopped_midway") is True else res.get("math_result_correct"),
             "steps": rv2_grader.to_server_steps(res),
             "reveal_answer": (res.get("math_result_correct") is False) and attempt_count >= MAX_ATTEMPTS_BEFORE_REVEAL,
             "feedback": {"feedback": "", "detailed_feedback": "", "next_focus": []},
         }
 
-        # 모델 응답 원문은 DB에만 넣고 응답에는 싣지 않는다.
-        # saved가 false면 태블릿이 이 결과를 grade_record 이벤트로 다시 보낸다. 그때 answer_text도 같이 보낸다.
+        # 원문은 DB에만. saved=false면 태블릿이 grade_record로 다시 보냄
         result["answer_text"] = rec.get("answer_text")
         result["saved"] = storage.save_rv2({**result, "answer_text": rec.get("answer_text"),
                                             "raw_responses": rec.get("raw_responses")})
@@ -164,7 +160,7 @@ def grade_rv2_endpoint() -> ResponseReturnValue:
 @bp.route("/measure_consistency", methods=["POST"])
 @rate_limited
 def measure_consistency_endpoint() -> ResponseReturnValue:
-    """같은 답안을 n_runs번(최대 5) 채점해서 코드와 J가 얼마나 같게 나오는지 본다. 입력은 /grade와 같다."""
+    """같은 답안 n번 채점해서 일치율 (최대 5번)"""
     try:
         data = json_body()
         n_runs = min(get_int(data, "n_runs", 3, 1, 1000), 5)
@@ -173,10 +169,10 @@ def measure_consistency_endpoint() -> ResponseReturnValue:
         for i in range(n_runs):
             log.info(f"[일관성 측정 {i+1}/{n_runs}]")
             with current_app.test_client() as c:
-                resp = c.post("/grade", json=data, environ_base={INTERNAL_FLAG: True})  # 횟수 제한에서 뺀다
+                resp = c.post("/grade", json=data, environ_base={INTERNAL_FLAG: True})
                 runs.append(resp.get_json())
 
-        # 코드 없음(None)도 하나의 판정으로 센다
+        # None도 하나로 셈
         from collections import Counter
         ok_runs = [r for r in runs if r.get("success")]
         counter = Counter(str(r.get("main_error_code")) for r in ok_runs)

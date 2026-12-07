@@ -1,5 +1,5 @@
 # coding: utf-8
-"""문항 목록과 관리, 모범답안 조회. 학생 화면도 /admin/problems로 문항을 받아 간다."""
+"""문항 API. 학생 화면도 /admin/problems로 문항 받아 감 (지우지 말 것)"""
 from flask import Blueprint, jsonify, request
 from flask.typing import ResponseReturnValue
 
@@ -14,7 +14,6 @@ bp = Blueprint("problems", __name__)
 
 @bp.route("/admin/problems", methods=["GET"])
 def list_problems() -> ResponseReturnValue:
-    """?unit=으로 거른다."""
     unit = request.args.get("unit", "")
     problems = list(storage.problems_db.values())
     if unit:
@@ -69,7 +68,6 @@ def get_problem(pid: str) -> ResponseReturnValue:
 @bp.route("/admin/problems/<pid>", methods=["PUT"])
 @admin_only
 def update_problem(pid: str) -> ResponseReturnValue:
-    """보낸 키만 바꾼다. id는 바꾸지 않는다."""
     if pid not in storage.problems_db:
         return jsonify({"success": False, "error": "문제를 찾을 수 없습니다"}), 404
     data = json_body()
@@ -111,7 +109,6 @@ def bulk_add_problems() -> ResponseReturnValue:
 @bp.route("/admin/rv2/reload", methods=["POST"])
 @admin_only
 def rv2_reload() -> ResponseReturnValue:
-    """서버를 다시 켜지 않고 엑셀을 다시 읽는다."""
     try:
         mats = rv2_codebook.reload()
         storage.load_rv2_problems()

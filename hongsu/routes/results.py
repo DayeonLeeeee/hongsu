@@ -1,5 +1,5 @@
 # coding: utf-8
-"""메모리에 두는 결과 목록과 통계, CSV. DB 저장은 /grade가 한다."""
+"""메모리 결과 목록 (DB 저장은 /grade에서)"""
 from flask import Blueprint, jsonify, request
 from flask.typing import ResponseReturnValue
 
@@ -43,7 +43,6 @@ def save_result() -> ResponseReturnValue:
 
 @bp.route("/results", methods=["GET"])
 def list_results() -> ResponseReturnValue:
-    """?problem_id=&student_id=로 거른다."""
     pid = request.args.get("problem_id", "")
     sid = request.args.get("student_id", "")
     results = list(storage.results_db.values())

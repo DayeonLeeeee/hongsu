@@ -1,5 +1,5 @@
 # coding: utf-8
-"""로깅. 모든 로그 줄에 request_id를 붙인다 (요청 밖은 "-")."""
+"""로그마다 request_id 붙임"""
 import contextvars
 import logging
 import os
@@ -33,13 +33,12 @@ def _setup_logging() -> logging.Logger:
 log = _setup_logging()
 
 
-# flask.g에 두면 /measure_consistency가 안에서 /grade를 부를 때 값이 덮어써진다. 그래서 environ에 둔다.
+# flask.g에 두면 내부 요청(/measure_consistency -> /grade) 때 덮어써짐
 _RID_KEY = "hongsu.request_id"
 _RID_TOKEN_KEY = "hongsu.request_id_token"
 
 
 def current_request_id() -> Optional[str]:
-    """요청 밖이면 None."""
     rid = _request_id.get()
     return None if rid == "-" else rid
 

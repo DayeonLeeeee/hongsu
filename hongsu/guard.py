@@ -1,11 +1,8 @@
 # coding: utf-8
-"""입력 검증과 요청 횟수 제한.
+"""입력 검증, 요청 수 제한
 
-BadInput을 던지면 app.py가 400과 이유로 돌려준다.
-
-@rate_limited는 비용이 드는 엔드포인트에만 붙인다. 학생별, IP별로 1분 단위로 엔드포인트마다 센다.
-교실은 공유기 IP 하나를 같이 쓰므로 IP 한도를 넉넉하게 둔다. 카운터는 워커 메모리에 있어서
-워커를 늘리면 워커마다 따로 센다.
+BadInput 던지면 400.
+rate_limited는 돈 드는 엔드포인트에만. 카운터가 워커 메모리라 워커 늘리면 따로 셈
 """
 import hmac
 import threading
@@ -19,11 +16,11 @@ from flask import jsonify, request
 from hongsu import config
 from hongsu.config import RATE_LIMIT_IP_PER_MIN, RATE_LIMIT_PER_MIN
 
-INTERNAL_FLAG = "hongsu.internal"   # 서버 안에서 다시 부른 요청. environ_base로만 넣을 수 있어 밖에서 꾸밀 수 없다
+INTERNAL_FLAG = "hongsu.internal"   # 내부 호출 표시 (밖에서 못 넣음)
 
 
 class BadInput(ValueError):
-    """400으로 돌려줄 요청 오류."""
+    """-> 400"""
 
 
 def json_body() -> dict:
@@ -60,7 +57,6 @@ def get_int(data: dict, key: str, default: int, lo: int, hi: int) -> int:
 
 
 def admin_only(fn: Callable[..., Any]) -> Callable[..., Any]:
-    """ADMIN_TOKEN이 있으면 X-Admin-Token 헤더가 같아야 한다."""
     @wraps(fn)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
         token = config.ADMIN_TOKEN
@@ -84,7 +80,7 @@ def reset() -> None:
 
 
 def _client_ip() -> str:
-    """X-Real-IP는 Railway가 덮어쓰므로 믿을 수 있다. X-Forwarded-For는 꾸밀 수 있어 그다음에 본다."""
+    # X-Forwarded-For는 조작 가능해서 X-Real-IP 먼저
     real = (request.headers.get("X-Real-IP") or "").strip()
     if real:
         return real
@@ -106,7 +102,7 @@ def rate_limited(fn: Callable[..., Any]) -> Callable[..., Any]:
             checks.append((f"{request.path}|ip:{_client_ip()}", RATE_LIMIT_IP_PER_MIN, "IP"))
         now = time.monotonic()
         with _lock:
-            for key, limit, who in checks:   # 하나라도 넘으면 기록 없이 거절
+            for key, limit, who in checks:
                 q = _hits[key]
                 while q and now - q[0] >= WINDOW_S:
                     q.popleft()

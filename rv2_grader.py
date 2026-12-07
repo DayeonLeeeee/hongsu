@@ -1,15 +1,12 @@
 # coding: utf-8
-"""채점 한 건: 프롬프트를 만들어 모델을 부르고, 응답을 정리하고 검증한다.
+"""채점 1건: 모델 호출 -> 정리 -> 검증, 걸리면 사유 붙여서 1번 재시도
 
-검증(인용문이 답안에 있는지, 허용 코드인지)에 걸리면 이유를 붙여 한 번 다시 부른다.
-고칠 수 없는 형식 문제는 버리지 않고 issues로 남겨 재시도하거나 검수로 보낸다.
-판단은 모델이 하고 검증은 코드가 한다.
+판단은 모델, 검증은 코드.
 
-환경변수:
-  RV2_MODEL        기본 claude-opus-5-5
-  RV2_MAX_TOKENS   기본 8000 (2000이면 thinking 모델 응답이 잘린다)
-  RV2_TEMPERATURE  비우면 모델별 기본값, "none"이면 보내지 않음
-  RV2_TOOL_CHOICE  비우면 모델별 기본값, "tool"은 도구 호출 강제, "auto"는 강제 안 함
+RV2_MODEL        기본 claude-opus-5-5
+RV2_MAX_TOKENS   기본 8000 (2000은 thinking 모델이 잘림)
+RV2_TEMPERATURE  비우면 모델별 기본, none이면 안 보냄
+RV2_TOOL_CHOICE  tool(강제) / auto
 """
 import datetime
 import json
@@ -22,7 +19,7 @@ import rv2_codebook
 import usage_cost
 from prompts import rv2 as p_rv2
 
-# 도구 호출 강제를 거부하는 모델은 "auto", temperature를 받지 않는 모델은 None
+# opus 5.5는 도구 강제랑 temperature를 안 받음
 MODEL_DEFAULTS: Dict[str, dict] = {
     "claude-opus-5-5":  {"tool_choice": "auto", "temperature": None},
     "claude-haiku-5-5": {"tool_choice": "tool", "temperature": None},
@@ -53,7 +50,7 @@ RV2_TOOL_CHOICE = (os.environ.get("RV2_TOOL_CHOICE") or _defaults["tool_choice"]
 if RV2_TOOL_CHOICE not in ("tool", "auto"):
     RV2_TOOL_CHOICE = _defaults["tool_choice"]
 
-# 정제, 검증, 재시도 로직을 바꾸면 올린다. 값이 다르면 프롬프트가 같아도 결과를 바로 비교하지 않는다. 이력은 CHANGELOG.md.
+# 정제/검증/재시도 로직 바꾸면 올리기 (CHANGELOG.md)
 GRADER_VERSION = "rv2-grader-1.9"
 
 USAGE_KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
@@ -68,8 +65,7 @@ _COMMIT_DONE = False
 
 
 def code_commit() -> Optional[str]:
-    """채점에 쓴 코드의 git 커밋 12자리. RAILWAY_GIT_COMMIT_SHA, GIT_COMMIT, 로컬 git 순으로 본다.
-    커밋하지 않은 수정이 있으면 '+dirty'를 붙인다."""
+    # 커밋 안 한 수정이 있으면 +dirty
     global _COMMIT, _COMMIT_DONE
     if _COMMIT_DONE:
         return _COMMIT
@@ -91,17 +87,16 @@ def code_commit() -> Optional[str]:
 
 
 def norm(s: str) -> str:
-    """공백을 전부 뺀다."""
     return re.sub(r"\s+", "", s or "")
 
 
 def _to_int(v: Any) -> Optional[int]:
-    """'5', 5, '⑤', '기준5'를 모두 5로. 못 읽으면 None."""
+    # '5', '⑤', '기준5' -> 5
     if isinstance(v, bool):
         return None
     if isinstance(v, int):
         return v
-    if isinstance(v, float):  # 3.5는 None
+    if isinstance(v, float):
         return int(v) if v.is_integer() else None
     s = str(v or "").strip()
     if re.fullmatch(r"\d+\.\d+", s):
@@ -117,7 +112,7 @@ _CIRCLED = {c: i + 1 for i, c in enumerate("①②③④⑤⑥⑦⑧⑨⑩")}
 
 
 def normalize_result(parsed: dict) -> dict:
-    """response_complete, missing_criteria 등의 형식을 맞춘다. 모델이 빼먹은 값은 추정하지 않고 None으로 둔다."""
+    # 모델이 빼먹은 값은 None으로 (추정 X)
     if not isinstance(parsed, dict):
         return parsed
     mc = parsed.get("missing_criteria")
@@ -160,9 +155,9 @@ def normalize_result(parsed: dict) -> dict:
     return parsed
 
 
-# 코드 필드(code, main_error_code)에서 '값 없음'으로 보는 문자열
+# 코드 칸에서 '없음'으로 볼 값
 _NULL_WORDS = {"", "null", "none", "nil", "n/a", "na", "-", "없음", "해당없음", "해당 없음"}
-# 텍스트 필드(quote, reason)는 학생이 실제로 '없음', '-'라고 쓴 인용일 수 있어 최소한만 null로 본다
+# quote, reason은 학생이 진짜 '없음'이라고 썼을 수도 있어서 최소한만
 _TEXT_NULL_WORDS = {"", "null", "none"}
 _JUDGMENTS = {"ok", "wrong", "depends"}
 _J_LEVELS = {"J0", "J1", "J2"}
@@ -170,7 +165,6 @@ _INPUT_STATUS = {"confirmed", "not_attempted", "unreadable"}
 
 
 def _to_bool(v: Any) -> Optional[bool]:
-    """못 읽으면 None."""
     if isinstance(v, bool):
         return v
     if isinstance(v, int) and v in (0, 1):
@@ -182,7 +176,6 @@ def _to_bool(v: Any) -> Optional[bool]:
 
 
 def _to_null_or_str(v: Any, null_words: set = _NULL_WORDS) -> Optional[str]:
-    """'null'이나 ''처럼 빈 값이면 None."""
     if v is None:
         return None
     s = str(v)
@@ -190,7 +183,7 @@ def _to_null_or_str(v: Any, null_words: set = _NULL_WORDS) -> Optional[str]:
 
 
 def _maybe_json(v: Any) -> Any:
-    """문자열로 온 JSON을 푼다. 못 풀면 그대로."""
+    # 문자열로 온 JSON 풀기
     if isinstance(v, str):
         s = v.strip()
         if s[:1] in "{[":
@@ -202,7 +195,6 @@ def _maybe_json(v: Any) -> Any:
 
 
 def _clean_line(ln: dict, pos: int, issues: list) -> dict:
-    """pos는 lines 안 위치(1부터)로, 사유에 줄 번호가 없을 때 쓴다."""
     out = dict(ln)
     no = _to_int(ln.get("no"))
     if no is None:
@@ -220,12 +212,12 @@ def _clean_line(ln: dict, pos: int, issues: list) -> dict:
     if "code" in ln:
         c = _to_null_or_str(ln.get("code"))
         out["code"] = c.strip().upper() if c else None
-    for k in ("matched_criterion", "violated_criterion", "error_criterion"):   # error_criterion은 예전 결과용
+    for k in ("matched_criterion", "violated_criterion", "error_criterion"):   # error_criterion은 옛 결과 호환
         if k in ln:
             out[k] = _to_int(ln.get(k))
     if "depends_on" in ln:
         dep = _maybe_json(ln.get("depends_on"))
-        if isinstance(dep, list):  # 원인 줄이 여럿이면 그대로 둔다
+        if isinstance(dep, list):
             out["depends_on"] = [n for n in (_to_int(x) for x in dep) if n is not None] or None
         else:
             out["depends_on"] = _to_int(dep) if dep is not None else None
@@ -233,11 +225,7 @@ def _clean_line(ln: dict, pos: int, issues: list) -> dict:
 
 
 def sanitize(parsed: Any, mode: str = "with_codebook") -> Tuple[Optional[dict], list]:
-    """(정리된 dict, issues)를 돌려준다.
-
-    문자열 불리언, 'null', 대소문자, '③' 같은 번호는 고친다. 고칠 수 없으면 issues에 남기고,
-    diagnose()가 그걸로 한 번 다시 부른다.
-    """
+    """고칠 수 있는 건 고치고 나머지는 issues로 (diagnose가 재시도)"""
     issues = []
     parsed = _maybe_json(parsed)
     if not isinstance(parsed, dict):
@@ -298,7 +286,7 @@ def sanitize(parsed: Any, mode: str = "with_codebook") -> Tuple[Optional[dict], 
 
 
 def extract_result(content_blocks: list) -> Tuple[Optional[dict], str]:
-    """(결과, 출처)를 돌려준다. tool_use 블록을 먼저 보고, 없으면 텍스트 안의 JSON을 찾는다."""
+    # tool_use 먼저, 없으면 텍스트 속 JSON
     texts = []
     for b in content_blocks or []:
         btype = getattr(b, "type", None) if not isinstance(b, dict) else b.get("type")
@@ -326,7 +314,7 @@ def extract_result(content_blocks: list) -> Tuple[Optional[dict], str]:
 
 def validate(parsed: dict, answer_text: str, allowed: list, with_codes: bool,
              criteria_nos: Optional[list] = None) -> list:
-    """실패 사유 목록. 비어 있으면 통과."""
+    # 인용문이 원문에 있는지, 허용 코드인지
     issues = []
     na = norm(answer_text)
     for ln in parsed.get("lines", []) or []:
@@ -346,7 +334,7 @@ def validate(parsed: dict, answer_text: str, allowed: list, with_codes: bool,
         mec = parsed.get("main_error_code")
         if mec and mec not in allowed:
             issues.append(f"main_error_code 허용 밖: {mec}")
-    # 미완 답안에는 R3를 붙이지 않는다 (규칙 12). 고치지 않고 재시도로 보낸다.
+    # 미완 답안엔 R3 안 붙임 (규칙 12)
     if with_codes and parsed.get("response_complete") is False and parsed.get("main_error_code") == "R3":
         issues.append("미완 답안(response_complete=false)에 R3를 붙임 — 미완 답안은 R3 대신 코드 없이 미완으로 기록할 것")
     if criteria_nos:
@@ -357,7 +345,7 @@ def validate(parsed: dict, answer_text: str, allowed: list, with_codes: bool,
 
 
 def steps_to_answer_text(steps: list) -> str:
-    """[{index, text}]를 '1) ...' 줄로. 줄 번호가 단계 번호와 같아진다."""
+    # 줄 번호 = 단계 번호
     out = []
     for i, s in enumerate(steps or []):
         idx = s.get("index", i + 1)
@@ -400,11 +388,10 @@ def _call(client: Any, model: str, system: str, user: str, tool: dict, max_token
 def diagnose(client: Any, problem_id: str, answer_text: str, mode: str = "with_codebook",
              model: Optional[str] = None, max_tokens: Optional[int] = None,
              temperature: Any = "default", tool_choice: Optional[str] = None) -> dict:
-    """예외를 던지지 않는다. 실패해도 응답 원문과 함께 기록을 돌려준다."""
+    # 예외 안 던짐. 실패해도 원문이랑 같이 기록 반환
     assert mode in ("grade_only", "with_codebook")
     model = model or RV2_MODEL
     max_tokens = max_tokens or RV2_MAX_TOKENS
-    # 다른 모델을 지정하면 그 모델의 기본값을 쓴다
     md = ({"tool_choice": RV2_TOOL_CHOICE, "temperature": RV2_TEMPERATURE} if model == RV2_MODEL
           else model_defaults(model))
     temperature = md["temperature"] if temperature == "default" else temperature
@@ -427,7 +414,7 @@ def diagnose(client: Any, problem_id: str, answer_text: str, mode: str = "with_c
         "ts": _now(), "raw_responses": [], "usage": {k: 0 for k in USAGE_KEYS},
         "n_calls": 0, "stop_reasons": [], "result": None, "validation_issues": [], "error": None,
         "tool_choice": tool_choice,
-        "response_models": [],     # 실제로 응답한 모델
+        "response_models": [],
         "extraction": [],
         "first_issues": [],
     }
@@ -466,7 +453,7 @@ def diagnose(client: Any, problem_id: str, answer_text: str, mode: str = "with_c
         if clean is None:
             rec["error"] = "결과 블록 없음 (재시도 후에도): " + "; ".join(issues)
         if clean is not None and "other_code_candidates" in clean:
-            # 코드를 비운 wrong 줄에 대한 문항 밖 코드만 남긴다. 재시도 사유로는 쓰지 않는다.
+            # 코드 비운 wrong 줄 것만 남김
             uncoded = {_to_int(ln.get("no")) for ln in clean.get("lines") or []
                        if isinstance(ln, dict) and ln.get("judgment") == "wrong" and not ln.get("code")}
             clean["other_code_candidates"] = [c for c in clean["other_code_candidates"]
@@ -480,15 +467,9 @@ def diagnose(client: Any, problem_id: str, answer_text: str, mode: str = "with_c
 
 
 def classify_outcome(rec: dict) -> Tuple[str, list]:
-    """(outcome, review_sources). 위에 있는 것부터 본다.
+    """error > not_attempted > unreadable > review > incomplete > graded
 
-      error          결과가 없음 (API 오류 등)
-      not_attempted  백지
-      unreadable     판독 불가
-      review         검수 필요: 모델 기권, 재시도 뒤에도 남은 문제, 출력 잘림
-      incomplete     미완 답안 (규칙 12)
-      graded         채점 완료
-    review_sources는 review로 간 이유(model, validation, max_tokens)다.
+    review: 모델 기권, 재시도 후에도 남은 문제, 출력 잘림
     """
     res = rec.get("result") or {}
     if rec.get("error") or not res:
@@ -511,7 +492,7 @@ def classify_outcome(rec: dict) -> Tuple[str, list]:
 
 
 def to_server_steps(result: dict) -> list:
-    """lines를 화면이 쓰는 steps 형식으로."""
+    # 화면은 steps 형식을 씀
     steps = []
     for ln in (result or {}).get("lines", []) or []:
         if not isinstance(ln, dict):

@@ -1,11 +1,8 @@
 # -*- coding: utf-8 -*-
-"""코드북 엑셀(RV2_XLSX)을 읽는다.
+"""코드북 엑셀 읽기 (RV2_XLSX)
 
-코드북, 문항, 줄별 기준 판정, 판정 규칙은 전부 엑셀에서 온다. 엑셀이 바뀌면 서버를 다시 켜거나 reload()를 부르면 된다.
-문항별 허용 코드는 01시트 주_R코드와 06시트 wrong일_때에 나오는 코드다.
-
-materials/field_additions.json(RV2_ADDITIONS, 비우면 끔)은 엑셀을 고치지 않고 읽은 뒤에 덧붙이는 현장 자료다.
-추가 문항, 코드북 칸 수정, 학생 화면 발문이 들어 있다. 엑셀에 같은 problem_id가 있으면 엑셀을 따른다.
+코드북 내용은 전부 엑셀에서. 엑셀 바뀌면 재시작이나 reload()
+field_additions.json은 엑셀 안 건드리고 위에 덧붙이는 현장용 (G1, 문항지 발문 등)
 """
 import hashlib
 import os
@@ -54,7 +51,7 @@ def _read_sheet(wb: Any, name: str) -> list:
 
 
 def _codebook_version(wb: Any) -> str:
-    """00_README 시트의 '코드북' 행에서 R-v3, R-v3.1 같은 버전을 뽑는다."""
+    # 00_README의 '코드북' 행에서
     if README_SHEET not in wb.sheetnames:
         return "unknown"
     for row in wb[README_SHEET].iter_rows(values_only=True):
@@ -66,7 +63,7 @@ def _codebook_version(wb: Any) -> str:
 
 
 def load(path: Optional[str] = None) -> dict:
-    """엑셀을 읽어 키트 materials.json과 같은 구조의 dict를 만든다."""
+    # 키트 materials.json이랑 같은 구조
     import openpyxl
     path = path or XLSX_PATH
     with open(path, "rb") as f:
@@ -78,14 +75,14 @@ def load(path: Optional[str] = None) -> dict:
     mats: Dict[str, Any] = {key: _read_sheet(wb, sheet) for key, sheet in SHEETS.items()}
     mats["codebook_version"] = _codebook_version(wb)
     wb.close()
-    mats["xlsx_sha8"] = digest          # 어떤 엑셀로 채점했는지
+    mats["xlsx_sha8"] = digest
     mats["xlsx_path"] = path
     _apply_additions(mats)
     return mats
 
 
 def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
-    """현장 추가 문항을 덧붙인다. 엑셀에 이미 있는 problem_id는 건너뛴다."""
+    # 엑셀에 이미 있는 problem_id는 건너뜀
     import json
     path = ADDITIONS_PATH if path is None else path
     mats["figures"] = {}
@@ -103,7 +100,7 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
     mats["line_judgment"] = mats["line_judgment"] + [{k: _cell(v) for k, v in r.items()}
                                                      for r in add.get("line_judgment", []) if r.get("problem_id") in ids]
     mats["figures"] = {pid: fig for pid, fig in (add.get("figures") or {}).items() if pid in ids}
-    # 엑셀에 있는 코드의 칸만 바꾼다 (G1이 들어가면 R4의 '1차 보류' 표시를 지우는 것 등)
+    # 예: G1 들어가면 R4 '1차 보류' 지움
     patched = []
     for pt in (add.get("codebook_patches") or {}).get("r_codebook", []):
         for r in mats["r_codebook"]:
@@ -112,8 +109,7 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
                     if k != "code" and k in r:
                         r[k] = _cell(v)
                 patched.append(pt["code"])
-    # 학생 화면은 늘 문항지 발문(문항_문항지, 표, 제시_풀이)을 쓴다. 채점 프롬프트는 엑셀 발문 그대로이고,
-    # RV2_STATEMENTS=sheet일 때만 문항지 발문으로 바꾼다 (실험 비교용, 서버에서는 켜지 않는다).
+    # 학생 화면은 항상 문항지 발문. 채점은 엑셀 발문 그대로고 sheet는 실험용 (서버에선 안 켬)
     sheet = os.environ.get("RV2_STATEMENTS", "").strip().lower() == "sheet"
     patched_ids = []
     by_id = {p["problem_id"]: p for p in mats["problems"]}
@@ -131,7 +127,7 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
         if row.get("제시_풀이"):
             p["제시_풀이"] = [_cell(x) for x in row["제시_풀이"]]
         if row.get("시간"):
-            p["시간"] = _cell(row["시간"])   # 학생 화면에만 쓴다
+            p["시간"] = _cell(row["시간"])   # 화면용
         patched_ids.append(p["problem_id"])
     excluded = sorted(set((add.get("field_excluded") or {}).get("problems", [])))
     mats["field_excluded"] = excluded
@@ -144,7 +140,6 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
 
 
 def figures_for(problem_id: str) -> list:
-    """파일이 hongsu/static/problems/에 없으면 url은 None."""
     fig = get().get("figures", {}).get(problem_id)
     if not fig:
         return []
@@ -157,7 +152,7 @@ def figures_for(problem_id: str) -> list:
 
 
 def figure_view(problem_id: str) -> dict:
-    """학생 화면용 그림. image는 묶음 한 장, figures는 낱장, source는 그림 아래 출처 문구."""
+    # image: 묶음 한 장, figures: 낱장
     fig = get().get("figures", {}).get(problem_id)
     if not fig:
         return {"image": None, "figures": [], "source": ""}
@@ -192,7 +187,7 @@ def reload() -> dict:
     return _mats
 
 
-# 프롬프트와 같은 규칙을 쓰도록 prompts/rv2.py를 거친다
+# 프롬프트랑 같은 규칙 쓰려고 prompts/rv2.py 거침
 def problem(problem_id: str) -> dict:
     from prompts import rv2 as p_rv2
     return p_rv2._problem(get(), problem_id)
@@ -213,7 +208,6 @@ def allowed_codes(problem_id: str) -> list:
 
 
 def problems_for_server_db() -> list:
-    """storage.problems_db에 넣을 형식."""
     out = []
     for p in get()["problems"]:
         out.append({
@@ -236,7 +230,7 @@ def problems_for_server_db() -> list:
             "rubric": [], "model_answer": "", "feedback_example": "", "grading_rules": "",
             "figure_slots": figures_for(p["problem_id"]),
             **_front_figures(p["problem_id"]),
-            # 현장에서 뺀 문항도 지우지 않고 표시만 한다
+            # 뺀 문항도 지우진 않음
             "field_use": p["problem_id"] not in get().get("field_excluded", []),
         })
     return out

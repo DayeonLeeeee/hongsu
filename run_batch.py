@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
-"""답안 CSV를 서버와 같은 채점 코드로 일괄 채점해 JSONL로 저장한다.
+"""답안 CSV 일괄 채점 -> JSONL
 
   python run_batch.py --answers answers/expert_33.csv --repeats 3
-  python run_batch.py --answers answers/holdout45.csv --repeats 3 --url https://<hongsu 주소>
+  python run_batch.py --answers answers/holdout45.csv --repeats 3 --url https://<서버>
 
---url을 주면 배포 서버의 /grade로 보낸다. holdout CSV는 상태가 '유효'인 행만 채점한다(--include-all이면 전부).
-모델은 환경변수 RV2_MODEL. 기록마다 model, prompt_version, codebook_version, xlsx_sha8이 남는다.
+--url 주면 배포 서버로. holdout은 '유효'만 (--include-all이면 전부)
 """
 import argparse
 import csv
@@ -25,7 +24,7 @@ def load_answers(path: str, include_all: bool) -> list:
     if rows and "상태" in rows[0] and not include_all:
         rows = [r for r in rows if r["상태"].strip() == "유효"]
     blank = [r["answer_id"] for r in rows if not (r.get("학생_답안") or "").strip()]
-    if blank:  # 빈 답안에 비용을 쓰지 않게
+    if blank:
         print(f"학생_답안이 비어 있어 건너뜀: {', '.join(blank)}")
         rows = [r for r in rows if (r.get("학생_답안") or "").strip()]
     return rows
@@ -66,8 +65,7 @@ def grade_remote(url: str, row: dict) -> dict:
 
 
 def retry_errors(args, rows, client) -> str:
-    """result가 없는 행만 다시 채점해 <원래 이름>_retry.jsonl로 쓴다. 행 순서와 회차 번호는 그대로다.
-    다시 채점한 행에는 retried_from_error에 원래 오류를 남긴다."""
+    # 결과 없는 행만 다시 채점해서 _retry.jsonl로 (원래 파일은 그대로)
     src = args.retry_errors
     with open(src, encoding="utf-8") as f:
         recs = [json.loads(l) for l in f if l.strip()]

@@ -1,10 +1,6 @@
-"""hongsu 서버 진입점 (gunicorn hongsu_server:app).
+"""gunicorn hongsu_server:app
 
-  /ocr     풀이 사진을 Mathpix와 Gemini로 읽어 줄별 평문으로
-  /refine  학생이 인식 결과를 고칠 때 Claude Haiku로 다시 정리
-  /grade   확인된 풀이를 줄별로 채점 (ok, wrong, depends, R코드, J수준)
-
-채점 규칙은 엑셀(materials/)에서 읽는다. 코드 구조는 hongsu/__init__.py, DB 표는 sql/schema_hongsu_field.sql.
+/ocr -> (/refine) -> /grade 순서. 채점 자료는 materials/ 엑셀, DB 표는 sql/schema_hongsu_field.sql
 """
 import os
 
@@ -13,7 +9,6 @@ from hongsu.app import create_app
 app = create_app()
 
 
-# 로컬 실행
 if __name__ == "__main__":
     import socket
     hostname = socket.gethostname()

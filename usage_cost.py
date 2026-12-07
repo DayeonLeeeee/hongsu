@@ -1,11 +1,10 @@
 # coding: utf-8
-"""API 사용량을 비용(USD)으로 바꾸고, 서버가 켜진 뒤 사용량을 누적한다.
+"""API 비용 계산 (USD / 백만 토큰)
 
-가격은 백만 토큰당 USD, 표준 요금이다.
-  Claude  https://platform.claude.com/docs/en/about-claude/pricing
-  Gemini  https://ai.google.dev/gemini-api/docs/pricing (출력에 thinking 토큰 포함, 무료 키면 실제 청구는 0)
-  Mathpix https://mathpix.com/pricing/api (요청 1건당)
-가격이 바뀌면 PRICES와 PRICES_CHECKED를 같이 고친다. 표에 없는 모델은 비용을 추정하지 않고 None으로 둔다.
+https://platform.claude.com/docs/en/about-claude/pricing
+https://ai.google.dev/gemini-api/docs/pricing
+https://mathpix.com/pricing/api
+가격 바뀌면 PRICES_CHECKED도. 표에 없는 모델은 None
 """
 import threading
 from collections import defaultdict
@@ -20,14 +19,13 @@ PRICES: Dict[str, Dict[str, float]] = {
     "claude-haiku-4-5":  {"input": 1.00, "output": 5.00, "cache_write": 1.25, "cache_read": 0.10},
     "gemini-2.5-flash":  {"input": 0.30, "output": 2.50, "cache_write": 0.0, "cache_read": 0.0},
 }
-# 요청 건수로 과금
 PER_REQUEST: Dict[str, float] = {"mathpix": 0.002}
 _FIELDS = {"input_tokens": "input", "output_tokens": "output",
            "cache_creation_input_tokens": "cache_write", "cache_read_input_tokens": "cache_read"}
 
 
 def price_for(model: Optional[str]) -> Optional[Dict[str, float]]:
-    """claude-haiku-4-5-20251001처럼 날짜가 붙어도 찾는다."""
+    # 날짜 붙은 ID도 됨
     if not model:
         return None
     for k, v in PRICES.items():
@@ -44,7 +42,7 @@ def call_cost(model: Optional[str], usage: Optional[dict]) -> Optional[float]:
 
 
 def gemini_usage(response: object) -> dict:
-    """Gemini 사용량을 Claude와 같은 키로. thinking 토큰도 출력 요금이라 출력에 더한다."""
+    # thinking 토큰도 출력 요금
     m = getattr(response, "usage_metadata", None)
     get = (lambda k: getattr(m, k, 0) or 0) if m is not None else (lambda k: 0)
     return {"input_tokens": get("prompt_token_count"),
@@ -52,7 +50,7 @@ def gemini_usage(response: object) -> dict:
 
 
 def record_cost(rec: dict) -> Optional[float]:
-    """diagnose 결과 1건의 비용. 호출마다 실제로 응답한 모델 가격을 쓴다. 모르는 모델이 섞이면 None."""
+    # 호출마다 실제 응답 모델 가격으로
     raws = rec.get("raw_responses") or []
     if not raws:
         return 0.0 if not rec.get("n_calls") else call_cost(rec.get("model"), rec.get("usage"))
@@ -65,13 +63,12 @@ def record_cost(rec: dict) -> Optional[float]:
     return round(total, 6)
 
 
-# 서버가 켜진 뒤 누적. 다시 켜면 0.
+# 서버 켜진 뒤 누적
 _lock = threading.Lock()
 _totals: Dict[str, Dict[str, float]] = defaultdict(lambda: defaultdict(float))
 
 
 def add(kind: str, model: Optional[str], usage: Optional[dict], cost: Optional[float], calls: int = 1) -> None:
-    """kind는 grade, refine, ocr."""
     key = f"{kind}|{model or '?'}"
     with _lock:
         t = _totals[key]
@@ -101,7 +98,7 @@ def reset() -> None:
 
 
 def summarize(records: Iterable[dict]) -> dict:
-    """채점 기록 여러 건의 합계 (실험 비용 정리용)."""
+    # 실험 비용 정리용
     n = calls = 0
     tokens: Dict[str, int] = defaultdict(int)
     cost, unpriced = 0.0, 0

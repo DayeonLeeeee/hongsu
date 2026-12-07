@@ -1,8 +1,7 @@
 # coding: utf-8
-"""PostgreSQL 저장. DATABASE_URL이 있으면 Supabase 대신 여기에 저장한다.
+"""Postgres 저장 (DATABASE_URL 있을 때)
 
-테이블과 컬럼은 처음 쓸 때 IF NOT EXISTS로 맞추므로 SQL을 따로 실행하지 않아도 된다.
-요청이 많지 않아서 저장할 때마다 새로 연결한다. DB가 재시작돼도 다음 저장은 된다.
+테이블은 처음 쓸 때 IF NOT EXISTS로 만듦. 요청이 적어서 매번 새로 연결함
 """
 import threading
 from typing import Any
@@ -10,7 +9,7 @@ from typing import Any
 from hongsu.config import DATABASE_URL
 from hongsu.logging_setup import log
 
-# sql/schema_hongsu_field.sql과 같아야 한다
+# sql/schema_hongsu_field.sql이랑 맞출 것
 RV2_COLUMNS = {
     "answer_id": "text", "problem_id": "text", "student_id": "text", "attempt_count": "integer",
     "mode": "text", "input_status": "text", "answer_text": "text",
@@ -34,14 +33,14 @@ _DDL += ["CREATE INDEX IF NOT EXISTS rv2_gradings_problem_idx ON rv2_gradings (p
          "CREATE INDEX IF NOT EXISTS rv2_gradings_student_idx ON rv2_gradings (student_id)",
          "CREATE INDEX IF NOT EXISTS rv2_gradings_created_idx ON rv2_gradings (created_at)"]
 
-# lesson_events: 자주 찾는 값만 컬럼으로 빼고, 화면이 보낸 본문 전체는 payload에 둔다.
+# 자주 보는 값만 컬럼으로, 나머지는 payload
 EVENT_COLUMNS = {
     "student_id": "text", "problem_id": "text", "attempt": "integer", "event": "text",
     "answer_id": "text", "client_ts": "text", "client": "text", "mock": "text",
     "payload": "jsonb", "request_id": "text", "git_commit": "text",
-    "result_status": "text",   # grade_shown, grade_done: pass, retry, incomplete, abstain, rewrite
-    "retry_reason": "text",    # 두 번째 problem_start: retry, incomplete, abstain
-    "event_id": "text",        # 태블릿이 다시 보내도 한 번만 들어가게 하는 번호
+    "result_status": "text",   # pass / retry / incomplete / abstain / rewrite
+    "retry_reason": "text",    # 2차 problem_start에서만
+    "event_id": "text",        # 중복 방지
 }
 
 _DDL_EVENTS = ["CREATE TABLE IF NOT EXISTS lesson_events ("
@@ -55,7 +54,7 @@ _DDL_EVENTS += ["CREATE INDEX IF NOT EXISTS lesson_events_student_idx ON lesson_
                 "CREATE UNIQUE INDEX IF NOT EXISTS lesson_events_event_id_idx ON lesson_events (event_id) "
                 "WHERE event_id IS NOT NULL"]
 
-# ocr_images: 손글씨 원본 이미지(bytea)와 인식 결과
+# 손글씨 원본 이미지 + 인식 결과
 OCR_COLUMNS = {
     "ocr_id": "text", "student_id": "text", "problem_id": "text", "attempt": "integer",
     "mime_type": "text", "image": "bytea", "image_bytes": "integer", "image_sha256": "text",
@@ -71,8 +70,8 @@ _DDL_OCR += [f"ALTER TABLE ocr_images ADD COLUMN IF NOT EXISTS {c} {t}" for c, t
 _DDL_OCR += ["CREATE UNIQUE INDEX IF NOT EXISTS ocr_images_ocr_id_idx ON ocr_images (ocr_id)",
              "CREATE INDEX IF NOT EXISTS ocr_images_student_idx ON ocr_images (student_id, problem_id, attempt)"]
 
-# student_ids: 연구 ID(S001, S002 ...). seq를 DB가 올리므로 태블릿 여러 대가 동시에 시작해도 겹치지 않는다.
-# temp_id는 태블릿이 만든 임시 번호다. 같은 요청이 다시 와도 같은 번호를 주고, 오프라인으로 진행한 학생을 나중에 잇는다.
+# 연구 ID (S001...). seq는 DB가 올려서 동시에 시작해도 안 겹침
+# temp_id: 태블릿 임시 번호. 오프라인으로 한 학생을 나중에 이어 붙일 때 씀
 _DDL_IDS = ["CREATE TABLE IF NOT EXISTS student_ids ("
             "seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
             "created_at timestamptz NOT NULL DEFAULT now(), "
@@ -131,7 +130,7 @@ def insert_rv2(row: dict) -> None:
 
 
 def insert_rv2_if_absent(row: dict) -> bool:
-    """같은 answer_id가 이미 있으면 넣지 않고 False."""
+    """같은 answer_id 있으면 안 넣음"""
     ensure_table()
     cols = [c for c in RV2_COLUMNS if c in row]
     sql = (f"INSERT INTO rv2_gradings ({', '.join(cols)}) "
@@ -141,7 +140,7 @@ def insert_rv2_if_absent(row: dict) -> bool:
         cur = conn.execute(sql, [_value(c, row[c]) for c in cols] + [row.get("answer_id")])
         inserted = (cur.rowcount or 0) > 0
         if not inserted and row.get("raw_responses") is not None:
-            # 태블릿이 보낸 행(응답 원문 없음)이 먼저 들어갔으면 원문을 채운다
+            # 태블릿 쪽 행이 먼저 들어갔으면 원문만 채움
             conn.execute("UPDATE rv2_gradings SET raw_responses = %s WHERE answer_id = %s AND raw_responses IS NULL",
                          [_value("raw_responses", row["raw_responses"]), row.get("answer_id")])
         return inserted
@@ -169,7 +168,7 @@ def insert_event(row: dict) -> None:
     vals = [Jsonb(row[c]) if EVENT_COLUMNS[c] == "jsonb" and row[c] is not None else row[c] for c in cols]
     sql = (f"INSERT INTO lesson_events ({', '.join(cols)}) "
            f"VALUES ({', '.join(['%s'] * len(cols))})")
-    if row.get("event_id"):   # 이미 있으면 저장된 것으로 본다
+    if row.get("event_id"):   # 이미 있으면 저장된 걸로
         sql += " ON CONFLICT (event_id) WHERE event_id IS NOT NULL DO NOTHING"
     with _connect() as conn:
         conn.execute(sql, vals)
@@ -220,7 +219,7 @@ def format_student_id(seq: int) -> str:
 
 
 def assign_student_id(temp_id: str, offline: bool, client: Any, request_id: Any, git_commit: Any) -> str:
-    """같은 temp_id면 처음 매긴 번호를 돌려준다."""
+    """같은 temp_id면 같은 번호"""
     ensure_ids_table()
     with _connect() as conn:
         row = conn.execute("SELECT student_id FROM student_ids WHERE temp_id = %s", (temp_id,)).fetchone()
@@ -230,7 +229,7 @@ def assign_student_id(temp_id: str, offline: bool, client: Any, request_id: Any,
             "INSERT INTO student_ids (temp_id, offline, client, request_id, git_commit) VALUES (%s, %s, %s, %s, %s) "
             "ON CONFLICT (temp_id) DO NOTHING RETURNING seq",
             (temp_id, offline, client, request_id, git_commit)).fetchone()
-        if not got:   # 같은 temp_id로 다른 요청이 먼저 넣었다
+        if not got:   # 동시에 들어온 경우
             row = conn.execute("SELECT seq, student_id FROM student_ids WHERE temp_id = %s", (temp_id,)).fetchone()
             if row[1]:
                 return row[1]

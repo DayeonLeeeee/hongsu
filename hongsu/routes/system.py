@@ -1,5 +1,5 @@
 # coding: utf-8
-"""상태 점검(/health)과 정적 페이지(/student, /manifest.json)."""
+"""/health, /student"""
 import os
 
 from flask import Blueprint, jsonify, request
@@ -19,7 +19,7 @@ bp = Blueprint("system", __name__)
 
 @bp.route("/health", methods=["GET"])
 def health() -> ResponseReturnValue:
-    """서버와 코드북 상태. ?deep=1이면 DB와 Claude API까지 확인하고, 하나라도 실패하면 503."""
+    # ?deep=1이면 DB, Claude까지 확인 (하나라도 실패하면 503)
     m = rv2_codebook.get()
     body = {"status": "ok", "time": now_iso(), "version": p_rv2.PORT_VERSION,
             "grader_version": rv2_grader.GRADER_VERSION, "git_commit": rv2_grader.code_commit(),
@@ -27,7 +27,7 @@ def health() -> ResponseReturnValue:
             "temperature": rv2_grader.RV2_TEMPERATURE,
             "xlsx_sha8": m.get("xlsx_sha8"), "codebook_version": m.get("codebook_version"),
             "rv2_problems": len(m.get("problems", [])),
-            "additions_sha8": (m.get("additions") or {}).get("sha8")}   # materials/field_additions.json
+            "additions_sha8": (m.get("additions") or {}).get("sha8")}
     if request.args.get("deep") not in ("1", "true", "yes"):
         return jsonify(body)
 
@@ -36,7 +36,7 @@ def health() -> ResponseReturnValue:
     if db.enabled():
         checks["db"] = db.check()
         if checks["db"]["ok"] and storage.pending_count():
-            storage.flush_pending()            # 못 넣고 보류한 행을 다시 넣는다
+            storage.flush_pending()            # 보류분 다시 넣기
         if checks["db"]["ok"] and storage.event_pending_count():
             storage.flush_event_pending()
         if checks["db"]["ok"] and storage.ocr_pending_count():
@@ -75,7 +75,7 @@ _STARTED = now_iso()
 @bp.route("/admin/usage", methods=["GET"])
 @admin_only
 def usage() -> ResponseReturnValue:
-    """API 사용량과 비용. process는 서버가 켜진 뒤 누적, db는 rv2_gradings의 날짜별, 모델별 합계."""
+    # process: 서버 켜진 뒤 누적, db: 날짜별 합계
     from hongsu.guard import get_int
     days = get_int(dict(request.args), "days", 14, 1, 366)
     body = {"success": True, "prices_checked": usage_cost.PRICES_CHECKED, "process_since": _STARTED,
@@ -94,7 +94,6 @@ def usage() -> ResponseReturnValue:
 
 
 def _serve_file(name: str, content_type: str) -> ResponseReturnValue:
-    """저장소 루트의 파일을 돌려준다."""
     candidates = [os.path.join(BASE_DIR, name), os.path.join(os.getcwd(), name), f"/app/{name}"]
     for path in candidates:
         if os.path.exists(path):
