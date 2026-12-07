@@ -4,7 +4,7 @@
 --
 -- [A] 앱이 지금 쓰는 표 4개: rv2_gradings, lesson_events, ocr_images, student_ids
 --     서버(hongsu/db.py)가 처음 저장할 때 같은 문장으로 스스로 만든다. 이 파일과 db.py는 같은 내용이다.
--- [B] 앱이 아직 쓰지 않는 표 3개: research_students, human_labels, problem_order
+-- [B] 앱이 아직 쓰지 않는 표 2개: human_labels, problem_order
 --     연구 분석에 필요해 미리 정해 둔 것. 앱은 이 표에 쓰지 않는다(연구팀이 채운다).
 
 -- [A-1] rv2_gradings: AI 채점 결과. 채점 요청 1번 = 1행.
@@ -121,20 +121,7 @@ CREATE TABLE IF NOT EXISTS student_ids (
     git_commit  text
 );
 
--- [B-1] research_students: 연구 ID 목록과 학급 정보. 이름 등 개인정보는 넣지 않는다.
---        is_test = true인 ID의 기록은 분석에서 뺀다(테스트 기록 표시).
-CREATE TABLE IF NOT EXISTS research_students (
-    student_id     text PRIMARY KEY,        -- 연구 ID (앱 시작 화면에 입력하는 값)
-    school         text,                    -- 예: 염광고
-    grade          integer,                 -- 학년
-    class_no       text,                    -- 반
-    session_label  text,                    -- 수업 회차 (예: 2026-12-21 1교시)
-    is_test        boolean NOT NULL DEFAULT false,   -- 테스트, 시연 ID
-    note           text,
-    created_at     timestamptz NOT NULL DEFAULT now()
-);
-
--- [B-2] human_labels: 사람이 붙인 라벨. 모델 결과(rv2_gradings)와 따로 둔다.
+-- [B-1] human_labels: 사람이 붙인 라벨. 모델 결과(rv2_gradings)와 따로 둔다.
 --        채점 1건(answer_id)에 여러 사람, 여러 차례 라벨을 둘 수 있다.
 CREATE TABLE IF NOT EXISTS human_labels (
     id                   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -152,7 +139,7 @@ CREATE TABLE IF NOT EXISTS human_labels (
 );
 CREATE INDEX IF NOT EXISTS human_labels_answer_idx ON human_labels (answer_id);
 
--- [B-3] problem_order: 화면 표시 번호와 problem_id의 대응.
+-- [B-2] problem_order: 화면 표시 번호와 problem_id의 대응.
 --        기록에는 problem_id만 있으므로 '문항 N / 10'의 N은 이 표로 찾는다.
 CREATE TABLE IF NOT EXISTS problem_order (
     lesson_label  text NOT NULL,     -- 예: 2026-12 역함수

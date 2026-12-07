@@ -12,7 +12,6 @@
 | `lesson_events` | 학생 화면에서 일어난 일(문항 시작, 줄 수정, 결과 봄, 힌트 누름 등) | 사건 1개 | 태블릿 → 서버 | 예 |
 | `ocr_images` | 손글씨 원본 이미지와 글자 인식 결과 | 인식 요청 1번 | 서버(태블릿이 재전송) | 예 |
 | `student_ids` | 연구 ID 자동 배정 기록(S001 …)과 임시 번호 짝 | 학생(수업) 1명 | 서버 | 예 (12/7) |
-| `research_students` | 연구 ID 목록, 학급 정보, 테스트 ID 표시 | 연구 ID 1개 | 연구팀 | 아니오 |
 | `human_labels` | 사람이 붙인 라벨(모델 결과와 따로) | 라벨 1건 | 연구팀 | 아니오 |
 | `problem_order` | 화면 번호 ↔ problem_id | 문항 1개 | 연구팀(미리 채워 둠) | 아니오 |
 
@@ -141,7 +140,6 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 
 나중에 칸을 더하지 않도록 연구 분석에 필요한 것을 미리 표로 정했다. 앱 코드는 이 표를 읽거나 쓰지 않는다.
 
-- `research_students`: 연구 ID, 학교, 학년, 반, 수업 회차, `is_test`(테스트, 시연 ID면 true). 이름은 넣지 않는다. 회사 DB는 수업 직전에 비우고 시작하므로 그 전의 테스트 기록은 남지 않는다. 비운 뒤에 시험한 ID가 있으면 `is_test = true`로 표시해 분석에서 뺀다.
 - `human_labels`: 사람이 붙인 라벨(12/6 교수님: 검수 때 붙이는 코드는 모델 출력과 다른 칸에). 답안마다 주 코드, 첫 오류(기준표 번호), J, 모델과 같은지. 모델이 틀렸다고 본 줄마다 사람 코드와 '목록 밖 오류' 표시(`line_labels`의 `out_of_list`): 목록 밖 오류가 어느 문항에서 얼마나 나오는지 세기 위함. 채점 1건에 여러 사람, 여러 차례 라벨을 둘 수 있다(`answer_id`, `labeler`, `label_round`가 겹치지 않게).
 - `problem_order`: 화면 번호 1~10과 problem_id. 이번 수업의 10문항이 SQL에 들어 있다(INV-R-08은 이번 수업에서 뺌).
 
@@ -158,11 +156,11 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 
 ## 7. 회사 서버로 옮길 때
 
-1. 회사 PostgreSQL을 만들고 서버의 환경변수 `DATABASE_URL`에 넣는다. 표 A 4개는 서버가 처음 저장할 때 스스로 만든다(이 SQL을 먼저 실행해도 된다). 표 B 3개는 이 SQL로 만든다.
+1. 회사 PostgreSQL을 만들고 서버의 환경변수 `DATABASE_URL`에 넣는다. 표 A 4개는 서버가 처음 저장할 때 스스로 만든다(이 SQL을 먼저 실행해도 된다). 표 B 2개는 이 SQL로 만든다.
 2. 기존 데이터를 옮길 때는 `pg_dump`로 지금 DB를 덤프해 회사 DB에 넣는다.
 3. 태블릿 주소를 바꾸기 전에, 각 태블릿의 시작 화면에 '서버로 보낼 기록 0건'인지 확인한다(남은 기록이 있으면 예전 서버로 먼저 보내지도록 와이파이를 켜 둔다).
 4. 백업: 회사 DB의 자동 백업 여부를 확인한다. 없다면 수업 날마다 `pg_dump`를 받는다.
-5. 수업 직전에 표 A 4개를 비운다(테스트 기록 제거). `student_ids`는 `TRUNCATE student_ids RESTART IDENTITY`로 비워야 번호가 S001부터 다시 시작한다. 그 뒤 리허설로 쓴 ID는 `research_students.is_test`로 표시한다.
+5. 수업 직전에 표 A 4개를 비운다(테스트 기록 제거). `student_ids`는 `TRUNCATE student_ids RESTART IDENTITY`로 비워야 번호가 S001부터 다시 시작한다.
 
 ## 8. 수업 뒤 검수
 
@@ -174,7 +172,7 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 
 | 할 일 | 명령 |
 |---|---|
-| 표 7개 만들기 | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/schema_hongsu_field.sql` |
+| 표 6개 만들기 | `psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f sql/schema_hongsu_field.sql` |
 | 쿼리 하나 실행 | `psql "$DATABASE_URL" -c "SELECT count(*) FROM lesson_events"` |
 | 결과를 CSV로 저장 | `psql "$DATABASE_URL" -c "\copy (쿼리) TO '파일.csv' WITH (FORMAT csv, HEADER)"` |
 | 백업 받기 | `pg_dump "$DATABASE_URL" -Fc -f hongsu_20261221.dump` |
@@ -191,7 +189,7 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 TRUNCATE rv2_gradings, lesson_events, ocr_images, student_ids RESTART IDENTITY;
 ```
 
-`RESTART IDENTITY`가 있어야 연구 ID가 S001부터 다시 매겨진다. 연구용 표 3개(`research_students`, `human_labels`, `problem_order`)는 비우지 않는다. 되돌릴 수 없으므로 실행 전에 백업을 받는다.
+`RESTART IDENTITY`가 있어야 연구 ID가 S001부터 다시 매겨진다. 연구용 표 2개(`human_labels`, `problem_order`)는 비우지 않는다. 되돌릴 수 없으므로 실행 전에 백업을 받는다.
 
 ## 10. 확인 쿼리
 
@@ -266,7 +264,7 @@ SELECT temp_id, student_id, created_at FROM student_ids WHERE temp_id IS NOT NUL
 
 ## 11. 내보내기 쿼리
 
-분석용으로 꺼내는 쿼리다. CSV로 저장하려면 9절의 `\copy`로 감싼다. 테스트 ID(`research_students.is_test`)는 11.1처럼 빼고 본다.
+분석용으로 꺼내는 쿼리다. CSV로 저장하려면 9절의 `\copy`로 감싼다.
 
 ### 11.1 학생이 본 1차 결과 (답안 1건 = 1행)
 
@@ -278,8 +276,7 @@ FROM lesson_events e
 JOIN rv2_gradings g ON g.answer_id = e.answer_id
 LEFT JOIN student_ids s ON s.temp_id = e.student_id
 LEFT JOIN problem_order po ON po.problem_id = e.problem_id AND po.lesson_label = '2026-12 역함수'
-LEFT JOIN research_students r ON r.student_id = COALESCE(s.student_id, e.student_id)
-WHERE e.event = 'grade_shown' AND NOT COALESCE(r.is_test, false)
+WHERE e.event = 'grade_shown'
 ORDER BY 1, 2;
 ```
 
