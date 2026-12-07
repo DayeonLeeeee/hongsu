@@ -1,4 +1,4 @@
--- Hongsu 현장 앱 DB 스키마 (2026-12-07). 설명: docs/DB_스키마.md
+-- Hongsu 현장 앱 DB 스키마 (2026-12-07). 설명: DB_스키마.md
 -- PostgreSQL 14 이상. 여러 번 실행해도 안전함(IF NOT EXISTS).
 -- 서버(hongsu/db.py)가 처음 저장할 때 같은 DDL로 자동 생성하므로 실행하지 않아도 됨.
 --
