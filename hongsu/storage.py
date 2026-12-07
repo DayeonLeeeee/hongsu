@@ -7,7 +7,7 @@ DATABASE_URL이 있으면 PostgreSQL(Railway, hongsu/db.py), 없으면 Supabase.
 import json
 import threading
 from collections import deque
-from typing import Dict
+from typing import Any, Dict, Optional
 
 import rv2_codebook
 from hongsu import clients, db
@@ -206,6 +206,27 @@ def save_ocr(row: dict) -> bool:
         log.error(f"[DB] ocr_images 저장 실패 → 보류 {len(_ocr_pending)}건: {type(e).__name__}: {e}")
         log.error("[OCR 이미지 보류 행] %s", _ocr_meta(row))
         return False
+
+
+# ─── 연구 ID 자동 배정 (student_ids, 12/7) ───
+# DATABASE_URL이 없으면(로컬 점검) 메모리에서 매긴다 — 서버를 다시 켜면 1부터 다시 시작하므로 현장에서는 쓰지 않는다.
+_mem_ids: dict = {}
+_mem_ids_lock = threading.Lock()
+
+
+def assign_student_id(temp_id: str, offline: bool, client: Any = None, request_id: Any = None, git_commit: Any = None) -> Optional[str]:
+    """연구 ID를 매긴다. DB가 안 되면 None(태블릿은 임시 번호로 진행하고 나중에 다시 묻는다)."""
+    if not db.enabled():
+        with _mem_ids_lock:
+            if temp_id not in _mem_ids:
+                _mem_ids[temp_id] = db.format_student_id(len(_mem_ids) + 1)
+            log.warning("[연구 ID] DB 없음 — 메모리에서 매김 %s → %s", temp_id, _mem_ids[temp_id])
+            return _mem_ids[temp_id]
+    try:
+        return db.assign_student_id(temp_id, offline, client, request_id, git_commit)
+    except Exception as e:
+        log.error(f"[DB] 연구 ID 배정 실패: {type(e).__name__}: {e}")
+        return None
 
 
 def save_rv2_to_supabase(r: dict) -> bool:

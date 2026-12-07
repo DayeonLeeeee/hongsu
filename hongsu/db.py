@@ -78,9 +78,19 @@ _DDL_OCR += [f"ALTER TABLE ocr_images ADD COLUMN IF NOT EXISTS {c} {t}" for c, t
 _DDL_OCR += ["CREATE UNIQUE INDEX IF NOT EXISTS ocr_images_ocr_id_idx ON ocr_images (ocr_id)",
              "CREATE INDEX IF NOT EXISTS ocr_images_student_idx ON ocr_images (student_id, problem_id, attempt)"]
 
+# student_ids: 연구 ID 자동 배정(12/7). 시작할 때 서버가 다음 번호를 매긴다(S001, S002 …). seq는 DB가 하나씩 올리므로
+# 태블릿 여러 대가 동시에 시작해도 겹치지 않는다. temp_id는 태블릿이 만든 임시 번호(T-…)로, 같은 요청을 다시 보내도
+# 같은 번호를 돌려주고, 인터넷이 끊겨 임시 번호로 진행한 학생을 나중에 서버 번호와 잇는 데 쓴다.
+_DDL_IDS = ["CREATE TABLE IF NOT EXISTS student_ids ("
+            "seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
+            "created_at timestamptz NOT NULL DEFAULT now(), "
+            "student_id text UNIQUE, temp_id text UNIQUE, offline boolean NOT NULL DEFAULT false, "
+            "client text, request_id text, git_commit text)"]
+
 _ready = False
 _events_ready = False
 _ocr_ready = False
+_ids_ready = False
 _lock = threading.Lock()
 
 
@@ -201,6 +211,45 @@ def insert_ocr(row: dict) -> None:
            f"VALUES ({', '.join(['%s'] * len(cols))}) ON CONFLICT (ocr_id) DO NOTHING")   # 다시 보낸 이미지는 한 번만
     with _connect() as conn:
         conn.execute(sql, vals)
+
+
+def ensure_ids_table() -> None:
+    global _ids_ready
+    if _ids_ready:
+        return
+    with _lock:
+        if _ids_ready:
+            return
+        with _connect() as conn:
+            for stmt in _DDL_IDS:
+                conn.execute(stmt)
+        _ids_ready = True
+        log.info("[DB] student_ids 테이블 확인 완료")
+
+
+def format_student_id(seq: int) -> str:
+    return f"S{seq:03d}"
+
+
+def assign_student_id(temp_id: str, offline: bool, client: Any, request_id: Any, git_commit: Any) -> str:
+    """다음 연구 ID를 매겨 돌려준다. 같은 temp_id로 다시 오면 처음 매긴 번호를 그대로 돌려준다."""
+    ensure_ids_table()
+    with _connect() as conn:
+        row = conn.execute("SELECT student_id FROM student_ids WHERE temp_id = %s", (temp_id,)).fetchone()
+        if row and row[0]:
+            return row[0]
+        got = conn.execute(
+            "INSERT INTO student_ids (temp_id, offline, client, request_id, git_commit) VALUES (%s, %s, %s, %s, %s) "
+            "ON CONFLICT (temp_id) DO NOTHING RETURNING seq",
+            (temp_id, offline, client, request_id, git_commit)).fetchone()
+        if not got:   # 같은 temp_id가 동시에 들어와 다른 요청이 먼저 넣었다
+            row = conn.execute("SELECT seq, student_id FROM student_ids WHERE temp_id = %s", (temp_id,)).fetchone()
+            if row[1]:
+                return row[1]
+            got = (row[0],)
+        sid = format_student_id(got[0])
+        conn.execute("UPDATE student_ids SET student_id = %s WHERE seq = %s", (sid, got[0]))
+        return sid
 
 
 def usage_by_day(days: int = 14) -> list:

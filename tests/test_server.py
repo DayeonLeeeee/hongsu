@@ -28,6 +28,7 @@ EXPECTED_ROUTES = {
     "GET /results/export", "GET /health", "GET /admin/usage", "GET /admin", "GET /student", "GET /manifest.json",
     "POST /lesson_events",   # 2026-12 추가 (학생 화면 수업 이벤트)
     "POST /ocr_image",       # 2026-12-05 추가 (태블릿이 보관한 손글씨 이미지 재전송)
+    "POST /student_id",      # 2026-12-07 추가 (연구 ID 자동 배정)
 }
 
 
@@ -72,6 +73,7 @@ def env(monkeypatch):
     storage._pending.clear()   # DB 보류 행도 테스트마다 비운다
     storage._event_pending.clear()
     storage._ocr_pending.clear()
+    storage._mem_ids.clear()
     return SimpleNamespace(client=hongsu_server.app.test_client(), app=hongsu_server.app, claude=fake)
 
 
@@ -758,3 +760,30 @@ def test_postgres_resends_are_stored_once(env, monkeypatch):
         r = conn.execute("SELECT count(*), max(main_error_code), bool_and(raw_responses IS NOT NULL) FROM rv2_gradings "
                          "WHERE answer_id='A-only-on-tablet'").fetchone()
     assert r == (1, "R8", True)
+
+
+# ─── /student_id (연구 ID 자동 배정, 12/7) ───
+def test_student_id_assigns_in_order_and_repeats_for_same_temp_id(env):
+    c = env.client
+    a = c.post("/student_id", json={"temp_id": "T-AAAAAA1111"}).get_json()
+    b = c.post("/student_id", json={"temp_id": "T-BBBBBB2222"}).get_json()
+    assert (a["student_id"], b["student_id"]) == ("S001", "S002")
+    again = c.post("/student_id", json={"temp_id": "T-AAAAAA1111", "offline": True}).get_json()
+    assert again["student_id"] == "S001"   # 같은 임시 번호로 다시 물으면 같은 번호
+    assert c.post("/student_id", json={"temp_id": "bad"}).status_code == 400
+    assert c.post("/student_id", json={}).status_code == 400
+
+
+def test_student_id_db_failure_returns_503(env, monkeypatch):
+    import hongsu.db as db
+    monkeypatch.setattr(db, "DATABASE_URL", "postgresql://x")
+    def boom(*a, **k):
+        raise RuntimeError("db down")
+    monkeypatch.setattr(db, "assign_student_id", boom)
+    r = env.client.post("/student_id", json={"temp_id": "T-CCCCCC3333"})
+    assert r.status_code == 503 and r.get_json()["temp_id"] == "T-CCCCCC3333"
+
+
+def test_student_id_format():
+    import hongsu.db as db
+    assert [db.format_student_id(n) for n in (1, 42, 999, 1000)] == ["S001", "S042", "S999", "S1000"]
