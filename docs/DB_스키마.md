@@ -7,7 +7,7 @@ SQL 전체본은 `sql/schema_hongsu_field.sql`입니다. 칸별 한 줄 설명�
 
 ## 1. 개요
 
-| 표 | 내용 | 한 행 | 쓰는 곳 |
+| 표 | 내용 | 행 단위 | 작성 주체 |
 |---|---|---|---|
 | `rv2_gradings` | AI 채점 결과 | 채점 요청 1건 | 서버 |
 | `lesson_events` | 학생 화면 동작 (문항 시작, 줄 수정, 결과 확인, 힌트 등) | 동작 1건 | 태블릿 → 서버 |
@@ -26,7 +26,7 @@ SQL 전체본은 `sql/schema_hongsu_field.sql`입니다. 칸별 한 줄 설명�
 - 새로고침하면 태블릿에 저장된 번호로 이어 갑니다. 교사 초기화 후 다시 시작하면 새 번호를 받습니다.
 - 시작할 때 서버에 연결되지 않으면 임시 번호(`T-…`)로 진행하고, 연결되면 서버 번호를 받아 `student_ids`(temp_id → student_id)와 `id_assigned` 이벤트에 남깁니다. 이 학생의 기록은 `student_id`가 임시 번호로 남아 있으므로 분석할 때 `student_ids`로 바꿔 읽어야 합니다.
 
-### 한 문항을 푸는 동안 쌓이는 기록
+### 문항별 기록 흐름
 
 ```
 problem_start (attempt 1)                  → lesson_events
@@ -40,7 +40,7 @@ problem_start (attempt 1)                  → lesson_events
   ('힌트 한 번 더')                         → lesson_events: hint_used
   '고쳐 쓰기' → problem_start (attempt 2, retry_reason)
   다시 쓰고 제출                             → ocr_images, lines_edited
-  백그라운드 채점 (결과 미표시)               → rv2_gradings, lesson_events: grade_done
+  백그라운드 채점 (학생에게 미표시)           → rv2_gradings, lesson_events: grade_done
 problem_done                               → lesson_events
 ```
 
@@ -49,7 +49,7 @@ problem_done                               → lesson_events
 - 1차 채점이 30초를 넘기면(`grade_timeout`) 학생이 '다시 시도' 또는 '다음 문제로'를 고릅니다. 어느 쪽이든 앞선 요청도 서버에서 끝까지 처리되므로 한 시도에 `rv2_gradings`가 2행 생길 수 있습니다.
   - '다시 시도': 학생이 본 결과는 `grade_shown`의 `answer_id`
   - '다음 문제로'(`grade_skipped`): 그 풀이를 백그라운드로 다시 채점하고, `grade_done`(attempt 1, `skipped: true`)의 `answer_id`를 씀. 2차 없음
-- 1차 채점이 서버 오류나 연결 끊김으로 실패하면 화면에 '다시 시도'만 나오고, 실패 자체는 `lesson_events`에 남지 않습니다. 풀이는 `lines_edited`에 이미 있습니다.
+- 1차 채점이 서버 오류나 연결 끊김으로 실패하면 화면에 '다시 시도'만 표시되고, 실패는 `lesson_events`에 기록되지 않습니다. 풀이는 `lines_edited`에 이미 저장되어 있습니다.
 
 ### 조인 키
 
@@ -118,10 +118,10 @@ problem_done                               → lesson_events
 | `problem_start` | 문항 시작(1차), '고쳐 쓰기'(2차) | 2차만 `retry_reason`: retry / incomplete / abstain |
 | `page_turn` | 필기판 위아래 이동 | `dir`: up / down |
 | `canvas_process` | 필기판 '제출' | 필기 과정 (아래 별도 설명) |
-| `ocr_failed` | 인식 결과가 비어 '글씨를 읽지 못했어요' 표시 | `ocr_id`, `reason`: no_lines / error / no_response |
+| `ocr_failed` | 인식 결과 없음 ('글씨를 읽지 못했어요' 표시) | `ocr_id`, `reason`: no_lines / error / no_response |
 | `ocr_retry` | 인식 실패 화면에서 '다시 시도' | `ocr_id` (실패한 이미지) |
 | `ocr_rewrite` | 인식 화면에서 '다시 쓰기' | `ocr_id`, `after`: failed / read / loading |
-| `lines_edited` | 인식된 줄 제출 (수정 여부와 무관하게 매번) | `ocr_id`, `ocr_original`(인식 원문), `submitted`(제출본), `added`, `deleted`, `edited` |
+| `lines_edited` | 인식된 줄 제출 (수정 여부와 관계없이 제출마다) | `ocr_id`, `ocr_original`(인식 원문), `submitted`(제출본), `added`, `deleted`, `edited` |
 | `grade_shown` | 1차 결과 화면 표시 | `result_status`: pass / retry / incomplete / abstain / rewrite, `review_needed`, `codes`, `line_mapping`([{`student_line`, `matched_criterion`, `code`}]), `unjudged`, `question_shown`(질문 표시 여부), `hint_offered`(힌트 버튼 표시 여부) |
 | `grade_done` | 백그라운드 채점 완료 (2차, 또는 시간 초과로 넘긴 1차 `skipped: true`) | grade_shown의 `result_status`~`unjudged`, `no_second_attempt`, `skipped`, `retries` |
 | `grade_failed` | 백그라운드 채점 실패 | `final`, `still_retrying`, `http_status`, `error`, `steps`, `no_second_attempt`, `skipped` (아래 설명) |
@@ -138,31 +138,31 @@ problem_done                               → lesson_events
 
 - `canvas_id`, `part` / `parts`: 길면 여러 건으로 나뉩니다. 같은 `canvas_id`를 `part` 순으로 이으면 전체입니다.
 - `strokes`, `erases`, `undos`, `clears`: 횟수
-- `started_at`: 첫 획을 시작한 실제 시각. `problem_start`와의 차이가 첫 획 전 시간입니다.
+- `started_at`: 첫 획 시작 시각. `problem_start`와의 차이가 첫 획까지 걸린 시간입니다.
 - `duration_ms`: 첫 획부터 마지막 동작까지
 - `log`: [{`t`(동작 끝 시각, ms), `t0`(stroke, erase의 시작 시각), `action`: stroke / erase / undo / clear, `tool`, `w`, `pts`[x,y,…] 또는 `removed`}]
-- 획 사이 쉰 시간 = 다음 획 `t0` − 앞 획 `t`. 마지막 동작 후 제출까지 = 이벤트 `ts` − (`started_at` + `duration_ms`)
-- 캔버스 1600×6400 단위, 좌표는 정수, 점은 하나 걸러 저장. 항목이 너무 크면 좌표를 줄이고 `thinned: true`
+- 획 간 간격 = 다음 획 `t0` − 이전 획 `t`. 마지막 동작부터 제출까지 = 이벤트 `ts` − (`started_at` + `duration_ms`)
+- 캔버스는 1600×6400, 좌표는 정수이며 점은 2개 중 1개만 저장합니다. 크기가 너무 크면 좌표를 추려 저장하고 `thinned: true`를 붙입니다.
 
 ### `grade_failed`
 
-서버 오류나 연결 끊김은 3회 실패 시 `final: false, still_retrying: true`로 한 번 남기고, 성공할 때까지 계속 재전송합니다(성공하면 `grade_done`). 재전송해도 소용없는 오류(문항 없음, 형식 오류)만 `final: true`로 남기고 중단합니다.
+서버 오류나 연결 끊김은 3회 실패 시 `final: false, still_retrying: true`로 한 번 남기고, 성공할 때까지 계속 재전송합니다(성공하면 `grade_done`). 재시도로 해결되지 않는 오류(문항 없음, 형식 오류)만 `final: true`로 남기고 중단합니다.
 
 
 ## 4. 이미지 저장
 
 이미지는 `ocr_images.image`(bytea)에 그대로 들어갑니다. DB 덤프만으로 이미지까지 옮겨집니다.
 
-용량은 학생 1명이 10문항을 2회씩 풀 때 `ocr_images` 약 2.5MB, `lesson_events` 약 1MB(대부분 `canvas_process`)였습니다. 테스트 필기는 실제보다 획이 많아 실제로는 이보다 작을 것으로 봅니다.
+학생 1명이 10문항을 2회씩 풀 때 `ocr_images` 약 2.5MB, `lesson_events` 약 1MB(대부분 `canvas_process`)가 쌓였습니다. 테스트 필기 기준이라 실제 수업에서는 이보다 적을 것으로 예상합니다.
 
-별도 파일 저장소(S3 등)로 옮기실 경우 `image`를 비우고 위치를 담을 칸(예: `image_uri`)을 추가하면 됩니다. `ocr_id`, `image_sha256`, `image_bytes`는 그대로 두어 주세요.
+별도 저장소(S3 등)로 옮길 경우 `image`를 비우고 경로 칸(예: `image_uri`)을 추가하면 됩니다. `ocr_id`, `image_sha256`, `image_bytes`는 그대로 두어 주세요.
 
 
 ## 5. 연구용 표
 
 앱 코드는 이 두 표를 읽거나 쓰지 않습니다.
 
-- `human_labels`: 검수 라벨. 모델 출력과 분리해 저장합니다. 답안마다 주 코드, 첫 오류(기준 번호), J, 모델과 일치 여부를 두고, 모델이 틀렸다고 본 줄마다 사람 코드와 '목록 밖 오류' 여부(`line_labels`의 `out_of_list`)를 둡니다. 채점 1건에 여러 사람, 여러 차수 라벨을 둘 수 있습니다(`answer_id`, `labeler`, `label_round` 조합이 고유).
+- `human_labels`: 검수 라벨. 모델 출력과 별도로 저장합니다. 답안마다 주 코드, 첫 오류(기준 번호), J, 모델과 일치 여부를 두고, 모델이 틀렸다고 본 줄마다 사람 코드와 '목록 밖 오류' 여부(`line_labels`의 `out_of_list`)를 둡니다. 채점 1건에 여러 사람, 여러 차수 라벨을 둘 수 있습니다(`answer_id`, `labeler`, `label_round` 조합이 고유).
 - `problem_order`: 화면 번호 1~10과 `problem_id`. 이번 수업 10문항이 SQL에 들어 있습니다.
 
 
@@ -177,7 +177,7 @@ problem_done                               → lesson_events
 | 채점없음 | 제출했지만 채점 행이 없는 시도 |
 | 이미지 | 저장된 손글씨 원본 전체와 해시 확인 |
 
-원본 이미지는 엑셀 옆 `검수_날짜_이미지/` 폴더에 저장되고, 답안, 채점없음 시트의 '원본 이미지' 칸에서 바로 열립니다. 학생 풀이가 들어 있으므로 저장소에 올리지 않습니다.
+원본 이미지는 `검수_날짜_이미지/` 폴더에 저장되며, 답안, 채점없음 시트의 '원본 이미지' 링크로 열 수 있습니다. 학생 풀이가 들어 있으므로 저장소에 올리지 않습니다.
 
 
 ## 7. SQL 실행
@@ -194,7 +194,7 @@ problem_done                               → lesson_events
 - CSV는 UTF-8입니다.
 - 이미지는 SQL 대신 검수 엑셀 스크립트로 꺼냅니다.
 
-### 수업 직전 테스트 기록 삭제
+### 수업 전 테스트 기록 삭제
 
 ```sql
 TRUNCATE rv2_gradings, lesson_events, ocr_images, student_ids RESTART IDENTITY;
@@ -205,7 +205,7 @@ TRUNCATE rv2_gradings, lesson_events, ocr_images, student_ids RESTART IDENTITY;
 
 ## 8. 확인 쿼리
 
-수업 중, 수업 직후 기록 적재를 확인하는 쿼리입니다. 모두 읽기 전용입니다.
+수업 중 또는 수업 직후 적재 상태 확인용입니다. 모두 SELECT만 합니다.
 
 ### 8.1 표별 행 수와 마지막 기록 시각
 
@@ -231,7 +231,7 @@ GROUP BY student_id
 ORDER BY student_id;
 ```
 
-### 8.3 제출했는데 채점 행이 없는 시도
+### 8.3 채점 누락
 
 ```sql
 SELECT e.student_id, e.problem_id, e.attempt, e.client_ts
@@ -244,9 +244,9 @@ WHERE e.event = 'lines_edited'
 ORDER BY e.client_ts;
 ```
 
-수업 직후에는 백그라운드 채점이 남아 있을 수 있습니다. 태블릿마다 '서버로 보낼 기록'이 0건인 뒤에도 남는 행이 실제 누락입니다. 풀이는 `lines_edited`의 `payload.submitted`에 있어 재채점할 수 있습니다.
+수업 직후에는 백그라운드 채점이 진행 중일 수 있습니다. 모든 태블릿의 '서버로 보낼 기록'이 0건이 된 뒤에도 남는 행이 실제 누락입니다. 풀이는 `lines_edited`의 `payload.submitted`에 있으므로 재채점할 수 있습니다.
 
-### 8.4 원본 이미지가 없는 제출
+### 8.4 이미지 누락
 
 ```sql
 SELECT e.student_id, e.problem_id, e.attempt, e.payload->>'ocr_id' AS ocr_id
@@ -266,20 +266,20 @@ FROM lesson_events WHERE event = 'grade_failed' AND (payload->>'final')::boolean
 ORDER BY created_at;
 ```
 
-### 8.6 임시 번호로 시작한 학생
+### 8.6 임시 번호 학생
 
 ```sql
 SELECT temp_id, student_id, created_at FROM student_ids WHERE temp_id IS NOT NULL ORDER BY seq;
 ```
 
-이 학생들의 기록은 `student_id`가 `T-…`로 남아 있습니다. 9장 쿼리는 이 표로 연구 ID로 바꿔 읽습니다.
+해당 학생의 기록은 `student_id`가 `T-…`로 저장되어 있습니다. 9장 쿼리는 이 표로 연구 ID를 매핑합니다.
 
 
 ## 9. 내보내기 쿼리
 
-분석용 쿼리입니다. CSV로 저장하려면 7장의 `\copy`로 감싸면 됩니다.
+분석용 쿼리입니다. CSV는 7장의 `\copy`로 감싸서 저장합니다.
 
-### 9.1 학생이 본 1차 결과 (답안 1건 = 1행)
+### 9.1 1차 결과 (학생에게 표시된 것, 답안 1건 = 1행)
 
 ```sql
 SELECT COALESCE(s.student_id, e.student_id) AS 연구id, po.display_no AS 화면번호, e.problem_id,
@@ -304,9 +304,9 @@ WHERE e.event IN ('grade_shown', 'grade_done')
 ORDER BY e.student_id, e.problem_id, e.attempt;
 ```
 
-한 시도에 채점 행이 여러 개일 수 있으므로(1장) `rv2_gradings`를 바로 세지 말고 `grade_shown`, `grade_done`의 `answer_id`로 골라 주세요.
+한 시도에 채점 행이 여러 개일 수 있으므로(1장) `rv2_gradings`를 직접 집계하지 말고 `grade_shown`, `grade_done`의 `answer_id`로 필터링해 주세요.
 
-### 9.3 줄별 판정 펼치기 (줄 1개 = 1행)
+### 9.3 줄별 판정 (줄 1개 = 1행)
 
 ```sql
 SELECT g.answer_id, g.student_id, g.problem_id, g.attempt_count,
@@ -328,7 +328,7 @@ GROUP BY 1, 2, 3
 ORDER BY 1, 2, 4 DESC;
 ```
 
-### 9.5 문항별 재시도 화면과 힌트 사용
+### 9.5 문항별 재시도, 힌트 사용 수
 
 ```sql
 SELECT problem_id,
@@ -341,7 +341,7 @@ GROUP BY problem_id
 ORDER BY problem_id;
 ```
 
-### 9.6 인식 결과 수정 정도
+### 9.6 인식 결과 수정 내역
 
 ```sql
 SELECT student_id, problem_id, attempt,
@@ -361,4 +361,4 @@ SELECT sum(cost_usd) AS 인식비용_usd, count(*) AS 인식수,
 FROM ocr_images;
 ```
 
-위 쿼리는 모두 PostgreSQL 16에서 이 SQL로 만든 표에 예시 데이터를 넣어 실행해 확인했습니다.
+위 쿼리는 모두 PostgreSQL 16에서 예시 데이터로 실행 확인했습니다.
