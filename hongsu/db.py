@@ -30,7 +30,13 @@ _MIGRATE = ["DO $$ BEGIN "
             "IF to_regclass('rv2_gradings') IS NOT NULL AND to_regclass('gradings') IS NULL THEN "
             "ALTER TABLE rv2_gradings RENAME TO gradings; "
             "ALTER TABLE gradings RENAME COLUMN attempt_count TO attempt; "
-            "END IF; END $$"]
+            "END IF; "
+            "IF to_regclass('rv2_gradings_pkey') IS NOT NULL AND to_regclass('gradings_pkey') IS NULL THEN "
+            "ALTER INDEX rv2_gradings_pkey RENAME TO gradings_pkey; END IF; "
+            "IF to_regclass('rv2_gradings_id_seq') IS NOT NULL AND to_regclass('gradings_id_seq') IS NULL THEN "
+            "ALTER SEQUENCE rv2_gradings_id_seq RENAME TO gradings_id_seq; END IF; "
+            "END $$",
+            "DROP INDEX IF EXISTS rv2_gradings_problem_idx, rv2_gradings_student_idx, rv2_gradings_created_idx"]
 _DDL = ["CREATE TABLE IF NOT EXISTS gradings ("
         "id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
         "created_at timestamptz NOT NULL DEFAULT now(), "

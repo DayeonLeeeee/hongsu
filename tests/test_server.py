@@ -791,7 +791,9 @@ def test_postgres_migrates_old_tables(env, monkeypatch):
     with psycopg.connect(url) as conn:
         conn.execute("DROP TABLE IF EXISTS rv2_gradings, gradings, lesson_events")
         conn.execute("CREATE TABLE rv2_gradings (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
-                     "created_at timestamptz NOT NULL DEFAULT now(), answer_id text, attempt_count integer)")
+                     "created_at timestamptz NOT NULL DEFAULT now(), answer_id text, attempt_count integer, "
+                     "problem_id text, student_id text)")
+        conn.execute("CREATE INDEX rv2_gradings_problem_idx ON rv2_gradings (problem_id)")
         conn.execute("INSERT INTO rv2_gradings (answer_id, attempt_count) VALUES ('A-old', 2)")
         conn.execute("CREATE TABLE lesson_events (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
                      "created_at timestamptz NOT NULL DEFAULT now(), event text, client_ts text, event_id text)")
@@ -815,3 +817,6 @@ def test_postgres_migrates_old_tables(env, monkeypatch):
         t = conn.execute("SELECT data_type FROM information_schema.columns "
                          "WHERE table_name = 'lesson_events' AND column_name = 'client_ts'").fetchone()[0]
         assert t == "timestamp with time zone"
+        idx = {r[0] for r in conn.execute("SELECT indexname FROM pg_indexes WHERE tablename = 'gradings'")}
+        assert idx == {"gradings_pkey", "gradings_problem_idx", "gradings_student_idx", "gradings_created_idx",
+                       "gradings_answer_id_idx"}
