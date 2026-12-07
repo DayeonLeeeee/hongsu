@@ -49,3 +49,10 @@ test('survey screen lets students go back to their results', () => {
 test('end screen no longer tells students to hand the tablet over', () => {
   assert.doesNotMatch(HTML, /태블릿을 선생님께 전달해 주세요/);
 });
+
+test('teacher reset taps only on the start and survey titles', () => {
+  assert.match(HTML, /getElementById\('start-title'\)\.addEventListener\('click', onLogoTap\)/);
+  assert.match(HTML, /getElementById\('survey-title'\)\.addEventListener\('click', onLogoTap\)/);
+  assert.doesNotMatch(HTML, /getElementById\('end-title'\)\.addEventListener/);
+  assert.doesNotMatch(HTML, /onBoardTap/);
+});

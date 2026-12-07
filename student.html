@@ -1505,7 +1505,7 @@ function resume() {
   openProblem(t.seq_index, t.attempt, { firstAppearance: false });
 }
 
-// 교사용 초기화: ?reset=1 또는 제목/'문항 i / N' 5번 탭
+// 교사용 초기화: ?reset=1 또는 시작, 설문 화면 제목 5번 탭
 // loadLesson 뒤에 불러야 함
 function teacherReset() {
   const p = HongsuCore.loadProgress(localStorage, STORE.progress) || {};
@@ -1546,11 +1546,6 @@ function teacherResetFlow() {
   teacherReset();
   go('start');
   return true;
-}
-
-function onBoardTap(e) {
-  if (!e.target.closest('.meta') || e.target.closest('.meta-link')) return;
-  onLogoTap();
 }
 
 // 개발용 홈
@@ -2886,8 +2881,7 @@ async function init() {
   if (app.queue.jobs.length) pumpQueue();
   document.getElementById('survey-link').href = CFG.SURVEY_URL;
   document.getElementById('start-title').addEventListener('click', onLogoTap);
-  document.getElementById('end-title').addEventListener('click', onLogoTap);
-  document.querySelectorAll('.board-host').forEach(el => el.addEventListener('click', onBoardTap));
+  document.getElementById('survey-title').addEventListener('click', onLogoTap);
   document.getElementById('start-dev').hidden = !(app.flags.dev || !CFG.FIELD_MODE);
 
   // reset은 문항 불러온 뒤에
