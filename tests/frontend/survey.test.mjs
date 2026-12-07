@@ -23,6 +23,7 @@ test('s-survey is a screen with the title and the survey link', () => {
   assert.match(HTML, /<div id="s-survey" class="screen/);
   const b = block('s-survey');
   assert.match(b, /수고하셨습니다/);
+  assert.match(b, /하단의 '설문 참여하기' 버튼을 눌러 설문조사를 완료해주세요/);
   assert.doesNotMatch(b, /페이지를 모두 닫아/);
   const a = b.match(/<a [^>]*id="survey-link"[^>]*>/);
   assert.ok(a, 'survey-link 앵커');
