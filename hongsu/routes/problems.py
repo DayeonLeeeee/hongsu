@@ -1,5 +1,5 @@
 # coding: utf-8
-"""문항 관리(/admin/problems, /admin/rv2/reload)와 모범답안 조회(/master_solution)."""
+"""문항 API. 학생 화면도 /admin/problems로 문항 받아 감 (지우지 말 것)"""
 from flask import Blueprint, jsonify, request
 from flask.typing import ResponseReturnValue
 
@@ -14,7 +14,6 @@ bp = Blueprint("problems", __name__)
 
 @bp.route("/admin/problems", methods=["GET"])
 def list_problems() -> ResponseReturnValue:
-    """문제 목록 조회. ?unit=함수 로 필터 가능."""
     unit = request.args.get("unit", "")
     problems = list(storage.problems_db.values())
     if unit:
@@ -25,35 +24,32 @@ def list_problems() -> ResponseReturnValue:
 @bp.route("/admin/problems", methods=["POST"])
 @admin_only
 def add_problem() -> ResponseReturnValue:
-    """문제 추가. 외부에서 JSON으로 문제 + 채점 가이드 입력."""
     data = json_body()
     pid = data.get("id") or storage.gen_id()
 
     problem = {
         "id": pid,
-        "unit": data.get("unit", "함수"),                  # 함수/역함수/합성함수/유리함수/무리함수
-        "type": data.get("type", "서술형"),                 # 서술형/객관식
+        "unit": data.get("unit", "함수"),
+        "type": data.get("type", "서술형"),
         "title": data.get("title", ""),
-        "statement": data.get("statement", ""),              # 문제 지문
-        "choices": data.get("choices"),                      # 객관식 보기 (없으면 null)
-        "answer_index": data.get("answer_index"),            # 객관식 정답 인덱스
-        "correct_answer": data.get("correct_answer", ""),    # 서술형 정답
+        "statement": data.get("statement", ""),
+        "choices": data.get("choices"),
+        "answer_index": data.get("answer_index"),
+        "correct_answer": data.get("correct_answer", ""),
         "problem_image_url": data.get("problem_image_url", ""),
 
-        # 채점 가이드라인 (교수님 문서 기반)
-        "grading_rules": data.get("grading_rules", ""),             # 전체 채점 룰 텍스트
-        "required_reasoning": data.get("required_reasoning", ""),   # 필수 풀이 근거
-        "observation_points": data.get("observation_points", ""),   # 관찰 지점
-        "deduction_scale": data.get("deduction_scale", {}),          # 감점 척도 (교수님 제공, 4기준별 설명)
-        "rubric": data.get("rubric", []),                           # 부분점수 루브릭 [{기준, 서술 기준}, ...]
-        "expected_errors": data.get("expected_errors", []),         # 예상 오류 H코드 목록
-        "model_answer": data.get("model_answer", ""),               # 모범답안 텍스트
-        "feedback_example": data.get("feedback_example", ""),       # 피드백 예시
+        "grading_rules": data.get("grading_rules", ""),
+        "required_reasoning": data.get("required_reasoning", ""),
+        "observation_points": data.get("observation_points", ""),
+        "deduction_scale": data.get("deduction_scale", {}),
+        "rubric": data.get("rubric", []),
+        "expected_errors": data.get("expected_errors", []),
+        "model_answer": data.get("model_answer", ""),
+        "feedback_example": data.get("feedback_example", ""),
 
-        # 메타
         "concept_tags": data.get("concept_tags", []),
         "chapter": data.get("chapter", "함수와 그래프"),
-        "score": data.get("score", 100),                     # 배점
+        "score": data.get("score", 100),
         "created_at": now_iso(),
     }
     storage.problems_db[pid] = problem
@@ -63,7 +59,6 @@ def add_problem() -> ResponseReturnValue:
 
 @bp.route("/admin/problems/<pid>", methods=["GET"])
 def get_problem(pid: str) -> ResponseReturnValue:
-    """문제 상세 조회"""
     p = storage.problems_db.get(pid)
     if not p:
         return jsonify({"success": False, "error": "문제를 찾을 수 없습니다"}), 404
@@ -73,12 +68,11 @@ def get_problem(pid: str) -> ResponseReturnValue:
 @bp.route("/admin/problems/<pid>", methods=["PUT"])
 @admin_only
 def update_problem(pid: str) -> ResponseReturnValue:
-    """문제 수정 (부분 업데이트)"""
     if pid not in storage.problems_db:
         return jsonify({"success": False, "error": "문제를 찾을 수 없습니다"}), 404
     data = json_body()
     for key, val in data.items():
-        if key != "id":   # id는 변경 불가
+        if key != "id":
             storage.problems_db[pid][key] = val
     storage.problems_db[pid]["updated_at"] = now_iso()
     log.info(f"[문제 수정] {pid}: {list(data.keys())}")
@@ -88,7 +82,6 @@ def update_problem(pid: str) -> ResponseReturnValue:
 @bp.route("/admin/problems/<pid>", methods=["DELETE"])
 @admin_only
 def delete_problem(pid: str) -> ResponseReturnValue:
-    """문제 삭제"""
     if pid not in storage.problems_db:
         return jsonify({"success": False, "error": "문제를 찾을 수 없습니다"}), 404
     del storage.problems_db[pid]
@@ -98,7 +91,6 @@ def delete_problem(pid: str) -> ResponseReturnValue:
 @bp.route("/admin/problems/bulk", methods=["POST"])
 @admin_only
 def bulk_add_problems() -> ResponseReturnValue:
-    """문제 일괄 등록 (배열로 보내기)"""
     data = json_body()
     problems = data.get("problems", [])
     if not isinstance(problems, list) or not all(isinstance(p, dict) for p in problems):
@@ -117,7 +109,6 @@ def bulk_add_problems() -> ResponseReturnValue:
 @bp.route("/admin/rv2/reload", methods=["POST"])
 @admin_only
 def rv2_reload() -> ResponseReturnValue:
-    """엑셀을 다시 읽는다 (서버 재시작 없이 코드북·문항 갱신)."""
     try:
         mats = rv2_codebook.reload()
         storage.load_rv2_problems()
@@ -129,7 +120,6 @@ def rv2_reload() -> ResponseReturnValue:
 
 @bp.route("/master_solution", methods=["POST"])
 def master_solution_endpoint() -> ResponseReturnValue:
-    """DB에 저장된 모범답안(model_answer)을 반환."""
     try:
         data = json_body()
         problem_id = data.get("problem_id", "")

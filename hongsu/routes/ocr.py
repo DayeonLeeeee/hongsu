@@ -1,5 +1,5 @@
 # coding: utf-8
-"""풀이 OCR(/ocr)과 자연어 수정(/refine). 학생이 OCR 결과를 확인·수정하는 단계."""
+"""/ocr, /ocr_image, /refine"""
 import base64
 import re
 import hashlib
@@ -21,7 +21,6 @@ from prompts import refine as p_refine
 
 bp = Blueprint("ocr", __name__)
 
-# 자연어 수정 도구 (tool_use 강제)
 TOOL_REFINE_TEXT = {
     "name": "refine_ocr_text",
     "description": "사용자의 자연어 수정 지시를 반영해 OCR 평문을 갱신합니다.",
@@ -49,13 +48,7 @@ TOOL_REFINE_TEXT = {
 @bp.route("/ocr", methods=["POST"])
 @rate_limited
 def ocr_endpoint() -> ResponseReturnValue:
-    """
-    학생 풀이 OCR: Mathpix + Gemini Flash 병렬 실행 → 단계별 평문 텍스트 반환.
-    줄별 텍스트(steps)는 Gemini 결과다. Mathpix 결과는 mathpix_raw로 함께 돌려준다.
-    문제는 관리자가 텍스트로 등록하므로 OCR 대상 아님.
-    입력: image(base64), mime_type, 선택 student_id·problem_id·attempt (원본 이미지 기록용)
-    원본 이미지와 인식 결과는 ocr_images 테이블에 저장한다(교수님 요청). 응답의 ocr_id로 찾는다.
-    """
+    # steps는 Gemini, mathpix_raw는 참고용. 이미지는 ocr_images에 저장
     data = json_body()
     image_b64 = get_str(data, "image")
     mime_type = get_str(data, "mime_type", "image/jpeg", max_len=50)
@@ -76,20 +69,18 @@ def ocr_endpoint() -> ResponseReturnValue:
         "request_id": current_request_id(), "git_commit": rv2_grader.code_commit(),
     }
     try:
-
         log.info(f"[OCR 요청] 이미지={len(image_b64)//1024}KB")
 
-        # 병렬 실행
         f_mathpix = ocr_service.submit_with_context(ocr_service.call_mathpix, image_b64, mime_type)
         f_gemini  = ocr_service.submit_with_context(ocr_service.call_gemini_ocr, image_b64, mime_type)
         mathpix_result = f_mathpix.result()
         gemini_result  = f_gemini.result()
-        # 비용: Gemini는 토큰 단위, Mathpix는 요청 1건 단위 (usage_cost.py)
+        # Gemini는 토큰, Mathpix는 건당
         g_usage = gemini_result.pop("_usage", None)
         g_cost = usage_cost.call_cost(MODEL_GEMINI, g_usage) if g_usage else None
         usage_cost.add("ocr", MODEL_GEMINI, g_usage, g_cost)
         m_cost = None
-        if MATHPIX_APP_ID and MATHPIX_APP_KEY:      # 키가 없으면 Mathpix를 부르지 않는다
+        if MATHPIX_APP_ID and MATHPIX_APP_KEY:
             m_cost = usage_cost.PER_REQUEST["mathpix"]
             usage_cost.add("ocr", "mathpix", None, m_cost)
         ocr_cost = round((g_cost or 0) + (m_cost or 0), 6) if g_cost is not None else None
@@ -119,21 +110,18 @@ def ocr_endpoint() -> ResponseReturnValue:
     except Exception as e:
         log.exception("[OCR 에러]")
         rec["error"] = f"{type(e).__name__}: {e}"[:500]
-        saved = storage.save_ocr(rec)   # 인식이 실패해도 원본 이미지는 남긴다
+        saved = storage.save_ocr(rec)   # 실패해도 이미지는 남김
         return jsonify({"success": False, "error": str(e), "ocr_id": rec["ocr_id"], "image_saved": saved}), 500
 
 
 @bp.route("/ocr_image", methods=["POST"])
 @rate_limited
 def ocr_image_endpoint() -> ResponseReturnValue:
-    """손글씨 원본 이미지만 저장한다(인식은 하지 않음). /ocr 응답이 image_saved=false였거나 /ocr 요청 자체가
-    서버에 닿지 않았을 때, 태블릿이 보관해 둔 이미지를 저장될 때까지 다시 보낸다.
-    입력: ocr_id(태블릿이 받은 값 또는 태블릿이 만든 값), image(base64), mime_type, student_id·problem_id·attempt,
-    선택 steps(태블릿이 받은 인식 결과), note(왜 다시 보내는지). 같은 ocr_id는 한 번만 저장된다."""
+    # /ocr에서 이미지 저장 못 했을 때 태블릿이 다시 보내는 곳
     data = json_body()
     ocr_id = get_str(data, "ocr_id", max_len=64)
     if not re.match(r"^[A-Za-z0-9_-]{8,64}$", ocr_id or ""):
-        raise BadInput("ocr_id: 영문·숫자·-·_ 8~64자")
+        raise BadInput("ocr_id: 영문, 숫자, -, _로 8~64자")
     image_b64 = get_str(data, "image")
     if not image_b64:
         raise BadInput("image: base64 이미지가 필요함")
@@ -161,10 +149,7 @@ def ocr_image_endpoint() -> ResponseReturnValue:
 @bp.route("/refine", methods=["POST"])
 @rate_limited
 def refine_endpoint() -> ResponseReturnValue:
-    """
-    사용자 자연어 지시로 OCR 평문 수정.
-    풀이 단계 지정 수정도 여기서 처리 ("2단계에서 3+4로").
-    """
+    # "2단계에서 3+4로" 같은 수정 지시
     try:
         data = json_body()
         image_b64 = get_str(data, "image")

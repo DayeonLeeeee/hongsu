@@ -1,5 +1,5 @@
 # coding: utf-8
-"""R v2 진단(/grade)과 반복 일관성 측정(/measure_consistency)."""
+"""/grade, /measure_consistency"""
 import uuid
 
 from flask import Blueprint, current_app, jsonify
@@ -22,16 +22,12 @@ bp = Blueprint("grade", __name__)
 @rate_limited
 def grade_rv2_endpoint() -> ResponseReturnValue:
     """
-    R v2 진단 — 이용오 선생님 키트(run_eval/prompt_builder) 로직의 서버 이식.
-
-    입력 (JSON):
-      problem_id      : 엑셀 01_PROBLEMS의 문항 ID (예: INV-R-01) — 필수
-      solution_steps  : [{index, text}] 학생이 확인한 OCR 단계 (권장)
-      solution_text   : 학생 답안 텍스트 (steps가 없을 때, 합성답안 실험용)
-      input_status    : confirmed(기본) | not_attempted | unreadable  (엑셀 02c 시트)
-      mode            : with_codebook(기본, 3단계) | grade_only(코드북 없이, 2단계 절제 실험용)
-      student_id, attempt_count : 선택
-    이미지만 보내면 400 — R v2는 학생/교사가 확인한 OCR 텍스트(input_status=confirmed)로 판정한다.
+    problem_id      필수
+    solution_steps  [{index, text}] 학생이 확인한 인식 결과
+    solution_text   steps 없을 때 (실험용)
+    input_status    confirmed / not_attempted / unreadable
+    mode            with_codebook / grade_only
+    이미지는 안 받음
     """
     try:
         data = json_body()
@@ -65,12 +61,12 @@ def grade_rv2_endpoint() -> ResponseReturnValue:
             return jsonify({"success": False,
                             "error": "R v2는 확인된 OCR 텍스트로 채점합니다. /ocr → (/refine) 후 solution_steps로 보내세요."}), 400
 
-        # 시각(초 단위)만으로는 같은 문항을 같은 초에 낸 학생끼리 ID가 겹친다 → 뒤에 무작위 6자
+        # 같은 초에 겹칠 수 있어서 랜덤 6자
         answer_id = (f"A-{now_iso().replace(':','').replace('-','').replace('.','')[:15]}-{problem_id}"
                      f"-{uuid.uuid4().hex[:6]}")
         log.info(f"[R v2 진단] {answer_id} mode={mode} status={input_status}")
 
-        # 백지·판독 불가는 오류가 아니다 (판정 규칙 2) → LLM 호출 없이 기록
+        # 백지, 판독 불가는 모델 안 부름 (판정 규칙 2)
         if input_status in ("not_attempted", "unreadable") or not answer_text.strip():
             rec = {"problem_id": problem_id, "mode": mode, "model": None,
                    "prompt_version": p_rv2.build_prompt(rv2_codebook.get(), problem_id, mode)["version"],
@@ -93,32 +89,29 @@ def grade_rv2_endpoint() -> ResponseReturnValue:
         result = {
             "success": rec.get("error") is None,
             "answer_id": answer_id,
-            "request_id": current_request_id(),   # 서버 로그 검색용
+            "request_id": current_request_id(),
             "problem_id": problem_id,
             "student_id": student_id,
             "attempt_count": attempt_count,
             "mode": mode,
-            # ── R v2 진단 결과 ──
             "input_status": res.get("input_status", input_status),
             "lines": res.get("lines", []),
             "main_error_code": res.get("main_error_code"),
             "justification_level": res.get("justification_level"),
-            "justification_reason": res.get("justification_reason"),   # 프롬프트 1.9~ J 판정 근거
+            "justification_reason": res.get("justification_reason"),
             "math_result_correct": res.get("math_result_correct"),
-            "outcome": outcome,                  # graded / review / incomplete / not_attempted / unreadable / error
-            "review_sources": review_sources,    # review로 간 이유: model(기권) / validation / max_tokens / error
+            "outcome": outcome,
+            "review_sources": review_sources,    # review 이유
             "review_needed": review_needed,
             "review_reason": res.get("review_reason", ""),
-            "response_complete": res.get("response_complete"),       # R-v3 규칙 12: False면 미완 답안
-            "stopped_midway": res.get("stopped_midway"),               # 11/11 합의 3: True면 중간에 멈춘 답안(미완)
-            # 미완 표시는 '중간에 멈춤' 기준 (요구 항목 누락인 response_complete와 다름)
+            "response_complete": res.get("response_complete"),
+            "stopped_midway": res.get("stopped_midway"),               # 미완 표시는 이걸로
             "completion_status": {True: "incomplete", False: "complete"}.get(res.get("stopped_midway")),
-            "missing_criteria": res.get("missing_criteria", []),      # 대응 풀이가 없는 기준 번호 (코드 아님, 피드백용)
-            "code_candidates": res.get("code_candidates", []),        # 복수 코드 후보 (프롬프트 1.8~, DB code_candidates 컬럼)
-            "other_code_candidates": res.get("other_code_candidates", []),   # 다른 R코드 오개념 (1.11~, 기록용, 학생 화면에는 안 씀)
+            "missing_criteria": res.get("missing_criteria", []),
+            "code_candidates": res.get("code_candidates", []),
+            "other_code_candidates": res.get("other_code_candidates", []),   # 1.11에서만
             "validation_issues": rec.get("validation_issues", []),
             "error": rec.get("error"),
-            # ── 재현성 필드 (README 규칙 5) ──
             "prompt_version": rec.get("prompt_version"),
             "grader_version": rec.get("grader_version", rv2_grader.GRADER_VERSION),
             "git_commit": rec.get("git_commit", rv2_grader.code_commit()),
@@ -130,23 +123,20 @@ def grade_rv2_endpoint() -> ResponseReturnValue:
             "timestamp": now_iso(),
             "n_calls": rec.get("n_calls"),
             "usage": rec.get("usage"),
-            "cost_usd": rec.get("cost_usd", 0.0),           # 이 답안 채점 비용 (USD, 재시도 포함)
+            "cost_usd": rec.get("cost_usd", 0.0),
             "stop_reasons": rec.get("stop_reasons"),
             "tool_choice": rec.get("tool_choice"),
-            "extraction": rec.get("extraction", []),        # 호출별 결과 출처 tool/text/none (스키마 안정성 측정)
-            "first_issues": rec.get("first_issues", []),    # 첫 호출 정제·검증 사유 (재시도로 해결돼도 기록)
-            # ── 기존 프론트 호환 ──
-            # 미완 답안은 정답·오답으로 나누지 않는다 (계획 문서 라벨·데이터 작업 2번)
-            # 중간에 멈춘 답안만 정답·오답으로 나누지 않는다 (11/11 합의 3). 끝까지 쓴 오답은 오답으로 둔다.
+            "extraction": rec.get("extraction", []),
+            "first_issues": rec.get("first_issues", []),
+            # 중간에 멈춘 답안만 None
             "is_correct": None if res.get("stopped_midway") is True else res.get("math_result_correct"),
             "steps": rv2_grader.to_server_steps(res),
             "reveal_answer": (res.get("math_result_correct") is False) and attempt_count >= MAX_ATTEMPTS_BEFORE_REVEAL,
-            "feedback": {"feedback": "", "detailed_feedback": "", "next_focus": []},  # 피드백은 다음 단계
+            "feedback": {"feedback": "", "detailed_feedback": "", "next_focus": []},
         }
 
-        # 응답 원문 포함 전체 저장 (원문은 응답 JSON에는 싣지 않음 — 용량)
-        # saved: DB에 실제로 들어갔는지. false면 태블릿이 이 결과를 grade_record 이벤트로 저장될 때까지 다시 보낸다.
-        result["answer_text"] = rec.get("answer_text")   # 태블릿이 grade_record로 다시 보낼 때 함께 보낸다
+        # 원문은 DB에만. saved=false면 태블릿이 grade_record로 다시 보냄
+        result["answer_text"] = rec.get("answer_text")
         result["saved"] = storage.save_rv2({**result, "answer_text": rec.get("answer_text"),
                                             "raw_responses": rec.get("raw_responses")})
 
@@ -170,30 +160,19 @@ def grade_rv2_endpoint() -> ResponseReturnValue:
 @bp.route("/measure_consistency", methods=["POST"])
 @rate_limited
 def measure_consistency_endpoint() -> ResponseReturnValue:
-    """
-    같은 입력으로 채점을 여러 번 실행해서 재현 일관성을 측정.
-    연구 목적 (Cohen's κ 등).
-
-    입력:
-      solution_image_b64: 학생 풀이 이미지 (이미지 또는 텍스트 중 하나)
-      solution_text: 학생 풀이 텍스트 (합성답안 실험용)
-      problem_id: DB 문제 ID
-      n_runs: 반복 횟수 (기본 3, 최대 5)
-    """
+    """같은 답안 n번 채점해서 일치율 (최대 5번)"""
     try:
         data = json_body()
-        n_runs = min(get_int(data, "n_runs", 3, 1, 1000), 5)   # 최대 5회 (비용)
+        n_runs = min(get_int(data, "n_runs", 3, 1, 1000), 5)
 
         runs = []
         for i in range(n_runs):
             log.info(f"[일관성 측정 {i+1}/{n_runs}]")
-            # 채점 호출 (내부적으로 grade_endpoint 로직 재사용)
-            # 여기서는 간단히 요청을 다시 보냄
             with current_app.test_client() as c:
-                resp = c.post("/grade", json=data, environ_base={INTERNAL_FLAG: True})  # 횟수 제한 제외
+                resp = c.post("/grade", json=data, environ_base={INTERNAL_FLAG: True})
                 runs.append(resp.get_json())
 
-        # 통계 계산 (R v2: main_error_code·J 기준. 코드 없음(None)도 하나의 판정으로 셈)
+        # None도 하나로 셈
         from collections import Counter
         ok_runs = [r for r in runs if r.get("success")]
         counter = Counter(str(r.get("main_error_code")) for r in ok_runs)

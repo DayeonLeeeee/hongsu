@@ -1,9 +1,5 @@
 # coding: utf-8
-"""로깅과 요청별 request_id.
-
-모든 로그 줄에 request_id를 붙인다. 요청 밖(서버 시작 등)은 "-".
-ContextVar라서 OCR 병렬 호출 스레드에도 같은 ID가 이어진다 (ocr.submit_with_context에서 컨텍스트 복사).
-"""
+"""로그마다 request_id 붙임"""
 import contextvars
 import logging
 import os
@@ -37,14 +33,12 @@ def _setup_logging() -> logging.Logger:
 log = _setup_logging()
 
 
-# request_id는 요청별 environ에 둔다. flask.g는 앱 컨텍스트 단위라, 요청 안에서 내부 요청을 보내면
-# (/measure_consistency → /grade) 안쪽 요청이 바깥 값을 덮어써 끝날 때 에러가 났다.
+# flask.g에 두면 내부 요청(/measure_consistency -> /grade) 때 덮어써짐
 _RID_KEY = "hongsu.request_id"
 _RID_TOKEN_KEY = "hongsu.request_id_token"
 
 
 def current_request_id() -> Optional[str]:
-    """지금 처리 중인 요청의 ID (요청 밖이면 None)."""
     rid = _request_id.get()
     return None if rid == "-" else rid
 
@@ -69,7 +63,6 @@ def _clear_request_id(exc: Optional[BaseException]) -> None:
 
 
 def init_app(app: Flask) -> None:
-    """요청 시작·응답·종료 훅 등록."""
     app.before_request(_assign_request_id)
     app.after_request(_return_request_id)
     app.teardown_request(_clear_request_id)

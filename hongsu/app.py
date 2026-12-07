@@ -1,5 +1,5 @@
 # coding: utf-8
-"""Flask 앱 조립: 로깅 훅, 에러 처리, 엔드포인트 등록, 초기 문항 로드."""
+"""Flask 앱 만들기"""
 from flask import Flask, jsonify, request
 from flask.typing import ResponseReturnValue
 

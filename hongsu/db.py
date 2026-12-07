@@ -1,9 +1,7 @@
 # coding: utf-8
-"""PostgreSQL 저장 (Railway Postgres 등). 환경변수 DATABASE_URL이 있으면 Supabase 대신 여기에 저장한다.
+"""Postgres 저장 (DATABASE_URL 있을 때)
 
-- 테이블이 없으면 처음 쓸 때 만든다 (CREATE TABLE IF NOT EXISTS). 컬럼이 늘면 ADD COLUMN IF NOT EXISTS로 맞춘다.
-  → Railway에서 SQL을 따로 실행할 필요가 없다.
-- 저장할 때마다 새로 연결한다 (요청 수가 적고, DB 재시작·연결 끊김에 강하다).
+테이블은 처음 쓸 때 IF NOT EXISTS로 만듦. 요청이 적어서 매번 새로 연결함
 """
 import threading
 from typing import Any
@@ -11,7 +9,7 @@ from typing import Any
 from hongsu.config import DATABASE_URL
 from hongsu.logging_setup import log
 
-# rv2_gradings 컬럼 → 타입. sql/schema_hongsu_field.sql과 같다.
+# sql/schema_hongsu_field.sql이랑 맞출 것
 RV2_COLUMNS = {
     "answer_id": "text", "problem_id": "text", "student_id": "text", "attempt_count": "integer",
     "mode": "text", "input_status": "text", "answer_text": "text",
@@ -23,9 +21,7 @@ RV2_COLUMNS = {
     "request_id": "text", "outcome": "text", "review_sources": "jsonb", "grader_version": "text",
     "tool_choice": "text", "response_models": "jsonb", "extraction": "jsonb", "first_issues": "jsonb",
     "reveal_answer": "boolean", "feedback": "jsonb", "git_commit": "text", "cost_usd": "numeric",
-    "code_candidates": "jsonb",   # 프롬프트 1.8~ 복수 코드 후보 (교수님 11/26)
-    "justification_reason": "text",   # 프롬프트 1.9~ J 판정 근거 한 문장
-    "other_code_candidates": "jsonb",   # 프롬프트 1.11~ 다른 R코드 오개념 (문항 코드 밖, 기록용)
+    "code_candidates": "jsonb", "justification_reason": "text", "other_code_candidates": "jsonb",
 }
 
 _DDL = ["CREATE TABLE IF NOT EXISTS rv2_gradings ("
@@ -37,18 +33,14 @@ _DDL += ["CREATE INDEX IF NOT EXISTS rv2_gradings_problem_idx ON rv2_gradings (p
          "CREATE INDEX IF NOT EXISTS rv2_gradings_student_idx ON rv2_gradings (student_id)",
          "CREATE INDEX IF NOT EXISTS rv2_gradings_created_idx ON rv2_gradings (created_at)"]
 
-# lesson_events: 학생 화면(student.html)이 보내는 수업 이벤트 (/lesson_events).
-# 자주 찾는 값만 컬럼으로 빼고, 프론트가 보낸 본문 전체는 payload(jsonb)에 그대로 둔다
-# (hint_used, lines_edited의 ocr_original·submitted, grade_shown의 line_mapping 등).
+# 자주 보는 값만 컬럼으로, 나머지는 payload
 EVENT_COLUMNS = {
     "student_id": "text", "problem_id": "text", "attempt": "integer", "event": "text",
     "answer_id": "text", "client_ts": "text", "client": "text", "mock": "text",
     "payload": "jsonb", "request_id": "text", "git_commit": "text",
-    # 12/4: 일반 재시도와 미완·기권 재시도를 구분하는 상태값 (화면이 보냄)
-    "result_status": "text",   # grade_shown·grade_done: pass | retry | incomplete | abstain | rewrite
-    "retry_reason": "text",    # 2차 problem_start: 왜 다시 푸는지 (retry | incomplete | abstain)
-    # 12/5: 태블릿이 붙이는 이벤트 고유 번호. 저장됐다는 답을 못 받으면 태블릿이 다시 보내므로 같은 번호는 한 번만 넣는다.
-    "event_id": "text",
+    "result_status": "text",   # pass / retry / incomplete / abstain / rewrite
+    "retry_reason": "text",    # 2차 problem_start에서만
+    "event_id": "text",        # 중복 방지
 }
 
 _DDL_EVENTS = ["CREATE TABLE IF NOT EXISTS lesson_events ("
@@ -62,7 +54,7 @@ _DDL_EVENTS += ["CREATE INDEX IF NOT EXISTS lesson_events_student_idx ON lesson_
                 "CREATE UNIQUE INDEX IF NOT EXISTS lesson_events_event_id_idx ON lesson_events (event_id) "
                 "WHERE event_id IS NOT NULL"]
 
-# ocr_images: /ocr에 들어온 손글씨 원본 이미지와 인식 결과 (교수님 요청: 원본 이미지 보관). 이미지는 bytea.
+# 손글씨 원본 이미지 + 인식 결과
 OCR_COLUMNS = {
     "ocr_id": "text", "student_id": "text", "problem_id": "text", "attempt": "integer",
     "mime_type": "text", "image": "bytea", "image_bytes": "integer", "image_sha256": "text",
@@ -78,9 +70,8 @@ _DDL_OCR += [f"ALTER TABLE ocr_images ADD COLUMN IF NOT EXISTS {c} {t}" for c, t
 _DDL_OCR += ["CREATE UNIQUE INDEX IF NOT EXISTS ocr_images_ocr_id_idx ON ocr_images (ocr_id)",
              "CREATE INDEX IF NOT EXISTS ocr_images_student_idx ON ocr_images (student_id, problem_id, attempt)"]
 
-# student_ids: 연구 ID 자동 배정(12/7). 시작할 때 서버가 다음 번호를 매긴다(S001, S002 …). seq는 DB가 하나씩 올리므로
-# 태블릿 여러 대가 동시에 시작해도 겹치지 않는다. temp_id는 태블릿이 만든 임시 번호(T-…)로, 같은 요청을 다시 보내도
-# 같은 번호를 돌려주고, 인터넷이 끊겨 임시 번호로 진행한 학생을 나중에 서버 번호와 잇는 데 쓴다.
+# 연구 ID (S001...). seq는 DB가 올려서 동시에 시작해도 안 겹침
+# temp_id: 태블릿 임시 번호. 오프라인으로 한 학생을 나중에 이어 붙일 때 씀
 _DDL_IDS = ["CREATE TABLE IF NOT EXISTS student_ids ("
             "seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
             "created_at timestamptz NOT NULL DEFAULT now(), "
@@ -104,7 +95,6 @@ def _connect() -> Any:
 
 
 def ensure_table() -> None:
-    """테이블·컬럼·인덱스를 맞춘다 (프로세스당 한 번)."""
     global _ready
     if _ready:
         return
@@ -130,7 +120,7 @@ def _value(col: str, v: Any) -> Any:
 
 
 def insert_rv2(row: dict) -> None:
-    """rv2_gradings에 1행. 모르는 키는 버린다. 실패하면 예외를 그대로 올린다."""
+    """모르는 키는 버린다."""
     ensure_table()
     cols = [c for c in RV2_COLUMNS if c in row]
     sql = (f"INSERT INTO rv2_gradings ({', '.join(cols)}) "
@@ -140,8 +130,7 @@ def insert_rv2(row: dict) -> None:
 
 
 def insert_rv2_if_absent(row: dict) -> bool:
-    """태블릿이 다시 보낸 채점 결과(grade_record): 같은 answer_id가 이미 있으면 넣지 않는다.
-    넣었으면 True, 이미 있었으면 False. 실패하면 예외."""
+    """같은 answer_id 있으면 안 넣음"""
     ensure_table()
     cols = [c for c in RV2_COLUMNS if c in row]
     sql = (f"INSERT INTO rv2_gradings ({', '.join(cols)}) "
@@ -151,14 +140,13 @@ def insert_rv2_if_absent(row: dict) -> bool:
         cur = conn.execute(sql, [_value(c, row[c]) for c in cols] + [row.get("answer_id")])
         inserted = (cur.rowcount or 0) > 0
         if not inserted and row.get("raw_responses") is not None:
-            # 태블릿 재전송본(응답 원문 없음)이 먼저 들어갔으면 서버 보류 행의 응답 원문으로 채운다
+            # 태블릿 쪽 행이 먼저 들어갔으면 원문만 채움
             conn.execute("UPDATE rv2_gradings SET raw_responses = %s WHERE answer_id = %s AND raw_responses IS NULL",
                          [_value("raw_responses", row["raw_responses"]), row.get("answer_id")])
         return inserted
 
 
 def ensure_events_table() -> None:
-    """lesson_events 테이블·컬럼·인덱스를 맞춘다 (프로세스당 한 번)."""
     global _events_ready
     if _events_ready:
         return
@@ -173,21 +161,20 @@ def ensure_events_table() -> None:
 
 
 def insert_event(row: dict) -> None:
-    """lesson_events에 1행. 모르는 키는 버린다. 실패하면 예외를 그대로 올린다."""
+    """모르는 키는 버린다."""
     from psycopg.types.json import Jsonb
     ensure_events_table()
     cols = [c for c in EVENT_COLUMNS if c in row]
     vals = [Jsonb(row[c]) if EVENT_COLUMNS[c] == "jsonb" and row[c] is not None else row[c] for c in cols]
     sql = (f"INSERT INTO lesson_events ({', '.join(cols)}) "
            f"VALUES ({', '.join(['%s'] * len(cols))})")
-    if row.get("event_id"):   # 다시 보낸 이벤트는 한 번만 (이미 있으면 저장된 것으로 본다)
+    if row.get("event_id"):   # 이미 있으면 저장된 걸로
         sql += " ON CONFLICT (event_id) WHERE event_id IS NOT NULL DO NOTHING"
     with _connect() as conn:
         conn.execute(sql, vals)
 
 
 def ensure_ocr_table() -> None:
-    """ocr_images 테이블·컬럼·인덱스를 맞춘다 (프로세스당 한 번)."""
     global _ocr_ready
     if _ocr_ready:
         return
@@ -202,13 +189,13 @@ def ensure_ocr_table() -> None:
 
 
 def insert_ocr(row: dict) -> None:
-    """ocr_images에 1행. 모르는 키는 버린다. 실패하면 예외를 그대로 올린다."""
+    """모르는 키는 버린다."""
     from psycopg.types.json import Jsonb
     ensure_ocr_table()
     cols = [c for c in OCR_COLUMNS if c in row]
     vals = [Jsonb(row[c]) if OCR_COLUMNS[c] == "jsonb" and row[c] is not None else row[c] for c in cols]
     sql = (f"INSERT INTO ocr_images ({', '.join(cols)}) "
-           f"VALUES ({', '.join(['%s'] * len(cols))}) ON CONFLICT (ocr_id) DO NOTHING")   # 다시 보낸 이미지는 한 번만
+           f"VALUES ({', '.join(['%s'] * len(cols))}) ON CONFLICT (ocr_id) DO NOTHING")
     with _connect() as conn:
         conn.execute(sql, vals)
 
@@ -232,7 +219,7 @@ def format_student_id(seq: int) -> str:
 
 
 def assign_student_id(temp_id: str, offline: bool, client: Any, request_id: Any, git_commit: Any) -> str:
-    """다음 연구 ID를 매겨 돌려준다. 같은 temp_id로 다시 오면 처음 매긴 번호를 그대로 돌려준다."""
+    """같은 temp_id면 같은 번호"""
     ensure_ids_table()
     with _connect() as conn:
         row = conn.execute("SELECT student_id FROM student_ids WHERE temp_id = %s", (temp_id,)).fetchone()
@@ -242,7 +229,7 @@ def assign_student_id(temp_id: str, offline: bool, client: Any, request_id: Any,
             "INSERT INTO student_ids (temp_id, offline, client, request_id, git_commit) VALUES (%s, %s, %s, %s, %s) "
             "ON CONFLICT (temp_id) DO NOTHING RETURNING seq",
             (temp_id, offline, client, request_id, git_commit)).fetchone()
-        if not got:   # 같은 temp_id가 동시에 들어와 다른 요청이 먼저 넣었다
+        if not got:   # 동시에 들어온 경우
             row = conn.execute("SELECT seq, student_id FROM student_ids WHERE temp_id = %s", (temp_id,)).fetchone()
             if row[1]:
                 return row[1]
@@ -253,7 +240,6 @@ def assign_student_id(temp_id: str, offline: bool, client: Any, request_id: Any,
 
 
 def usage_by_day(days: int = 14) -> list:
-    """/admin/usage용: 날짜(서울)·모델별 채점 수, 호출 수, 토큰, 비용."""
     ensure_table()
     sql = """
         SELECT to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS day, model,
@@ -271,7 +257,6 @@ def usage_by_day(days: int = 14) -> list:
 
 
 def check() -> dict:
-    """/health?deep=1용."""
     try:
         ensure_table()
         with _connect() as conn:

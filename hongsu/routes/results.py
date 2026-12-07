@@ -1,6 +1,5 @@
 # coding: utf-8
-"""학생 결과 저장·조회(인메모리)와 통계·CSV 내보내기.
-영구 저장은 /grade가 rv2_gradings(Postgres 또는 Supabase)에 이미 한다."""
+"""메모리 결과 목록 (DB 저장은 /grade에서)"""
 from flask import Blueprint, jsonify, request
 from flask.typing import ResponseReturnValue
 
@@ -14,7 +13,6 @@ bp = Blueprint("results", __name__)
 
 @bp.route("/results", methods=["POST"])
 def save_result() -> ResponseReturnValue:
-    """채점 결과 저장 (R v2 필드). Supabase 저장은 /grade 단계에서 끝났으므로 여기서는 인메모리만."""
     data = json_body()
     rid = f"R{len(storage.results_db) + 1:06d}"
     result = {
@@ -34,7 +32,7 @@ def save_result() -> ResponseReturnValue:
         "feedback": data.get("feedback", {}),
         "prompt_version": data.get("prompt_version", ""),
         "model": data.get("model", ""),
-        "self_check": data.get("self_check", ""),   # 알고 풀었다/헷갈렸다/찍었다
+        "self_check": data.get("self_check", ""),
         "created_at": now_iso(),
     }
     storage.results_db[rid] = result
@@ -45,7 +43,6 @@ def save_result() -> ResponseReturnValue:
 
 @bp.route("/results", methods=["GET"])
 def list_results() -> ResponseReturnValue:
-    """결과 목록. ?problem_id=P0001&student_id=xxx 로 필터"""
     pid = request.args.get("problem_id", "")
     sid = request.args.get("student_id", "")
     results = list(storage.results_db.values())
@@ -66,7 +63,6 @@ def get_result(rid: str) -> ResponseReturnValue:
 
 @bp.route("/stats/error_distribution", methods=["GET"])
 def error_distribution() -> ResponseReturnValue:
-    """전체 오답 유형 분포 통계"""
     from collections import Counter
     codes = [r.get("main_error_code") or "코드없음"
              for r in storage.results_db.values()
@@ -81,12 +77,10 @@ def error_distribution() -> ResponseReturnValue:
 
 @bp.route("/results/export", methods=["GET"])
 def export_results_csv() -> ResponseReturnValue:
-    """채점 결과를 CSV로 내보내기 (답안ID·prompt_version·모델명·시각 포함)"""
     import csv, io
     output = io.StringIO()
     writer = csv.writer(output)
 
-    # 헤더
     writer.writerow([
         "result_id", "answer_id", "problem_id", "student_id", "is_correct",
         "main_error_code", "justification_level", "review_needed", "input_status",

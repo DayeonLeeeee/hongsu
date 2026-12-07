@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCore } from './load_core.mjs';
 const C = loadCore();
-// 01_PROBLEMS '정답' 열 원문 (채점 메모·J가 섞여 있음 → studentAnswer가 학생용으로 다듬는다)
+// 01_PROBLEMS '정답' 열 원문 (채점 메모, J가 섞여 있음 → studentAnswer가 학생용으로 다듬는다)
 const SOURCE = {
   'INV-R-01': '8',
   'INV-R-02': '2 (x, y를 교환하지 않고 원래 변수로 옳게 푼 경우도 정답)',

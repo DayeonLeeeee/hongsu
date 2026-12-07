@@ -1,19 +1,10 @@
 # -*- coding: utf-8 -*-
-"""
-run_batch.py — 답안 CSV를 hongsu 진단 로직(Stage 3, with_codebook)으로 일괄 채점해 JSONL로 저장한다.
-채점 결과의 일치율은 score_rv2.py로 계산한다.
+"""답안 CSV 일괄 채점 -> JSONL
 
-두 가지 방식:
-  (기본) 로컬 실행 — 서버와 같은 코드(rv2_grader.diagnose, 엑셀 materials/dataset_rv2.xlsx)를 직접 호출.
-  --url  배포 서버 실행 — POST {url}/grade 로 보낸다 (서버 검증 보고용. 느림).
-
-사용:
   python run_batch.py --answers answers/expert_33.csv --repeats 3
-  python run_batch.py --answers answers/holdout45.csv --repeats 3 --url https://<hongsu 주소>
+  python run_batch.py --answers answers/holdout45.csv --repeats 3 --url https://<서버>
 
-  * holdout CSV는 상태가 '유효'인 40건만 채점한다 (--include-all 이면 45건 전부).
-  * 모델은 환경변수 RV2_MODEL (기본 claude-haiku-4-5).
-  * 기록마다 model / prompt_version / codebook_version / xlsx_sha8 이 남는다 (holdout 사용 규칙 3).
+--url 주면 배포 서버로. holdout은 '유효'만 (--include-all이면 전부)
 """
 import argparse
 import csv
@@ -33,7 +24,7 @@ def load_answers(path: str, include_all: bool) -> list:
     if rows and "상태" in rows[0] and not include_all:
         rows = [r for r in rows if r["상태"].strip() == "유효"]
     blank = [r["answer_id"] for r in rows if not (r.get("학생_답안") or "").strip()]
-    if blank:  # 아직 안 채운 틀(예: 1-4 변환 답안)을 돌려 빈 답안에 비용을 쓰지 않도록
+    if blank:
         print(f"학생_답안이 비어 있어 건너뜀: {', '.join(blank)}")
         rows = [r for r in rows if (r.get("학생_답안") or "").strip()]
     return rows
@@ -74,9 +65,7 @@ def grade_remote(url: str, row: dict) -> dict:
 
 
 def retry_errors(args, rows, client) -> str:
-    """결과 파일에서 result가 없는 행만 다시 채점한다. 원래 파일은 그대로 두고,
-    다시 채점한 행을 바꿔 넣은 전체를 <원래 이름>_retry.jsonl로 쓴다 (행 순서·회차 번호 유지).
-    다시 채점한 행에는 retried_from_error(원래 오류 문구)를 남긴다."""
+    # 결과 없는 행만 다시 채점해서 _retry.jsonl로 (원래 파일은 그대로)
     src = args.retry_errors
     with open(src, encoding="utf-8") as f:
         recs = [json.loads(l) for l in f if l.strip()]
@@ -87,7 +76,7 @@ def retry_errors(args, rows, client) -> str:
         old = recs[i]
         row = by_id.get(old["answer_id"])
         if row is None:
-            print(f"  {old['answer_id']}: 답안 CSV에 없음 — 건너뜀")
+            print(f"  {old['answer_id']}: 답안 CSV에 없어 건너뜀")
             continue
         try:
             rec = grade_remote(args.url, row) if args.url else grade_local(client, row)
@@ -106,7 +95,7 @@ def retry_errors(args, rows, client) -> str:
         for r in recs:
             out.write(json.dumps(r, ensure_ascii=False) + "\n")
     left = sum(1 for r in recs if not r.get("result"))
-    print(f"완료 → {out_path} (아직 결과 없는 행 {left}개)")
+    print(f"완료: {out_path} (아직 결과 없는 행 {left}개)")
     return out_path
 
 
@@ -142,7 +131,7 @@ def main() -> None:
     stem = os.path.splitext(os.path.basename(args.answers))[0]
     ts = datetime.datetime.now().strftime("%Y%m%d_%H%M")
     out_path = os.path.join(args.out_dir, f"stage3_{stem}_{model}_{cbv}_{ts}.jsonl")
-    print(f"{len(rows)}건 x {args.repeats}회 → {out_path}")
+    print(f"{len(rows)}건 x {args.repeats}회: {out_path}")
 
     with open(out_path, "w", encoding="utf-8") as out:
         for rep in range(1, args.repeats + 1):

@@ -59,7 +59,7 @@ test('local events with custom key leave default key untouched', () => {
   assert.deepEqual(J(C.readLocalEvents(s)), []);
 });
 
-// ── 12/5 보낼 기록 보관함 ──
+// 보낼 기록 보관함
 function mem(limit) {
   const m = {};
   return { m, getItem: k => (k in m ? m[k] : null), removeItem: k => { delete m[k]; },

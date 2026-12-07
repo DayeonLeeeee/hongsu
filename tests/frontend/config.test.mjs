@@ -24,7 +24,7 @@ test('CONFIG defaults', () => {
     ['INV-R-01','INV-R-04','INV-R-03','INV-R-06','INV-R-07','INV-R-02','INV-R-05','INV-R-G1','INV-R-09','INV-R-10']);
 });
 
-test('parseFlags (예시 응답 ?mock·?demo 는 없음)', () => {
+test('parseFlags has no mock or demo flags', () => {
   assert.deepEqual({ ...core.parseFlags('?reset=1') }, { reset: true, dev: false, after2: null, sol: false, unjudged: null });
   assert.deepEqual({ ...core.parseFlags('') }, { reset: false, dev: false, after2: null, sol: false, unjudged: null });
   assert.deepEqual({ ...core.parseFlags('?mock=correct&demo=1') }, { reset: false, dev: false, after2: null, sol: false, unjudged: null });

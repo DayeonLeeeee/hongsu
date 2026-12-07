@@ -163,7 +163,7 @@ test('no question/hint: no code, no entry, diagnostics on, attempt 2, pass', () 
   }
   assert.equal(core.questionFor(retryG, { R5: { q1: ' ', q2: 'x' } }), null);
 });
-test('code outside the problem\'s allowed_codes: no question, no hint (12/6 professor)', () => {
+test('code outside allowed_codes: no question, no hint', () => {
   const out = { ...retryG, allowed_codes: ['R8'] };
   assert.equal(core.questionFor(out, qmap), null);
   const v = core.studentView(out, 1, {}, qmap);
@@ -172,7 +172,7 @@ test('code outside the problem\'s allowed_codes: no question, no hint (12/6 prof
   assert.deepEqual({ ...core.questionFor({ ...retryG, allowed_codes: ['R1', 'R5'] }, qmap) }, { q1: '질문1', q2: '질문2' });
   assert.deepEqual({ ...core.questionFor({ ...retryG, allowed_codes: [] }, qmap) }, { q1: '질문1', q2: '질문2' });   // 목록이 없으면 예전대로
 });
-test('question codes follow the 12/5 lesson-plan table first (12/7): R6 on 4·5·9번 gets the line mark only', () => {
+test('question codes follow the lesson-plan table: R6 on 4, 5, 9 gets the line mark only', () => {
   const qm = { R6: { q1: 'R6질문', q2: '' }, R7: { q1: 'R7질문', q2: '' }, R2: { q1: 'R2질문', q2: '' } };
   const w = (pid, code, allowed) => g({ problem_id: pid, allowed_codes: allowed, math_result_correct: false,
     steps: [{ status: 'ok', text: 'a' }, { status: 'wrong', text: 'b', code }] });
@@ -196,7 +196,7 @@ test('end screen marks and extra line for INV-R-05 / INV-R-10', () => {
   assert.equal(core.solutionLines('INV-R-02', m).alt, false);
   assert.equal(core.solutionLines('INV-R-05', {}).alt, false);
 });
-test('end screen: 기권·미완 final answers get a separate – mark, not ×', () => {
+test('end screen: unjudged answers get their own mark, not x', () => {
   assert.equal(core.verdictMark('unjudged'), '–');
   assert.equal(core.verdictText('unjudged'), '채점하지 못했어요');
   assert.equal(core.resultKind(g({ response_complete: false, math_result_correct: null, steps: [{ status: 'ok', text: 'a' }] })), 'unjudged');
@@ -204,7 +204,7 @@ test('end screen: 기권·미완 final answers get a separate – mark, not ×',
   assert.equal(core.resultKind(retryG), 'retry');   // 틀린 줄이 있으면 ×
   assert.equal(core.resultKind(g({})), 'pass');
 });
-test('12/5: 같은 풀이에서 기권 판정이 갈려도 화면은 줄로 정한다 (H-04·H-16)', () => {
+test('screen follows lines even when abstain differs on the same answer (H-04, H-16)', () => {
   const ok = [{ status: 'ok', text: 'a' }];
   for (const r of [false, true]) {
     const gr = g({ review_needed: r, review_sources: r ? ['model'] : [], steps: ok });
@@ -217,7 +217,7 @@ test('12/5: 같은 풀이에서 기권 판정이 갈려도 화면은 줄로 정�
   assert.equal(core.unjudgedKind(g({ steps: [{ status: 'ok' }], response_complete: false })), 'incomplete');
   assert.equal(core.unjudgedKind(g({ steps: [] })), 'abstain');
 });
-test('11/26: 틀린 줄 없이 최종 답이 틀리면 통과 화면이 아니라 일반 재시도, 끝 화면은 ×', () => {
+test('wrong final answer without wrong lines: ordinary retry, end mark x', () => {
   const gr = g({ math_result_correct: false });
   const v = core.studentView(gr, 1, { UNJUDGED_VIEW: 'explain' });
   assert.equal(v.kind, 'retry');

@@ -1,4 +1,4 @@
-# push·PR마다 테스트와 lint. 외부 API는 부르지 않는다 (Claude·Gemini는 테스트에서 가짜로 바꾼다).
+# push, PR마다 테스트와 lint. 외부 API는 부르지 않는다 (Claude, Gemini는 테스트에서 가짜로 바꾼다).
 # 실제 PostgreSQL 저장 테스트도 같이 돈다 (TEST_DATABASE_URL).
 name: tests
 

@@ -20,7 +20,7 @@ from hongsu import utils  # noqa: E402
 from prompts import rv2 as p_rv2  # noqa: E402
 from tests.test_rv2_sanitize import ANSWER, PID, good  # noqa: E402
 
-# ── 채점 검증 validate(): 키트 run_eval.validate()와 같은 기계 검증 ───────────────
+# 채점 검증 validate(): 키트 run_eval.validate()와 같은 기계 검증
 
 
 def test_validate_passes_clean_result():
@@ -68,7 +68,7 @@ def test_validate_missing_criteria_must_be_criterion_numbers():
     assert len(issues) == 1 and "[9]" in issues[0]
 
 
-# ── 유틸 ──────────────────────────────────────────────────
+# 유틸
 
 
 @pytest.mark.parametrize("v,want", [
@@ -115,7 +115,7 @@ def test_make_image_block():
     assert b == {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "QUJD"}}
 
 
-# ── 코드북·프롬프트 ───────────────────────────────────────
+# 코드북, 프롬프트
 
 
 def test_codebook_lookups():
@@ -134,20 +134,19 @@ def test_every_problem_builds_a_prompt_with_its_codes():
         assert b["allowed_codes"] and all(c in b["system"] + b["user_template"] for c in b["allowed_codes"])
 
 
-# 프롬프트(시스템·사용자 틀·도구 스키마) 지문. 프롬프트를 바꾸면 이 테스트가 실패한다.
-# → prompts/rv2.py의 PORT_VERSION(또는 엑셀)을 올리고, 실패 메시지의 새 지문을 여기에 적는다.
-#   버전을 안 올리고 프롬프트만 바뀌면 결과 파일의 prompt_version으로 두 프롬프트를 구분할 수 없게 된다.
+# 프롬프트 지문. 프롬프트 바꾸면 깨짐 -> PORT_VERSION 올리고 새 지문 적기
+# (안 올리면 결과 파일에서 두 프롬프트를 구분 못 함)
 PROMPT_FINGERPRINT = {
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.3-xdfcadb76": "a843fc32e2382099",
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.4-xdfcadb76": "7a1d2b54929654b9",  # 1.4: error_criterion 칸
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.5-xdfcadb76": "877183f70c90d0ec",  # 1.5: stopped_midway 칸
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.6-xdfcadb76": "edf92c57f143a7fb",  # 1.6: 1.3 + violated_criterion (stopped_midway 없음)
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.7-xdfcadb76": "edf92c57f143a7fb",  # 1.7: dataset_rv2로는 1.6과 같은 문구 (R-v3.1 자료 지원만 추가)
-    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.8-xdfcadb76": "8144a76338e50d94",  # 1.8: 교수님 11/26 — 4번 누락 코드 문장·main_error_code 괄호 삭제, code_candidates
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.8-xdfcadb76": "8144a76338e50d94",  # 1.8
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.9-xdfcadb76": "c3c2c24628b988a0",  # 1.9: justification_reason 칸
-    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76": "2f318f687cd13797",  # 1.10: C-1 수정안 (12/4 기본값)
-    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.11-xdfcadb76": "45a861bc78e95cfb",  # 1.11: 다른 R코드 오개념 칸 (12/5, 코드 비운 wrong 줄에만)
-    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76-s1662b906": "db0f45eef73a075f",  # 1.10 + 12/6 교수님 학생 문항지 발문(3번 ①~⑥, 1번 표)
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76": "2f318f687cd13797",  # 1.10
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.11-xdfcadb76": "45a861bc78e95cfb",  # 1.11
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76-s1662b906": "db0f45eef73a075f",  # 1.10 + 문항지 발문
 }
 
 
@@ -173,7 +172,7 @@ def test_prompt_change_requires_version_bump():
         f"프롬프트 내용이 바뀌었는데 버전({version})은 그대로다. prompts/rv2.py PORT_VERSION을 올릴 것 (새 지문 {fp})")
 
 
-# ── 회귀 테스트(실험 3-3) 비교 ─────────────────────────────
+# 회귀 테스트(실험 3-3) 비교
 
 
 def _rec(aid, code="R8", first=2, outcome="graded"):
@@ -218,7 +217,7 @@ def test_regression_main_returns_nonzero_on_change_and_saves_baseline(tmp_path, 
     assert R.main(["--compare", changed, "--baseline", base]) == 1
 
 
-# ── API 사용량·비용 (Day 6) ───────────────────────────────
+# 비용
 
 
 def test_call_cost_uses_model_price_and_date_suffix():
@@ -288,7 +287,7 @@ def test_sanitize_error_criterion_to_int():
 
 
 def test_dataset_v31_prompt(tmp_path, monkeypatch):
-    """R-v3.1 사본: 규칙 12 = 미완 처리(그대로), 13 = 주 코드 선정(11/26 답변), R4 보류, 문항 2·7 기준표, 주의 항목."""
+    """R-v3.1 사본: 규칙 12 미완, 13 주 코드 선정, R4 보류 등"""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "experiments"))
     import build_dataset_v31
     import rv2_codebook
@@ -319,7 +318,7 @@ def test_code_candidates_normalized():
     assert "code_candidates" not in rv2_grader.normalize_result({})
 
 
-# ─── 현장 추가 문항 (materials/field_additions.json, 수업안 12/1 신설 INV-R-G1) ───
+# materials/field_additions.json
 
 def test_field_additions_add_g1_without_touching_kit(tmp_path, monkeypatch):
     import rv2_codebook
@@ -330,7 +329,7 @@ def test_field_additions_add_g1_without_touching_kit(tmp_path, monkeypatch):
     monkeypatch.setattr(rv2_codebook, "ADDITIONS_PATH", "")
     plain = rv2_codebook.load(rv2_codebook.XLSX_PATH)
     assert plain["additions"] is None and plain["figures"] == {}
-    # 12/6 문항지 발문(problem_patches): 기본은 학생 화면용 칸(문항_문항지·표·제시_풀이)만 더하고 채점용 '문항'은 엑셀 그대로
+    # 문항지 발문은 학생 화면용 칸에만 들어가고 채점용 '문항'은 엑셀 그대로다
     shown = [dict(p) for p in base["problems"] if p["problem_id"] != "INV-R-G1"]
     for p in shown:
         for k in ("문항_문항지", "표", "제시_풀이", "시간"):
@@ -338,7 +337,7 @@ def test_field_additions_add_g1_without_touching_kit(tmp_path, monkeypatch):
     assert shown == plain["problems"]
     by = {p["problem_id"]: p for p in base["problems"]}
     assert by["INV-R-03"]["제시_풀이"][0].startswith("① 모든 함수는") and len(by["INV-R-03"]["제시_풀이"]) == 6
-    # 12/7: 문항지 [3분] 표기는 학생 화면 칸(time_label)으로만
+    # [3분] 표기는 time_label로만
     assert by["INV-R-01"]["시간"] == "3분" and by["INV-R-09"]["시간"] == "5분"
     sv = {p["id"]: p for p in rv2_codebook.problems_for_server_db()}
     assert sv["INV-R-07"]["time_label"] == "4.5분"
@@ -386,12 +385,12 @@ def test_g1_figure_slots_fill_when_files_arrive(tmp_path, monkeypatch):
 
 
 def test_g1_textbook_figure_sent_to_front():
-    """12/5: 교과서 묶음 그림(INV-R-G1_tb_all.png)이 있으면 학생 화면에 한 장으로, 출처와 함께 준다."""
+    """G1 교과서 그림은 한 장으로, 출처 같이"""
     import rv2_codebook
     g1 = [p for p in rv2_codebook.problems_for_server_db() if p["id"] == "INV-R-G1"][0]
     assert g1["figure_image"] == "/static/problems/INV-R-G1_tb_all.png"
     assert g1["figure_source"] == "출처: 동아출판 공통수학2 108쪽"
-    # 12/6 교수님: 정답 칸에 J1·J2 주석을 덧붙임(학생 화면에서는 studentAnswer가 J 주석 괄호를 지운다)
+    # 정답 칸의 J1, J2 메모는 학생 화면에서 studentAnswer가 지운다
     assert g1["correct_answer"].startswith("ㄱ, ㄹ (") and "J2" in g1["correct_answer"]
     assert g1["statement"].endswith("(각 함수의 공역은 치역과 같다.)")
     assert len(g1["figure_slots"]) == 4
@@ -400,7 +399,7 @@ def test_g1_textbook_figure_sent_to_front():
 
 
 def test_c1_narrow_variant(monkeypatch):
-    """기본은 1.10(C-1 수정안, 12/4 반영). RV2_C1=original 이면 1.9: C-1만 원문이고 나머지 프롬프트는 같다."""
+    """기본 1.10, RV2_C1=original이면 1.9 (C-1만 다름)"""
     import importlib
     from prompts import rv2 as base
     import rv2_codebook
@@ -455,9 +454,9 @@ def test_other_codes_block_is_record_only(monkeypatch):
 
 
 def test_other_code_candidates_only_on_uncoded_wrong_lines():
-    """'다른 R코드' 칸은 문항 코드로 설명되지 않아 code를 비운 wrong 줄에만 남는다 (12/5)."""
+    """'다른 R코드' 칸은 문항 코드로 설명되지 않아 code를 비운 wrong 줄에만 남는다."""
     from tests.test_rv2_sanitize import FakeClient, _tool_block
-    res = good()   # 2번 줄: wrong · R8 (문항 코드)
+    res = good()   # 2번 줄: wrong, R8 (문항 코드)
     res["lines"].append({"no": 3, "student_text": "f^(-1)(1)=1/3", "judgment": "wrong", "code": None,
                          "quote": "f^(-1)(1)=1/3", "reason": "역수로 읽음"})
     res["other_code_candidates"] = [
