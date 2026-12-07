@@ -313,7 +313,7 @@ html.canvas-open,html.canvas-open body{overflow:hidden;overscroll-behavior:none}
 .end-screen{height:100vh;height:100dvh;overflow:hidden}
 .board.start.end-head{min-height:0;padding-top:56px;padding-bottom:44px}
 .end-head .start-title{font-size:64px}
-.end-head .start-sub{margin-top:18px;font-size:20px}
+.end-head .start-sub{margin-top:0;font-size:20px}
 .end-note{flex:1;min-height:0;overflow-y:auto;padding:12px var(--pad) max(132px,16dvh)}
 .res-list{list-style:none;border-top:1px solid var(--rule)}
 .res{border-bottom:1px solid var(--rule)}
@@ -1035,7 +1035,6 @@ var HongsuCore = (function () {
 <!-- 끝 (결과) -->
 <div id="s-end" class="screen end-screen">
   <section class="board start end-head" aria-label="끝">
-    <h1 class="start-title potato" id="end-title">수고하셨습니다</h1>
     <p class="start-sub" id="end-sub">제출이 모두 끝났어요. 문항을 눌러 풀이를 확인한 뒤 다음을 눌러 주세요.</p>
   </section>
   <section class="note end-note" aria-label="전체 결과">
@@ -1057,10 +1056,8 @@ var HongsuCore = (function () {
 <div id="s-survey" class="screen end-screen">
   <section class="board start" aria-label="설문 안내">
     <h1 class="start-title potato" id="survey-title">수고하셨습니다</h1>
-    <p class="start-sub">마지막으로 설문조사를 완료해 주시고, 페이지를 모두 닫아 주시면 감사하겠습니다.</p>
   </section>
   <section class="note">
-    <p class="id-help">설문은 새 창에서 열려요. 마치고 나면 설문 창과 이 페이지를 모두 닫아 주세요.</p>
     <button class="text-btn survey-back" type="button" onclick="go('end')">풀이 결과 다시 보기</button>
   </section>
   <div class="action">

@@ -19,12 +19,11 @@ test('CONFIG has the post-survey URL', () => {
   assert.equal(core.CONFIG.SURVEY_URL, SURVEY_URL);
 });
 
-test('s-survey is a screen with the thank-you copy and the survey link', () => {
+test('s-survey is a screen with the title and the survey link', () => {
   assert.match(HTML, /<div id="s-survey" class="screen/);
   const b = block('s-survey');
   assert.match(b, /수고하셨습니다/);
-  assert.match(b, /설문/);
-  assert.match(b, /페이지를 모두 닫아/);
+  assert.doesNotMatch(b, /페이지를 모두 닫아/);
   const a = b.match(/<a [^>]*id="survey-link"[^>]*>/);
   assert.ok(a, 'survey-link 앵커');
   assert.match(a[0], /target="_blank"/);
@@ -53,6 +52,6 @@ test('end screen no longer tells students to hand the tablet over', () => {
 test('teacher reset taps only on the start and survey titles', () => {
   assert.match(HTML, /getElementById\('start-title'\)\.addEventListener\('click', onLogoTap\)/);
   assert.match(HTML, /getElementById\('survey-title'\)\.addEventListener\('click', onLogoTap\)/);
-  assert.doesNotMatch(HTML, /getElementById\('end-title'\)\.addEventListener/);
+  assert.doesNotMatch(HTML, /id="end-title"/);
   assert.doesNotMatch(HTML, /onBoardTap/);
 });
