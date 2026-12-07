@@ -89,3 +89,24 @@ def lesson_event() -> ResponseReturnValue:
         raise BadInput(f"이벤트 본문이 너무 큼 ({request.content_length}B, 최대 {MAX_EVENT_BYTES}B)")
     saved = _save(data)
     return jsonify({"success": True, "saved": saved, "request_id": current_request_id()})
+
+
+# ─── 연구 ID 자동 배정 (12/7) ───
+# 학생 화면의 '시작하기'가 부른다. 태블릿이 만든 임시 번호(T-…)를 보내면 서버가 다음 번호(S001 …)를 매겨 돌려준다.
+# 같은 temp_id로 다시 오면 같은 번호. offline=true는 인터넷이 끊겨 임시 번호로 수업을 한 뒤 나중에 이어 붙이는 요청.
+_TEMP_ID = re.compile(r"^T-[A-Za-z0-9]{6,32}$")
+
+
+@bp.route("/student_id", methods=["POST"])
+@rate_limited
+def student_id() -> ResponseReturnValue:
+    data = json_body()
+    temp_id = get_str(data, "temp_id", max_len=40)
+    if not _TEMP_ID.match(temp_id):
+        raise BadInput("temp_id: T- 뒤에 영문·숫자 6~32자")
+    sid = storage.assign_student_id(temp_id, data.get("offline") is True,
+                                    get_str(data, "client", max_len=100) or None,
+                                    current_request_id(), rv2_grader.code_commit())
+    if not sid:
+        return jsonify({"error": "연구 ID를 매기지 못함", "temp_id": temp_id}), 503
+    return jsonify({"student_id": sid, "temp_id": temp_id})

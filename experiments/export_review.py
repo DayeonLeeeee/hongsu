@@ -79,6 +79,19 @@ def fetch(url):
         cur.execute("SELECT ocr_id, student_id, problem_id, attempt, mime_type, image, image_sha256, created_at "
                     "FROM ocr_images WHERE image IS NOT NULL ORDER BY created_at")
         images = cur.fetchall()
+        # 12/7: 인터넷이 끊겨 임시 번호(T-…)로 수업한 학생은 student_ids로 서버 번호(S…)로 바꿔 읽는다
+        cur.execute("SELECT to_regclass('student_ids')")
+        idmap = {}
+        if cur.fetchone()[0]:
+            cur.execute("SELECT temp_id, student_id FROM student_ids WHERE offline AND student_id IS NOT NULL")
+            idmap = dict(cur.fetchall())
+    m = lambda sid: idmap.get(sid, sid)
+    for g in grades:
+        g["student_id"] = m(g["student_id"])
+    hints = {(m(s_), p_, a_) for s_, p_, a_ in hints}
+    subs = [(m(r[0]),) + tuple(r[1:]) for r in subs]
+    used = {(m(s_), p_, a_): o for (s_, p_, a_), o in used.items()}
+    images = [(r[0], m(r[1])) + tuple(r[2:]) for r in images]
     graded = {(g["student_id"], g["problem_id"], g["attempt_count"]) for g in grades}
     nogr = [r for r in subs if (r[0], r[1], r[2]) not in graded]
     return grades, hints, nogr, used, images

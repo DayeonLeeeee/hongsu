@@ -2,7 +2,7 @@
 -- 2026-12-06 기준. 설명은 docs/DB_스키마.md
 -- PostgreSQL 14 이상. 여러 번 실행해도 안전하다(IF NOT EXISTS).
 --
--- [A] 앱이 지금 쓰는 표 3개: rv2_gradings, lesson_events, ocr_images
+-- [A] 앱이 지금 쓰는 표 4개: rv2_gradings, lesson_events, ocr_images, student_ids(12/7 연구 ID 자동 배정)
 --     서버(hongsu/db.py)가 처음 저장할 때 같은 문장으로 스스로 만든다. 이 파일과 db.py는 같은 내용이다.
 -- [B] 앱이 아직 쓰지 않는 표 3개: research_students, human_labels, problem_order
 --     연구 분석에 필요해 미리 정해 둔 것. 앱은 이 표에 쓰지 않는다(연구팀이 채운다).
@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS lesson_events (
     student_id     text,
     problem_id     text,
     attempt        integer,     -- 1 | 2
-    event          text,        -- 사건 종류 (문서 3절의 18종)
+    event          text,        -- 사건 종류 (문서 3절의 19종)
     answer_id      text,        -- 채점과 관련된 사건이면 rv2_gradings.answer_id
     client_ts      text,        -- 태블릿 시각(ISO 8601). 사건 순서는 이 값으로 본다
     client         text,        -- 화면 버전 (student.html@field-1)
@@ -110,6 +110,24 @@ CREATE TABLE IF NOT EXISTS ocr_images (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ocr_images_ocr_id_idx ON ocr_images (ocr_id);
 CREATE INDEX IF NOT EXISTS ocr_images_student_idx ON ocr_images (student_id, problem_id, attempt);
+
+------------------------------------------------------------------------------
+-- [A-4] student_ids: 연구 ID 자동 배정(12/7). '시작하기'를 누르면 서버가 다음 번호를 매긴다(S001, S002 …).
+--        seq는 DB가 하나씩 올리므로 태블릿 여러 대가 동시에 시작해도 겹치지 않는다.
+--        temp_id = 태블릿이 만든 임시 번호(T-…). 같은 temp_id로 다시 물으면 같은 번호를 돌려준다.
+--        인터넷이 끊겨 임시 번호로 수업한 학생은 나중에 offline = true로 번호를 받는다
+--        (그 학생의 기록은 student_id = 임시 번호로 남고, 이 표의 temp_id → student_id로 잇는다).
+------------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS student_ids (
+    seq         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    student_id  text UNIQUE,                    -- 'S' + seq 세 자리(1000부터는 네 자리)
+    temp_id     text UNIQUE,                    -- 태블릿 임시 번호 T-…
+    offline     boolean NOT NULL DEFAULT false, -- 임시 번호로 수업한 뒤 나중에 받은 번호면 true
+    client      text,
+    request_id  text,
+    git_commit  text
+);
 
 ------------------------------------------------------------------------------
 -- [B-1] research_students: 연구 ID 목록과 학급 정보. 이름 등 개인정보는 넣지 않는다.

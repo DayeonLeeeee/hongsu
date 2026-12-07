@@ -1,6 +1,6 @@
 # 홍수 현장 앱 DB 스키마 (회사 인계용)
 
-2026-12-06 기준 · 대상: 역함수 오답 진단 현장 적용(염광고, 2026-12-21 주) · SQL 전체본: `sql/schema_hongsu_field.sql`
+2026-12-07 기준 · 대상: 역함수 오답 진단 현장 적용(염광고, 2026-12-21 주) · SQL 전체본: `sql/schema_hongsu_field.sql`
 
 이 문서에 없는 표·칸·사건은 앱이 만들지 않는다. 바꿀 일이 생기면 이 문서와 SQL을 같이 고치고 날짜를 올린다.
 
@@ -11,11 +11,14 @@
 | `rv2_gradings` | AI 채점 결과 | 채점 요청 1번 | 서버 | 예 |
 | `lesson_events` | 학생 화면에서 일어난 일(문항 시작, 줄 수정, 결과 봄, 힌트 누름 등) | 사건 1개 | 태블릿 → 서버 | 예 |
 | `ocr_images` | 손글씨 원본 이미지와 글자 인식 결과 | 인식 요청 1번 | 서버(태블릿이 재전송) | 예 |
+| `student_ids` | 연구 ID 자동 배정 기록(S001 …)과 임시 번호 짝 | 학생(수업) 1명 | 서버 | 예 (12/7) |
 | `research_students` | 연구 ID 목록, 학급 정보, 테스트 ID 표시 | 연구 ID 1개 | 연구팀 | 아니오 |
 | `human_labels` | 사람이 붙인 라벨(모델 결과와 따로) | 라벨 1건 | 연구팀 | 아니오 |
 | `problem_order` | 화면 번호 ↔ problem_id | 문항 1개 | 연구팀(미리 채워 둠) | 아니오 |
 
 개인정보: 이름·학번은 어느 표에도 넣지 않는다. 학생은 연구 ID(`student_id`)로만 구분한다.
+
+연구 ID(12/7): 학생이 입력하지 않는다. 시작 화면의 '시작하기'를 누르면 서버가 다음 번호를 매긴다(`S001`, `S002` …, 모든 수업을 통틀어 겹치지 않음). 학생과 ID를 맞출 필요가 없어 화면에 보이지 않는다. 새로고침해도 태블릿이 기억한 번호로 이어 하고, 교사 초기화 뒤 다시 시작하면 새 번호를 받는다. 시작할 때 서버에 닿지 않으면 태블릿 임시 번호(`T-…`)로 수업을 이어 가고, 연결되면 서버 번호를 받아 `student_ids`(temp_id → student_id)와 `id_assigned` 사건으로 짝을 남긴다. 이 경우 그 학생의 기록은 `student_id` = 임시 번호로 남으므로 분석할 때 `student_ids`로 바꿔 읽는다.
 
 ### 학생 한 명이 한 문항을 푸는 동안 쌓이는 것
 
@@ -72,7 +75,7 @@ problem_done                                   → lesson_events
 
 | 칸 | 형식 | 값 |
 |---|---|---|
-| `event` | text | 사건 종류(3절의 18종) |
+| `event` | text | 사건 종류(3절의 19종) |
 | `student_id`, `problem_id`, `attempt` | text, text, integer | |
 | `answer_id` | text | 채점 관련 사건일 때 |
 | `client_ts` | text | 태블릿 시각. 사건 순서는 이 값으로 본다(`created_at`은 서버가 받은 시각이라 와이파이가 끊겼다 붙으면 늦을 수 있음) |
@@ -91,13 +94,14 @@ problem_done                                   → lesson_events
 | `gemini_steps` | jsonb | 줄별 인식 결과(학생에게 보여 준 줄) |
 | `mathpix_raw` | text | 보조 인식 결과 원문 |
 
-## 3. `lesson_events` 사건 18종과 payload
+## 3. `lesson_events` 사건 19종과 payload
 
 payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_id`, `attempt`, `event`, `answer_id`, `ts`(= client_ts), `client`, `event_id`. 아래는 공통 항목 외에 더 붙는 항목이다.
 
 | 사건 | 언제 | payload에 더 붙는 항목 |
 |---|---|---|
-| `lesson_start` | 연구 ID를 넣고 시작 | 없음 |
+| `lesson_start` | '시작하기'를 누름 | `id_source`: server(서버가 번호를 매김) / temp(서버에 닿지 않아 임시 번호로 시작), `temp_id` (12/7) |
+| `id_assigned` | 임시 번호로 시작한 학생이 나중에 서버 번호를 받음 (12/7) | `temp_id`, `assigned_id`(S…). 이 사건의 `student_id`는 임시 번호 |
 | `problem_start` | 문항을 열 때(1차), '고쳐 쓰기'를 누를 때(2차) | 2차만 `retry_reason`: retry(틀린 줄) / incomplete(미완) / abstain(기권) |
 | `page_turn` | 필기판에서 위로·아래로 | `dir`: up / down |
 | `ocr_failed` | 글씨 인식이 줄을 못 돌려줘 '글씨를 읽지 못했어요'를 보여 줌 (12/7) | `ocr_id`(그 이미지), `reason`: no_lines(읽은 줄 없음) / error(인식 오류) / no_response(서버 응답 없음) |
@@ -148,11 +152,11 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 
 ## 7. 회사 서버로 옮길 때
 
-1. 회사 PostgreSQL을 만들고 서버의 환경변수 `DATABASE_URL`에 넣는다. 표 A 3개는 서버가 처음 저장할 때 스스로 만든다(이 SQL을 먼저 실행해도 된다). 표 B 3개는 이 SQL로 만든다.
+1. 회사 PostgreSQL을 만들고 서버의 환경변수 `DATABASE_URL`에 넣는다. 표 A 4개는 서버가 처음 저장할 때 스스로 만든다(이 SQL을 먼저 실행해도 된다). 표 B 3개는 이 SQL로 만든다.
 2. 기존 데이터를 옮길 때는 `pg_dump`로 지금 DB를 덤프해 회사 DB에 넣는다.
 3. 태블릿 주소를 바꾸기 전에, 각 태블릿의 시작 화면에 '서버로 보낼 기록 0건'인지 확인한다(남은 기록이 있으면 예전 서버로 먼저 보내지도록 와이파이를 켜 둔다).
 4. 백업: 회사 DB의 자동 백업 여부를 확인한다. 없다면 수업 날마다 `pg_dump`를 받는다.
-5. 수업 직전에 표 A 3개를 비운다(테스트 기록 제거). 그 뒤 리허설로 쓴 ID는 `research_students.is_test`로 표시한다.
+5. 수업 직전에 표 A 4개를 비운다(테스트 기록 제거). `student_ids`는 `TRUNCATE student_ids RESTART IDENTITY`로 비워야 번호가 S001부터 다시 시작한다. 그 뒤 리허설로 쓴 ID는 `research_students.is_test`로 표시한다.
 
 ## 8. 수업 뒤 검수
 

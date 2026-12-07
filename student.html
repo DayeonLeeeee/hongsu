@@ -816,11 +816,7 @@ var HongsuCore = (function () {
     <p class="start-sub" id="start-sub">문항을 차례로 풀고, 문항마다 한 번 고쳐 쓸 수 있어요.</p>
   </section>
   <section class="note">
-    <label class="id-label" for="student-id">연구 ID</label>
-    <input class="field id-field" id="student-id" type="text" inputmode="text" autocomplete="off"
-           autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="40"
-           oninput="onStudentIdInput()" onkeydown="if(event.key==='Enter')startLesson()">
-    <p class="id-help">선생님이 알려 준 ID를 적어 주세요.</p>
+    <p class="id-help">준비되면 아래 시작하기를 눌러 주세요.</p>
     <p class="start-warn" id="start-warn" hidden></p>
     <p class="sync-badge" id="sync-badge" role="status" hidden></p>
     <div class="dev-tools" id="start-dev" hidden>
@@ -828,7 +824,7 @@ var HongsuCore = (function () {
     </div>
   </section>
   <div class="action">
-    <button class="btn" id="btn-start" type="button" onclick="startLesson()" disabled>시작하기</button>
+    <button class="btn" id="btn-start" type="button" onclick="startLesson()">시작하기</button>
   </div>
 </div>
 
@@ -1210,10 +1206,10 @@ async function updateSyncBadge() {
 window.addEventListener('online', () => {   // 와이파이가 다시 붙으면 기다리지 않고 바로 보낸다
   sync.fails = 0; imgFails = 0;
   (app.queue && app.queue.jobs || []).forEach(j => { j.wait_until = 0; });
-  flushOutbox(); flushImages(); pumpQueue();
+  flushOutbox(); flushImages(); pumpQueue(); flushPendingIds();
 });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { flushOutbox(); flushImages(); } });
-setInterval(() => { flushOutbox(); flushImages(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { flushOutbox(); flushImages(); flushPendingIds(); } });
+setInterval(() => { flushOutbox(); flushImages(); flushPendingIds(); }, 30000);
 
 function logEvent(type, extra) {
   const p = currentProblem();
@@ -1239,8 +1235,7 @@ function setBusy(on) {
   BUSY_BUTTONS.forEach(id => {
     const el = document.getElementById(id);
     if (on) { el.disabled = true; return; }
-    if (id === 'btn-start') el.disabled = !HongsuCore.normalizeStudentId(document.getElementById('student-id').value);
-    else if (id === 'btn-grade') el.disabled = !canGrade();
+    if (id === 'btn-grade') el.disabled = !canGrade();
     else el.disabled = false;
   });
 }
@@ -1359,19 +1354,61 @@ async function loadLesson() {
   return false;
 }
 
-function onStudentIdInput() {
-  const v = HongsuCore.normalizeStudentId(document.getElementById('student-id').value);
-  document.getElementById('btn-start').disabled = app.busy || !v;
+// ─── 연구 ID 자동 배정 (12/7) ───
+// 시작할 때 서버가 다음 번호(S001, S002 …)를 매긴다. 학생과 ID를 맞출 필요가 없어 화면에는 보이지 않는다.
+// 서버에 닿지 않으면 태블릿이 만든 임시 번호(T-…)로 수업을 이어 가고, 연결되면 서버 번호를 받아 그 짝을
+// id_assigned 이벤트와 서버 student_ids 표에 남긴다(수업 중의 기록은 임시 번호 그대로).
+const ID_PENDING_KEY = 'hongsu.idpending';
+function newTempId() {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', b = new Uint8Array(10);
+  (window.crypto || {}).getRandomValues ? crypto.getRandomValues(b) : b.forEach((_, i) => { b[i] = Math.random() * 256; });
+  return 'T-' + Array.from(b, x => abc[x % abc.length]).join('');
+}
+async function requestStudentId(tempId, offline) {
+  const ctl = window.AbortController ? new AbortController() : null;
+  const timer = ctl ? setTimeout(() => ctl.abort(), 5000) : null;
+  try {
+    const r = await apiFetch('/student_id', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ temp_id: tempId, offline: !!offline, client: 'student.html@field-1' }), signal: ctl ? ctl.signal : undefined });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return HongsuCore.normalizeStudentId(d && d.student_id);
+  } catch (e) { return null; } finally { if (timer) clearTimeout(timer); }
+}
+function idPendingRead() {
+  try { const v = JSON.parse(localStorage.getItem(ID_PENDING_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+}
+function idPendingWrite(list) {
+  try { localStorage.setItem(ID_PENDING_KEY, JSON.stringify(list)); } catch (e) { console.error('[연구 ID] 임시 번호 목록 저장 실패', e); }
+}
+let idPendingBusy = false;
+async function flushPendingIds() {
+  if (idPendingBusy) return;
+  const list = idPendingRead();
+  if (!list.length) return;
+  idPendingBusy = true;
+  try {
+    for (const temp of list) {
+      const sid = await requestStudentId(temp, true);
+      if (!sid) break;   // 아직 안 닿음: 다음 주기에
+      sendEvent('id_assigned', { student_id: temp, extra: { temp_id: temp, assigned_id: sid } });
+      idPendingWrite(idPendingRead().filter(t => t !== temp));
+    }
+  } finally { idPendingBusy = false; }
 }
 
 async function startLesson() {
-  // Enter 키는 비활성 버튼을 거치지 않으므로 여기서 막는다. 시작 화면이 아닐 때 온 Enter도 버린다.
+  // 시작 화면이 아닐 때 온 호출은 버린다.
   if (app.busy || !document.getElementById('s-start').classList.contains('active')) return;
-  const id = HongsuCore.normalizeStudentId(document.getElementById('student-id').value);
-  if (!id) return;
   setBusy(true);
   try {
     if (!app.items.length && !(await loadLesson())) return;
+    const tempId = newTempId();
+    let id = await requestStudentId(tempId, false), idSource = 'server';
+    if (!id) {   // 서버에 닿지 않음: 임시 번호로 진행, 나중에 서버 번호와 잇는다
+      id = tempId; idSource = 'temp';
+      idPendingWrite(idPendingRead().concat([tempId]));
+    }
     // 앞 학생의 남은 뒤쪽 채점은 지우지 않는다(채점될 때까지 계속 보낸다). 결과 화면 표시만 새 학생 것으로.
     app.results = {};
     saveQueue();
@@ -1380,7 +1417,7 @@ async function startLesson() {
     app.seqIndex = 0;
     app.attempt = 1;
     app.lastGrade = null;
-    logEvent('lesson_start');
+    logEvent('lesson_start', { extra: { id_source: idSource, temp_id: tempId } });
     openProblem(0, 1, { firstAppearance: true });
     logEvent('problem_start');
   } finally {
@@ -1456,8 +1493,6 @@ function teacherReset() {
   app.phase = 'start';
   strokes = [];
   if (drawCtx) clearCanvasPixels();
-  document.getElementById('student-id').value = '';
-  onStudentIdInput();
 }
 
 let logoTaps = 0, logoLastTap = 0;
@@ -2788,7 +2823,7 @@ async function init() {
   const rs = HongsuCore.loadProgress(localStorage, STORE.results);
   app.results = (rs && rs.byProblem && typeof rs.byProblem === 'object') ? rs.byProblem : {};
   // 어느 화면으로 시작하든, 새로고침 전에 못 보낸 기록·이미지·뒤쪽 채점을 먼저 이어서 보낸다
-  flushOutbox(); flushImages(); updateSyncBadge();
+  flushOutbox(); flushImages(); flushPendingIds(); updateSyncBadge();
   if (app.queue.jobs.length) pumpQueue();
   document.getElementById('start-title').addEventListener('click', onLogoTap);
   document.getElementById('end-title').addEventListener('click', onLogoTap);
