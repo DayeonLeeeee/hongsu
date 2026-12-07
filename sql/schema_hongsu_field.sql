@@ -20,16 +20,16 @@ CREATE TABLE IF NOT EXISTS gradings (
     lines                 jsonb,     -- 줄별 판정 [{no, student_text, matched_criterion, judgment, violated_criterion, code, quote, reason, depends_on}]
     main_error_code       text,      -- 주 오류 코드 R1~R11, 없으면 NULL
     justification_level   text,      -- J0 | J1 | J2
-    math_result_correct   boolean,   -- 결론(답)이 맞았는가
-    review_needed         boolean,   -- 모델이 '사람 확인 필요'로 표시했는가
-    review_reason         text,      -- 그 이유 한 문장
-    response_complete     boolean,   -- 풀이를 끝까지 썼는가(미완 판정)
+    math_result_correct   boolean,   -- 결론(답) 정답 여부
+    review_needed         boolean,   -- 모델의 '사람 확인 필요' 표시
+    review_reason         text,      -- 확인이 필요한 사유
+    response_complete     boolean,   -- 풀이 완결 여부 (false = 미완)
     missing_criteria      jsonb,     -- 빠진 기준 번호 목록
-    validation_issues     jsonb,     -- 서버 검증에서 고친, 걸린 항목
-    error                 text,      -- 채점 실패 시 오류 문장
+    validation_issues     jsonb,     -- 서버 검증에서 발견, 보정한 항목
+    error                 text,      -- 채점 실패 시 오류 메시지
     prompt_version        text,      -- 예: R-v3.1-...-hongsu-rv2-1.10-x887ae0cb
     codebook_version      text,      -- 코드북 엑셀 버전
-    xlsx_sha8             text,      -- 코드북 엑셀 파일 지문(앞 8자)
+    xlsx_sha8             text,      -- 코드북 엑셀 파일 해시(앞 8자)
     allowed_codes         jsonb,     -- 이 문항에서 쓸 수 있는 코드 목록
     model                 text,      -- 채점 모델 이름
     n_calls               integer,   -- 모델 호출 횟수(재시도 포함)
@@ -45,7 +45,7 @@ CREATE TABLE IF NOT EXISTS gradings (
     extraction            jsonb,     -- 호출별 결과를 읽은 곳 (tool | text | none)
     first_issues          jsonb,     -- 첫 호출의 검증 사유(재시도로 해결됐어도 남김)
     reveal_answer         boolean,   -- 정답 공개 여부(현장 화면은 쓰지 않음)
-    feedback              jsonb,     -- 비어 있음(예약)
+    feedback              jsonb,     -- 일반 피드백 문장(현재 빈 값으로 저장, 질문과 힌트는 lesson_events에 기록)
     git_commit            text,      -- 서버 코드 버전
     cost_usd              numeric,   -- 이 채점의 API 비용(달러)
     code_candidates       jsonb,     -- 복수 코드 후보 [{code, line, reason}]
@@ -68,10 +68,9 @@ CREATE TABLE IF NOT EXISTS lesson_events (
     answer_id      text,        -- 채점 관련 이벤트면 gradings.answer_id
     client_ts      timestamptz, -- 태블릿 시각. 순서는 이 값으로 봄 (원문은 payload.ts)
     client         text,        -- 화면 버전 (student.html@field-1)
-    mock           text,        -- 시험용 가짜 채점 표시(현장은 NULL)
     payload        jsonb,       -- 태블릿이 보낸 본문 전체
-    request_id     text,
-    git_commit     text,
+    request_id     text,        -- 서버 요청 ID(로그와 연결)
+    git_commit     text,        -- 서버 코드 버전
     result_status  text,        -- grade_shown, grade_done: pass | retry | incomplete | abstain | rewrite
     retry_reason   text,        -- 2차 problem_start: retry | incomplete | abstain
     event_id       text         -- 태블릿이 붙인 이벤트 고유 ID. 재전송해도 1번만 저장
@@ -88,14 +87,14 @@ CREATE TABLE IF NOT EXISTS ocr_images (
     ocr_id        text,      -- 인식 1건의 고유 ID (lesson_events의 lines_edited.payload.ocr_id와 연결)
     student_id    text,
     problem_id    text,
-    attempt       integer,
+    attempt       integer,   -- 1 | 2
     mime_type     text,      -- image/png 등
     image         bytea,     -- 원본 이미지(한 장 수십~수백 KB)
-    image_bytes   integer,
+    image_bytes   integer,   -- 이미지 크기(바이트)
     image_sha256  text,      -- 이미지 해시(중복, 손상 확인)
     gemini_steps  jsonb,     -- 줄별 인식 결과(학생 화면에 보여 준 줄)
-    cost_usd      numeric,
-    error         text,
+    cost_usd      numeric,   -- 인식 API 비용(달러)
+    error         text,      -- 인식 실패 시 오류 메시지
     request_id    text,
     git_commit    text
 );
@@ -103,8 +102,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS ocr_images_ocr_id_idx ON ocr_images (ocr_id);
 CREATE INDEX IF NOT EXISTS ocr_images_student_idx ON ocr_images (student_id, problem_id, attempt);
 
 -- student_ids: 연구 ID 배정(S001, S002 …). seq 기반이라 동시 시작에도 겹치지 않음.
---        temp_id: 태블릿 임시 번호(T-…). 같은 temp_id로 다시 요청하면 같은 번호를 돌려줌.
---        오프라인으로 시작한 학생은 나중에 offline = true로 번호를 받고, 기록의 student_id는 임시 번호로 남음.
+-- 같은 temp_id로 다시 요청하면 같은 번호를 돌려줌. 오프라인으로 시작한 학생은 나중에 offline = true로 번호를 받고,
+-- 그 학생 기록의 student_id는 임시 번호로 남음.
 CREATE TABLE IF NOT EXISTS student_ids (
     seq         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     created_at  timestamptz NOT NULL DEFAULT now(),

@@ -444,7 +444,7 @@ def test_lesson_event_saved_with_full_payload(env, monkeypatch):
     row = saved[0]
     assert (row["student_id"], row["problem_id"], row["attempt"], row["event"], row["client_ts"]) == \
         ("S01", "INV-R-03", 1, "hint_used", "2026-12-08T01:02:03.000Z")
-    assert row["payload"]["code"] == "R5" and row["mock"] is None   # extra 키는 payload에 그대로
+    assert row["payload"]["code"] == "R5" and "mock" not in row   # extra 키는 payload에 그대로
     env.client.post("/lesson_events", json=dict(HINT_EVENT, event="grade_shown", result_status="abstain"))
     env.client.post("/lesson_events", json=dict(HINT_EVENT, event="problem_start", attempt=2, retry_reason="incomplete"))
     assert (saved[1]["result_status"], saved[2]["retry_reason"]) == ("abstain", "incomplete")
@@ -756,7 +756,7 @@ def test_postgres_migrates_old_tables(env, monkeypatch):
         conn.execute("CREATE INDEX rv2_gradings_problem_idx ON rv2_gradings (problem_id)")
         conn.execute("INSERT INTO rv2_gradings (answer_id, attempt_count) VALUES ('A-old', 2)")
         conn.execute("CREATE TABLE lesson_events (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, "
-                     "created_at timestamptz NOT NULL DEFAULT now(), event text, client_ts text, event_id text)")
+                     "created_at timestamptz NOT NULL DEFAULT now(), event text, client_ts text, event_id text, mock text)")
         conn.execute("INSERT INTO lesson_events (event, client_ts, event_id) VALUES "
                      "('a', '2026-12-08T01:02:03.000Z', 'e1'), ('b', 'garbage', 'e2')")
     monkeypatch.setattr(db, "DATABASE_URL", url)
@@ -777,6 +777,8 @@ def test_postgres_migrates_old_tables(env, monkeypatch):
         t = conn.execute("SELECT data_type FROM information_schema.columns "
                          "WHERE table_name = 'lesson_events' AND column_name = 'client_ts'").fetchone()[0]
         assert t == "timestamp with time zone"
+        assert conn.execute("SELECT count(*) FROM information_schema.columns "
+                            "WHERE table_name = 'lesson_events' AND column_name = 'mock'").fetchone()[0] == 0
         idx = {r[0] for r in conn.execute("SELECT indexname FROM pg_indexes WHERE tablename = 'gradings'")}
         assert idx == {"gradings_pkey", "gradings_problem_idx", "gradings_student_idx", "gradings_created_idx",
                        "gradings_answer_id_idx"}

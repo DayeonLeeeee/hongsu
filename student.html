@@ -2470,11 +2470,11 @@ async function startGrading() {
   persist('result');  // 그리기 전에 저장
   showResult();
   // 실제로 뭘 보여 줬는지
-  let shown = { question: false, hint: false };
-  try { const v = resultView(); shown = { question: !!v.question, hint: !!v.hint }; } catch (e) { /* */ }
+  let shown = { question: '', hint: '' };
+  try { const v = resultView(); shown = { question: v.question || '', hint: v.hint || '' }; } catch (e) { /* */ }
   logEvent('grade_shown', { answer_id: d.answer_id, extra: { result_status: HongsuCore.resultStatus(d), review_needed: !!d.review_needed,
     codes: HongsuCore.gradeCodes(d), line_mapping: HongsuCore.lineMapping(d), unjudged: HongsuCore.unjudgedKind(d),
-    question_shown: shown.question, hint_offered: shown.hint } });
+    question_shown: !!shown.question, hint_offered: !!shown.hint, question: shown.question || null } });
 }
 
 // 뒤쪽 채점
@@ -2653,7 +2653,9 @@ function showResult() {
 function openHint() {
   if (app.busy || !app.lastGrade || app.attempt >= CFG.MAX_ATTEMPTS || !resultView().hint) return;
   app.hintUsed = true;
-  try { logEvent('hint_used', { extra: { code: HongsuCore.firstWrongCode(app.lastGrade) } }); } catch (e) { /* */ }
+  let qh = {};
+  try { qh = resultView(); } catch (e) { /* */ }
+  try { logEvent('hint_used', { extra: { code: HongsuCore.firstWrongCode(app.lastGrade), question: qh.question || null, hint: qh.hint || null } }); } catch (e) { /* */ }
   persist('hint');
   showHint();
 }
