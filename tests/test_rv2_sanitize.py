@@ -1,5 +1,5 @@
 # coding: utf-8
-"""rv2_grader 응답 정제·추출·재시도 테스트 (LLM 호출 없음, 가짜 클라이언트 사용).
+"""rv2_grader 응답 정제, 추출, 재시도 테스트 (LLM 호출 없음, 가짜 클라이언트 사용).
 
 실행: 저장소 루트에서  python -m pytest tests -q
 """
@@ -38,7 +38,7 @@ def good():
     return copy.deepcopy(GOOD)
 
 
-# ── sanitize ──────────────────────────────────────────────
+# sanitize
 
 def test_clean_response_has_no_issues():
     out, issues = g.sanitize(good())
@@ -151,7 +151,7 @@ def test_non_dict_response():
     assert issues
 
 
-# ── extract_result ────────────────────────────────────────
+# extract_result
 
 def _tool_block(d):
     return SimpleNamespace(type="tool_use", input=d, name="x", id="t1")
@@ -183,7 +183,7 @@ def test_extract_nothing():
     assert d is None and src == "none"
 
 
-# ── diagnose (재시도 흐름) ─────────────────────────────────
+# diagnose (재시도 흐름)
 
 class FakeClient:
     """미리 정한 응답 블록 목록을 차례로 돌려준다."""
@@ -260,7 +260,7 @@ def test_grader_version_recorded():
     assert rec["grader_version"] == g.GRADER_VERSION
 
 
-# ── classify_outcome ──────────────────────────────────────
+# classify_outcome
 
 def _rec(result=None, **kw):
     base = {"result": result, "error": None, "validation_issues": [], "stop_reasons": ["end_turn"]}
@@ -303,7 +303,7 @@ def test_outcome_blank_and_error():
     assert g.classify_outcome(_rec(None, error="boom")) == ("error", ["error"])
 
 
-# ── 모델별 기본값 ─────────────────────────────────────────
+# 모델별 기본값
 
 def test_default_model_is_opus_5_5_with_auto_and_no_temperature(monkeypatch):
     for k in ("RV2_MODEL", "RV2_TOOL_CHOICE", "RV2_TEMPERATURE"):
@@ -337,7 +337,7 @@ def test_env_override(monkeypatch):
     importlib.reload(g)
 
 
-# ── 점검에서 나온 회귀 방지 ───────────────────────────────
+# 점검에서 나온 회귀 방지
 
 def test_quote_written_as_eopseum_is_kept():
     """학생이 실제로 '없음'이라고 쓴 줄의 인용이 null로 지워지면 안 된다."""

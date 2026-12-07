@@ -1,16 +1,16 @@
 # coding: utf-8
 """
-실험 실행기 — Windows(PowerShell)와 macOS(zsh)에서 같은 명령으로 돌린다.
+실험 실행기: Windows(PowerShell)와 macOS(zsh)에서 같은 명령으로 돌린다.
 
   python experiments/run.py setup --kit <rv2_kit 폴더>   처음 한 번 (키트 위치 기억 + 답안 파일 준비)
   python experiments/run.py status                     지금 할 수 있는 실험과 사람이 할 일 확인
-  python experiments/run.py baseline                   1-1a·1-3·1-5·1-6·1-7·1-9 (11/11 결과, 비용 0)
+  python experiments/run.py baseline                   1-1a, 1-3, 1-5, 1-6, 1-7, 1-9 (11/11 결과, 비용 0)
   python experiments/run.py 1-2                        라벨 통일 후 첫 오류 줄 (비용 0)
-  python experiments/run.py 1-1b                       지금 코드로 expert·holdout 재채점 + 1.2와 비교 + 1-9 (API 비용)
+  python experiments/run.py 1-1b                       지금 코드로 expert, holdout 재채점 + 1.2와 비교 + 1-9 (API 비용)
   python experiments/run.py 1-4                        설명문형 5건 변환본 채점 + 비교 (API 비용)
   python experiments/run.py 1-8 [--grade]              손글씨 OCR 엔진 비교 (OCR API 비용)
-  python experiments/run.py v31                        코드북 R v3.1 자료로 expert·holdout·변환 답안 채점 + v3.1 라벨로 집계 (API 비용)
-  python experiments/run.py v31 --problem INV-R-03               3번 문항만 채점·집계 (기본 1.10, --c1 original이면 1.9)
+  python experiments/run.py v31                        코드북 R v3.1 자료로 expert, holdout, 변환 답안 채점 + v3.1 라벨로 집계 (API 비용)
+  python experiments/run.py v31 --problem INV-R-03               3번 문항만 채점, 집계 (기본 1.10, --c1 original이면 1.9)
 
 macOS에서는 python 대신 python3를 쓴다. 보고서는 experiments/out/ 아래에 쌓인다.
 API 비용이 드는 명령은 호출 수를 보여 주고 확인을 받는다 (--yes로 건너뜀).
@@ -44,9 +44,9 @@ IS_WIN = platform.system() == "Windows"
 PY = "python" if IS_WIN else "python3"
 
 
-# ─────────────────────────────────────
+# ─
 # 공통
-# ─────────────────────────────────────
+# ─
 
 def say(msg=""):
     print(msg, flush=True)
@@ -147,11 +147,11 @@ def check_answer_csvs():
     """answers/의 CSV를 엑셀로 열어 저장했을 때 생기는 문제를 실험 전에 잡는다.
     - 한국어 Windows 엑셀의 일반 'CSV(쉼표로 분리)' 저장은 cp949라 f⁻¹의 '⁻' 같은 글자가 '?'로 바뀐다.
       → UTF-8(BOM)로 바꾸고 원본은 .cp949.bak으로 남긴다.
-    - expert_33·holdout45는 키트에서 온 열(학생_답안, 라벨)을 키트 원본으로 되돌린다.
+    - expert_33, holdout45는 키트에서 온 열(학생_답안, 라벨)을 키트 원본으로 되돌린다.
       사람이 고치는 열(expert_33의 통일 열, 첫 오류 두 열)은 키트에 없는 열이라 그대로 둔다.
     - 엑셀은 '(1)'을 회계 음수 -1로 바꾼다 → 첫 오류 라벨이 조용히 '없음'이 되므로 멈춘다.
     - 그 밖의 파일(converted_5 등)은 사람이 쓴 내용이라 되돌릴 원본이 없다 → '?'가 생긴 칸을 알려 준다."""
-    import prepare_answers   # 예전에 만든 expert_33·converted_5에 라벨 통일 열(코드)이 없으면 덧붙인다
+    import prepare_answers   # 예전에 만든 expert_33, converted_5에 라벨 통일 열(코드)이 없으면 덧붙인다
     for name in ("expert_33.csv", "converted_5.csv"):
         p = os.path.join(ANSWERS, name)
         if os.path.exists(p):
@@ -278,9 +278,9 @@ def latest_result(stem):
     return files[-1] if files else None
 
 
-# ─────────────────────────────────────
+# ─
 # 명령
-# ─────────────────────────────────────
+# ─
 
 def cmd_setup(a):
     kit = os.path.expanduser(a.kit or os.environ.get("RV2_KIT", ""))
@@ -402,7 +402,7 @@ def cmd_1_1b(a):
         new_exp = run_batch(exp)
         new_hold = run_batch(hold)
     s = stamp()
-    v = result_ver(new_exp)   # 파일 이름·표에 그 결과의 프롬프트 버전을 적는다 (--reuse로 옛 결과를 읽어도 맞게)
+    v = result_ver(new_exp)   # 파일 이름, 표에 그 결과의 프롬프트 버전을 적는다 (--reuse로 옛 결과를 읽어도 맞게)
     report(["--results", new_exp, "--answers", exp], f"1-1b_expert33_{v}_{s}")
     report(["--results", new_hold, "--answers", hold], f"1-1b_holdout45_{v}_{s}")
     for stem, base, new, ans in (("expert33", KIT_EXPERT_1111, new_exp, exp), ("holdout45", KIT_HOLDOUT_1111, new_hold, hold)):
@@ -440,11 +440,11 @@ def cmd_1_4(a):
 V31_XLSX = os.path.join(ROOT, "materials", "dataset_rv31.xlsx")
 V31_COLS = {"expert_33.csv": ("전문가_코드_v31", "전문가_첫오류_v31"), "holdout45.csv": ("확정_주_v31", "첫오류_v31"),
             "converted_5.csv": ("전문가_코드_v31", ""),
-            "g1_3.csv": ("전문가_코드_v31", "")}   # 12/5: 수업안 신설 문항 G1 대표 오답 3건 (answers/에 따로 둠)
+            "g1_3.csv": ("전문가_코드_v31", "")}   # G1 대표 오답 3건
 
 
 def cmd_v31(a):
-    """코드북 R v3.1 자료(dataset_rv31.xlsx)로 expert·holdout·변환 답안을 채점하고, v3.1 라벨 열로 집계."""
+    """코드북 R v3.1 자료(dataset_rv31.xlsx)로 expert, holdout, 변환 답안을 채점하고, v3.1 라벨 열로 집계."""
     if not os.path.exists(V31_XLSX):
         import build_dataset_v31
         build_dataset_v31.build()
@@ -452,7 +452,7 @@ def cmd_v31(a):
     os.environ["RV2_XLSX"] = V31_XLSX      # run_batch.py가 이 자료로 프롬프트를 만든다
     os.environ["RV2_C1"] = a.c1            # narrow(기본) = 1.10 C-1 수정안, original = 1.9 (prompts/rv2.py)
     os.environ["RV2_OTHER_CODES"] = a.other_codes   # off(기본) = 1.10, on = 1.11 다른 R코드 오개념 칸
-    os.environ["RV2_STATEMENTS"] = a.statements     # kit(기본) = 엑셀 발문, sheet = 12/6 학생 문항지 발문 (버전 끝 -s…)
+    os.environ["RV2_STATEMENTS"] = a.statements     # kit(기본)은 엑셀 발문, sheet는 학생 문항지 발문
     sets = []
     for name, (code_col, first_col) in V31_COLS.items():
         p = os.path.join(ANSWERS, name)
@@ -468,7 +468,7 @@ def cmd_v31(a):
     made = []
     for name, p, code_col, first_col in sets:
         stem = os.path.splitext(name)[0]
-        if a.problem:   # 한 문항만: 그 문항 행만 뽑은 사본으로 채점·집계 (원본 answers/는 그대로)
+        if a.problem:   # 한 문항만: 그 문항 행만 뽑은 사본으로 채점, 집계 (원본 answers/는 그대로)
             rows = [r for r in read_csv(p) if r.get("problem_id") == a.problem]
             if not rows:
                 continue
@@ -494,7 +494,7 @@ def cmd_v31(a):
     return made
 
 
-# ── 12/6: 엑셀 발문 vs 학생 문항지 발문 (3번·8번) 한 번에 ──
+# 엑셀 발문과 학생 문항지 발문 비교 (3번, 8번)
 STMT_PROBLEMS = ["INV-R-03", "INV-R-G1"]
 
 
@@ -516,7 +516,7 @@ def _summ(rec):
 
 
 def cmd_statements(a):
-    """12/6: 3번·8번을 엑셀 발문(kit)과 문항지 발문(sheet)으로 각각 채점하고, 답안별로 나란히 비교한 표를 만든다."""
+    """12/6: 3번, 8번을 엑셀 발문(kit)과 문항지 발문(sheet)으로 각각 채점하고, 답안별로 나란히 비교한 표를 만든다."""
     import argparse as _ap
     calls = sum(_count_rows(p) for p in STMT_PROBLEMS) * 3 * 2
     if not a.reuse:

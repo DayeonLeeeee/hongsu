@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
 # [복사본] 원본: rv2_kit/score_rv2.py (2026-11-11 수정본). 팀 실험의 일치율 채점기.
-#          (교수님께 드린 자료는 채점 결과·이유를 정리한 엑셀로, 이 스크립트 출력과는 별개다.)
 #          정의를 바꾸려면 키트 원본과 함께 바꿀 것. experiments/score_experiments.py가 이 파일의 함수를 쓴다.
 """
-score_rv2.py — Stage 3 채점 결과(JSONL)를 전문가/확정 라벨과 대조한다. (키트 score.py의 서버용 개정판)
+score_rv2.py: Stage 3 채점 결과(JSONL)를 전문가/확정 라벨과 대조한다. (키트 score.py의 서버용 개정판)
 
-입력 결과: run_batch.py 출력 또는 키트 run_eval.py 출력 (둘 다 줄마다 answer_id·result를 가진 JSONL)
+입력 결과: run_batch.py 출력 또는 키트 run_eval.py 출력 (둘 다 줄마다 answer_id, result를 가진 JSONL)
 입력 라벨: expert_33.csv 형식 또는 holdout45 확정라벨 CSV 형식 (열 이름으로 자동 판별)
 
 키트 score.py 대비 바뀐 점 (11/8 미팅 후속):
@@ -15,24 +14,24 @@ score_rv2.py — Stage 3 채점 결과(JSONL)를 전문가/확정 라벨과 대�
                    wrong 줄이 없는데 main_error_code가 있으면(= 안 쓴 오류, 예: R3) missing_criteria의 첫 번호.
   [탐지] 오답 탐지율 분모에서, 유형은 '오답'이지만 전문가가 오류 없다고 본 답안(코드 없음 + 미완 아님)을 뺀다.
       11/8 미팅 질문 8-1에 대한 교수님 답변("분모에서 제외하는 게 맞다") 반영.
-        expert_33: A-09-B(전부 ok)·A-10-B(결론 맞음, 반례 없음) 제외 / A-08-A(미완)는 탐지 대상으로 유지
-        holdout  : 코드없음 라벨 중 비고에 미완·누락이 적힌 H-43·H-37은 유지, 나머지 제외
+        expert_33: A-09-B(전부 ok), A-10-B(결론 맞음, 반례 없음) 제외 / A-08-A(미완)는 탐지 대상으로 유지
+        holdout  : 코드없음 라벨 중 비고에 미완, 누락이 적힌 H-43, H-37은 유지, 나머지 제외
       --detect-keep-all 을 주면 키트와 같이 유형 '오답' 전부를 분모로 쓴다.
       '탐지'에는 main_error_code만 있는 경우(안 쓴 오류, wrong 줄 없이 코드만 부여)도 포함한다.
   [+] 미완 기록: 라벨 비고에 미완(response_complete=false)이 적힌 답안에서 AI가 response_complete=false를 냈는지.
-  [+] holdout: 상태 '유효'만 집계, 코드북 R-v3 확정에 따라 H-09·H-13 라벨을 R2로 바꿔 집계(--no-v3-relabel로 끔).
+  [+] holdout: 상태 '유효'만 집계, 코드북 R-v3 확정에 따라 H-09, H-13 라벨을 R2로 바꿔 집계(--no-v3-relabel로 끔).
       안내문 기준 성능(main 35/38)과 비교할 수 있게 '전체 코드 일치(코드없음끼리 일치 포함)'도 출력한다.
 
   [+] '코드 없음'을 이유별로 나눠 표시한다 (결과 필드로 판단, 프롬프트 변경 없음):
-        없음(오류없음)  wrong 줄 없음 — 정답으로 판정
+        없음(오류없음)  wrong 줄 없음: 정답으로 판정
         없음(미완)      wrong 줄 없음 + response_complete=false
-        없음(기권)      review_needed=true — 맞는 코드가 없어 판단 보류
-        없음(코드누락)  wrong 줄은 있는데 코드가 없음 — 출력 이상
-      다수결: 오류없음·미완은 한 표, 기권·코드누락은 표에서 뺀다.
+        없음(기권)      review_needed=true: 맞는 코드가 없어 판단 보류
+        없음(코드누락)  wrong 줄은 있는데 코드가 없음: 출력 이상
+      다수결: 오류없음, 미완은 한 표, 기권, 코드누락은 표에서 뺀다.
               전 회차가 기권/코드누락이면 그대로 '없음(기권)'/'없음(코드누락)'이 되고, 이는 불일치로 센다.
-      라벨이 코드 없음이면 AI가 없음(오류없음)·없음(미완)일 때만 일치.
+      라벨이 코드 없음이면 AI가 없음(오류없음), 없음(미완)일 때만 일치.
 
-판정 방식: main 코드는 위 다수결, 첫 오류 줄·J·오탐 줄은 1회차 결과(키트와 동일), 불안정은 main_error_code 기준.
+판정 방식: main 코드는 위 다수결, 첫 오류 줄, J, 오탐 줄은 1회차 결과(키트와 동일), 불안정은 main_error_code 기준.
 
 사용:
   python score_rv2.py --results results/stage3_expert_33_....jsonl --answers answers/expert_33.csv
@@ -86,7 +85,7 @@ def code_label(res: dict) -> str:
 
 
 def vote(labels: list) -> str:
-    """기권·코드누락은 표에서 빼고 다수결. 남는 표가 없으면 기권(하나라도 있으면) 또는 코드누락."""
+    """기권, 코드누락은 표에서 빼고 다수결. 남는 표가 없으면 기권(하나라도 있으면) 또는 코드누락."""
     votes = [l for l in labels if l not in NON_VOTE]
     if votes:
         return majority(votes)[0]
@@ -197,7 +196,7 @@ def main():
         ai_first = ai_first_error(res)
         ai_j = res.get("justification_level")
 
-        # 전체 코드 일치 (코드 없음끼리도 일치로 셈) — holdout 안내문 기준 성능과 같은 정의
+        # 전체 코드 일치 (코드 없음끼리도 일치로 셈): holdout 안내문 기준 성능과 같은 정의
         stat["all_d"] += 1
         stat["all_n"] += int(is_match(maj, lab["code"]))
 

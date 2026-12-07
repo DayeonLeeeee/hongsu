@@ -1,5 +1,5 @@
 # coding: utf-8
-"""서버 엔드포인트 테스트 (외부 API 없음: Claude·Gemini·Supabase는 가짜로 바꾼다).
+"""서버 엔드포인트 테스트 (외부 API 없음: Claude, Gemini, Supabase는 가짜로 바꾼다).
 
 실행: 저장소 루트에서  python -m pytest tests -q
 """
@@ -172,7 +172,7 @@ def test_postgres_storage_when_database_url_set(env, monkeypatch):
     assert j["checks"]["db"]["ok"] is False and "supabase" not in j["checks"]
 
 
-# ── 통합: /grade 전체 흐름 ──────────────────────────────────
+# 통합: /grade 전체 흐름
 
 
 def _saved(monkeypatch):
@@ -183,7 +183,7 @@ def _saved(monkeypatch):
 
 
 def test_grade_from_ocr_steps_numbers_lines_and_saves(env, monkeypatch):
-    """학생 화면 경로: OCR로 확인한 단계(solution_steps) → 줄 번호 붙은 답안으로 채점·저장."""
+    """학생 화면 경로: OCR로 확인한 단계(solution_steps) → 줄 번호 붙은 답안으로 채점, 저장."""
     rows = _saved(monkeypatch)
     steps = [{"index": 1, "text": "f(1)=a"}, {"index": 2, "text": "f^(-1)(a)=2"}]
     j = env.client.post("/grade", json={"problem_id": "INV-R-01", "solution_steps": steps,
@@ -221,7 +221,7 @@ def test_grade_incomplete_answer(env):
 
 
 def test_grade_stopped_midway_is_not_graded_right_or_wrong(env):
-    """11/11 합의 3: 중간에 멈춘 답안만 정답·오답으로 나누지 않는다."""
+    """11/11 합의 3: 중간에 멈춘 답안만 정답, 오답으로 나누지 않는다."""
     res = good()
     res.update(response_complete=False, stopped_midway=True, missing_criteria=["5"])
     env.claude.result = res
@@ -237,7 +237,7 @@ def test_grade_api_failure_still_answers_with_error(env, monkeypatch):
     assert j["success"] is False and j["outcome"] == "error" and "overloaded" in j["error"]
 
 
-# ── 통합: /admin/problems ──────────────────────────────────
+# 통합: /admin/problems
 
 
 def test_problem_list_filter_and_bulk(env):
@@ -262,7 +262,7 @@ def test_problem_unknown_id_is_404(env):
 
 @pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="실제 PostgreSQL이 있을 때만 (TEST_DATABASE_URL)")
 def test_postgres_real_roundtrip(env, monkeypatch):
-    """빈 DB에 테이블을 만들고, /grade 결과가 jsonb·한글까지 그대로 들어가는지."""
+    """빈 DB에 테이블을 만들고, /grade 결과가 jsonb, 한글까지 그대로 들어가는지."""
     import psycopg
     import hongsu.db as db
     url = os.environ["TEST_DATABASE_URL"]
@@ -283,7 +283,7 @@ def test_postgres_real_roundtrip(env, monkeypatch):
     assert env.client.get("/admin/usage").get_json()["db"]["total_gradings"] == 1
 
 
-# ── 입력 검증·요청 횟수 제한·재현성 (Day 5) ───────────────────
+# 입력 검증, 요청 횟수 제한, 재현성 (Day 5)
 
 
 @pytest.mark.parametrize("path,body", [
@@ -410,7 +410,7 @@ def test_ocr_cost_counts_gemini_tokens_and_mathpix_requests(env, monkeypatch):
     assert rows["mathpix"]["requests"] == 1 and rows["mathpix"]["cost_usd"] == pytest.approx(0.002)
 
 
-# ── 3회 점검에서 고친 것 ────────────────────────────────────
+# 3회 점검에서 고친 것
 
 
 def test_answer_ids_unique_within_same_second(env, monkeypatch):
@@ -476,7 +476,7 @@ def test_failed_db_saves_are_kept_and_retried_in_order(env, monkeypatch):
     assert saved == ids + [new]
 
 
-# ─── /lesson_events (학생 화면 수업 이벤트) ───
+# /lesson_events (학생 화면 수업 이벤트)
 HINT_EVENT = {"student_id": "S01", "problem_id": "INV-R-03", "attempt": 1, "event": "hint_used",
               "answer_id": "a1", "ts": "2026-12-08T01:02:03.000Z", "client": "student.html@field-1", "code": "R5"}
 
@@ -542,7 +542,7 @@ def test_failed_event_saves_are_kept_and_retried_in_order(env, monkeypatch):
 
 @pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="실제 PostgreSQL이 있을 때만 (TEST_DATABASE_URL)")
 def test_postgres_lesson_events_roundtrip(env, monkeypatch):
-    """빈 DB에 lesson_events를 만들고, 본문(한글·배열 포함)이 payload에 그대로 들어가는지."""
+    """빈 DB에 lesson_events를 만들고, 본문(한글, 배열 포함)이 payload에 그대로 들어가는지."""
     import psycopg
     import hongsu.db as db
     url = os.environ["TEST_DATABASE_URL"]
@@ -552,7 +552,7 @@ def test_postgres_lesson_events_roundtrip(env, monkeypatch):
     monkeypatch.setattr(db, "_events_ready", False)
     ev = dict(HINT_EVENT, event="lines_edited", ocr_original=["f(1)=3", "답 3"], submitted=["f(3)=1", "답 3"])
     assert env.client.post("/lesson_events", json=ev).get_json()["saved"] is True
-    env.client.post("/lesson_events", json={"event": "lesson_start", "student_id": "S01"})   # 문항·차수 없는 이벤트
+    env.client.post("/lesson_events", json={"event": "lesson_start", "student_id": "S01"})   # 문항, 차수 없는 이벤트
     with psycopg.connect(url) as conn:
         rows = conn.execute("SELECT event, attempt, problem_id, payload FROM lesson_events ORDER BY id").fetchall()
     assert rows[0][0] == "lines_edited" and rows[0][1] == 1 and rows[0][3]["submitted"] == ["f(3)=1", "답 3"]
@@ -578,7 +578,7 @@ def test_justification_reason_is_returned_and_saved(env, monkeypatch):
     assert "justification_reason" in db.RV2_COLUMNS
 
 
-# ─── 손글씨 원본 이미지 (ocr_images) ───
+# 손글씨 원본 이미지 (ocr_images)
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\nfake-handwriting").decode()
 
 
@@ -655,7 +655,7 @@ def test_postgres_ocr_image_roundtrip(env, monkeypatch):
     assert bytes(img) == base64.b64decode(PNG) and steps == d["steps"]
 
 
-# ── 12/5: 기록이 빠지지 않게 (태블릿 보관함 재전송과 중복 방지) ───────────────
+# 기록이 빠지지 않게: 태블릿 재전송과 중복 방지
 
 
 def test_grade_response_says_whether_db_saved(env, monkeypatch):
@@ -722,7 +722,7 @@ def test_ocr_image_resend_saves_image_once_by_id(env, monkeypatch):
 
 @pytest.mark.skipif(not os.environ.get("TEST_DATABASE_URL"), reason="실제 PostgreSQL이 있을 때만 (TEST_DATABASE_URL)")
 def test_postgres_resends_are_stored_once(env, monkeypatch):
-    """같은 event_id·ocr_id·answer_id를 여러 번 보내도 한 행만. 매번 저장된 것으로 답한다."""
+    """같은 event_id, ocr_id, answer_id를 여러 번 보내도 한 행만. 매번 저장된 것으로 답한다."""
     import psycopg
     import hongsu.db as db
     url = os.environ["TEST_DATABASE_URL"]
@@ -762,7 +762,7 @@ def test_postgres_resends_are_stored_once(env, monkeypatch):
     assert r == (1, "R8", True)
 
 
-# ─── /student_id (연구 ID 자동 배정, 12/7) ───
+# /student_id
 def test_student_id_assigns_in_order_and_repeats_for_same_temp_id(env):
     c = env.client
     a = c.post("/student_id", json={"temp_id": "T-AAAAAA1111"}).get_json()

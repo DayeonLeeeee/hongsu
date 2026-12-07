@@ -1,6 +1,6 @@
 # coding: utf-8
 """
-실험 3-3 프롬프트 회귀 테스트 — 고정 답안 20개를 프롬프트·채점 코드를 바꿀 때마다 돌려 기준과 비교한다.
+실험 3-3 프롬프트 회귀 테스트: 고정 답안 20개를 프롬프트, 채점 코드를 바꿀 때마다 돌려 기준과 비교한다.
 
   python experiments/regression.py --save-baseline   현재 코드로 채점해 기준으로 저장 (처음 한 번, 의도한 변경 뒤)
   python experiments/regression.py                   현재 코드로 채점해 기준과 비교 (API 20회)
@@ -8,7 +8,7 @@
 
 - 답안: materials/dataset_rv2.xlsx의 04_SYNTHETIC_ANSWERS (expert_33과 같은 원본). 키트 없이 돈다.
   holdout은 쓰지 않는다 (평가용 데이터를 개발 반복에 쓰면 오염된다).
-- 고정 세트 20건: 문항 10개마다 오답 1건(A-xx-A) + 오탐검사 1건 → 모든 문항, 오답·정답류를 다 덮는다.
+- 고정 세트 20건: 문항 10개마다 오답 1건(A-xx-A) + 오탐검사 1건 → 모든 문항, 오답, 정답류를 다 덮는다.
 - 비교 항목: 주 코드, 첫 오류 줄(matched_criterion), J, outcome, 미완 여부. 하나라도 다르면 '바뀜'.
 - 결과: experiments/regression/run_<시각>.jsonl, 보고서 experiments/regression/report_<시각>.md
   기준: experiments/regression/baseline.jsonl (저장소에 올린다. 합성 답안이라 공개해도 된다)

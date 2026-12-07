@@ -236,7 +236,7 @@ def test_run_batch_skips_blank_answers(tmp_path):
     assert [r["answer_id"] for r in run_batch.load_answers(str(p), False)] == ["X2"]
 
 
-# ── OCR 비교 ──
+# OCR 비교
 
 def test_ocr_metrics():
     assert ocr_compare.cer("f(1) = 3", "f(1)=3") == 0

@@ -4,8 +4,8 @@
 
   python experiments/usage_report.py results/stage3_expert_33_*.jsonl results/stage3_holdout45_*.jsonl
 
-파일마다: 기록 수, 호출 수(재시도 포함), 입력·출력 토큰, 비용 합계, 답안 1건당 비용.
-비용은 기록의 cost_usd(1.3 이후), 없으면 응답 원문의 호출별 모델·토큰으로 다시 계산한다 (usage_cost.PRICES).
+파일마다: 기록 수, 호출 수(재시도 포함), 입력, 출력 토큰, 비용 합계, 답안 1건당 비용.
+비용은 기록의 cost_usd(1.3 이후), 없으면 응답 원문의 호출별 모델, 토큰으로 다시 계산한다 (usage_cost.PRICES).
 예전 결과도 같은 가격표로 계산하므로 '지금 가격으로 다시 돌리면 드는 돈'이다.
 """
 import argparse

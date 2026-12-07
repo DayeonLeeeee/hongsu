@@ -12,12 +12,12 @@ LLM을 부르지 않는다 (비용 0).
       --out experiments/out/holdout_report.md
 
 키트 정의 요약 (score_rv2.py):
-  - 답안별 주 코드 = 반복 결과 다수결. 기권·코드누락은 표에서 빼고, 남는 표가 없으면 기권/코드누락.
+  - 답안별 주 코드 = 반복 결과 다수결. 기권, 코드누락은 표에서 빼고, 남는 표가 없으면 기권/코드누락.
       없음(오류없음) wrong 줄 없음 / 없음(미완) + response_complete=false
       없음(기권) review_needed=true / 없음(코드누락) wrong 줄은 있는데 코드 없음
-  - 라벨이 코드 없음이면 AI가 오류없음·미완일 때만 일치.
+  - 라벨이 코드 없음이면 AI가 오류없음, 미완일 때만 일치.
   - 첫 오류 줄 = 첫 wrong 줄의 matched_criterion (기준표 번호). 1회차 결과로 비교.
-  - holdout: 상태 '유효'만, H-09·H-13 라벨은 R-v3에 따라 R2로 집계.
+  - holdout: 상태 '유효'만, H-09, H-13 라벨은 R-v3에 따라 R2로 집계.
 """
 import argparse
 import csv
@@ -33,9 +33,9 @@ sys.path.insert(0, HERE)
 
 import score_rv2 as K  # noqa: E402  (키트 채점기 복사본)
 
-# 정제(형식) 단계에서 나오는 사유. 이 밖의 사유는 검증(내용: 인용·허용 코드·기준 번호 등).
-# 지정 답안 확인 기본값: expert = 1-3 모호 답안, holdout = 교수님께 묻기 전에 코드 개선 후 재확인할 답안
-#   H-03·H-33: 오류 두 개 — 모델은 앞 줄, 라벨은 뒤 줄 코드 / H-10: 기준표와 오답 유형 불일치 / H-15: R6 정의 범위
+# 정제(형식) 단계에서 나오는 사유. 이 밖의 사유는 검증(내용: 인용, 허용 코드, 기준 번호 등).
+# 따로 확인할 답안 기본값: expert는 1-3 모호 답안, holdout은 코드를 고친 뒤 다시 볼 답안
+#   H-03, H-33: 오류 두 개: 모델은 앞 줄, 라벨은 뒤 줄 코드 / H-10: 기준표와 오답 유형 불일치 / H-15: R6 정의 범위
 DEFAULT_FOCUS = {"expert": "A-05-B,A-07-B", "holdout": "H-03,H-33,H-10,H-15"}
 
 SCHEMA_ISSUE_KEYS = ["결과 블록 없음", "응답이 객체", "lines 없음", "lines가 리스트", "줄이 객체가 아님",
@@ -43,9 +43,9 @@ SCHEMA_ISSUE_KEYS = ["결과 블록 없음", "응답이 객체", "lines 없음",
                      "justification_level"]
 
 
-# ─────────────────────────────────────
+# ─
 # 입력
-# ─────────────────────────────────────
+# ─
 
 def resolve_results(paths, latest=False):
     """* 패턴을 펼치고(PowerShell은 패턴을 펼쳐 주지 않음), --latest면 가장 최신 파일 하나만 남긴다.
@@ -76,7 +76,7 @@ def load_results(paths):
 CODE_UNIFIED_COL = "전문가_코드_통일"
 
 
-# 결과 보고서 머리에 버전별로 무엇이 바뀌었는지 적는다 (11/25 결과와 섞어 읽지 않도록).
+# 보고서 머리에 버전별 변경을 적어 이전 결과와 섞어 읽지 않게 한다
 VERSION_NOTES = {
     "hongsu-rv2-1.3": "출력 형식 규칙 추가(판정 기준 변경 없음). 줄 나누기 규칙 두 문장('학생 답안의 줄 하나 = lines 원소 하나', "
                       "'여러 줄을 한 원소에 합치지 않는다')은 일부러 넣지 않음",
@@ -109,7 +109,7 @@ ERR_CRIT_COL = "전문가_오류기준"
 def load_labels(path, v3_relabel=True, first_col="", code_col="", code_col_optional=False):
     """키트 load_labels + (선택) 라벨 통일본 열로 바꾸기.
     first_col: 첫 오류 줄 (예: 전문가_첫오류_통일)
-    code_col:  주 코드 (예: 전문가_코드_통일). 값 'Rk' = 코드, '없음'·빈칸 = 코드 없음, '미완' = 코드 없음 + 미완.
+    code_col:  주 코드 (예: 전문가_코드_통일). 값 'Rk' = 코드, '없음', 빈칸 = 코드 없음, '미완' = 코드 없음 + 미완.
     code_col_optional: 열이 없으면 원래 라벨 그대로 (변환 답안 파일처럼 열이 없을 수 있는 경우)."""
     kind, labels = K.load_labels(path, v3_relabel)
     if first_col or code_col:
@@ -186,9 +186,9 @@ def _extraction(rec):
     return out
 
 
-# ─────────────────────────────────────
+# ─
 # 실험별
-# ─────────────────────────────────────
+# ─
 
 def exp_1_1(results):
     n = len(results)
@@ -312,7 +312,7 @@ _NO_FIELD = object()
 
 
 def _first_error_criterion(rec):
-    """첫 wrong 줄의 어긴 기준(violated_criterion, 1.4·1.5는 error_criterion). 칸이 없으면 _NO_FIELD."""
+    """첫 wrong 줄의 어긴 기준(violated_criterion, 1.4, 1.5는 error_criterion). 칸이 없으면 _NO_FIELD."""
     lines = [ln for ln in ((rec.get("result") or {}).get("lines") or []) if isinstance(ln, dict)]
     wrong = [ln for ln in lines if ln.get("judgment") == "wrong"]
     if not wrong:
@@ -321,7 +321,7 @@ def _first_error_criterion(rec):
 
 
 def _violated(ln):
-    """줄의 어긴 기준 번호. 1.6부터 violated_criterion, 1.4·1.5 결과는 같은 뜻의 error_criterion. 없으면 _NO_FIELD."""
+    """줄의 어긴 기준 번호. 1.6부터 violated_criterion, 1.4, 1.5 결과는 같은 뜻의 error_criterion. 없으면 _NO_FIELD."""
     for k in ("violated_criterion", "error_criterion"):
         if k in ln:
             return K.to_int(ln.get(k))
@@ -350,7 +350,7 @@ def _reason(rec):
 
 
 def exp_focus(runs, labels, focus_ids, kind):
-    """지정 답안 확인 — 1-3(expert 모호 답안)과 '코드 개선 후에도 같은 현상인지' 확인할 holdout 답안."""
+    """지정 답안 확인: 1-3(expert 모호 답안)과 '코드 개선 후에도 같은 현상인지' 확인할 holdout 답안."""
     out = ["## 지정 답안 확인 (1-3, 코드 개선 후 재확인)", "",
            "1회차 기준 오류 줄 목록과 모델 사유를 함께 본다. 회차별 코드는 반복 3회.", "",
            "| answer_id | 라벨 코드 | 라벨 첫 줄 | AI 코드 (회차별) | 다수결 | 코드 일치 | AI 오류 줄 (1회차: 학생줄→기준:코드) | 모델 사유 (1회차) |",
@@ -370,7 +370,7 @@ def exp_focus(runs, labels, focus_ids, kind):
 
 
 def exp_1_5(runs, labels):
-    """기권 손실 분류. 키트 '전체 코드 일치'를 기준으로, '코드 없음' 라벨에 대한 기권(·코드누락)을 일치로 볼 때의 수치."""
+    """기권 손실 분류. 키트 '전체 코드 일치'를 기준으로, '코드 없음' 라벨에 대한 기권(, 코드누락)을 일치로 볼 때의 수치."""
     base = with_abs = with_abs_miss = 0
     rows = []
     for aid, lab in labels.items():

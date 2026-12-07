@@ -7,13 +7,13 @@
 DB 주소는 환경변수 DATABASE_URL에서 읽고, 없으면 물어본다(화면에 보이지 않음, 파일에 남기지 않음).
 DB는 읽기만 한다.
 
-만드는 파일: field_data/검수_YYMMDD_HHMM.xlsx  (학생 풀이가 들어 있으므로 저장소에 올리지 않는다 — .gitignore)
+만드는 파일: field_data/검수_YYMMDD_HHMM.xlsx  (학생 풀이가 들어 있으므로 저장소에 올리지 않는다: .gitignore)
   시트 '답안'    채점 1건 = 1행. [모델] 열은 rv2_gradings 그대로, [사람] 열은 빈칸.
   시트 '틀린줄'  모델이 wrong으로 판정한 줄 = 1행. 모델 코드가 빈 줄은 '목록 밖 후보'.
-                 [사람] 코드·목록 밖(O/X)을 채운다 (12/6 교수님: 검수 때 붙이는 코드는 모델 출력과 다른 칸에).
+                 [사람] 코드, 목록 밖(O/X)을 채운다 (사람이 붙이는 코드는 모델 출력과 다른 칸에 둔다).
   시트 '채점없음' 제출은 했는데 채점 행이 없는 시도(채점 실패 등). 학생 풀이는 lines_edited에서 가져온다.
   시트 '이미지'  DB에 저장된 손글씨 원본 이미지 전부. 파일은 엑셀 옆 폴더 검수_YYMMDD_HHMM_이미지/에 저장되고
-                 답안·채점없음 시트의 '원본 이미지' 칸을 누르면 그 시도에서 제출에 쓴 사진이 열린다.
+                 답안, 채점없음 시트의 '원본 이미지' 칸을 누르면 그 시도에서 제출에 쓴 사진이 열린다.
   시트 '안내'    채우는 법.
 사람 열은 docs/DB_스키마.md의 human_labels 표와 같은 항목이다.
 """
@@ -28,7 +28,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "field_data")
 
-# 수업안 12/5 '개발팀 준비': 화면 번호 ↔ problem_id (student.html의 LESSON_SEQUENCE, sql problem_order와 같다)
+# 화면 번호와 problem_id. student.html의 LESSON_SEQUENCE, sql의 problem_order와 같다
 ORDER = ["INV-R-01", "INV-R-04", "INV-R-03", "INV-R-06", "INV-R-07",
          "INV-R-02", "INV-R-05", "INV-R-G1", "INV-R-09", "INV-R-10"]
 
@@ -79,7 +79,7 @@ def fetch(url):
         cur.execute("SELECT ocr_id, student_id, problem_id, attempt, mime_type, image, image_sha256, created_at "
                     "FROM ocr_images WHERE image IS NOT NULL ORDER BY created_at")
         images = cur.fetchall()
-        # 12/7: 인터넷이 끊겨 임시 번호(T-…)로 수업한 학생은 student_ids로 서버 번호(S…)로 바꿔 읽는다
+        # 임시 번호(T-...)로 수업한 학생은 student_ids를 보고 서버 번호(S...)로 바꿔 읽는다
         cur.execute("SELECT to_regclass('student_ids')")
         idmap = {}
         if cur.fetchone()[0]:
