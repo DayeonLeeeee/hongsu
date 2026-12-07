@@ -217,7 +217,7 @@ def report(argv, name):
     import score_experiments
     os.makedirs(OUT, exist_ok=True)
     out = os.path.join(OUT, f"{name}.md")
-    say(f"\n── {name} ──")
+    say(f"\n[{name}]")
     score_experiments.main(argv + ["--out", out])
     return out
 
@@ -226,7 +226,7 @@ def compare(argv, name):
     import compare_runs
     os.makedirs(OUT, exist_ok=True)
     out = os.path.join(OUT, f"{name}.md")
-    say(f"\n── {name} ──")
+    say(f"\n[{name}]")
     compare_runs.main(argv + ["--out", out])
     return out
 
@@ -525,7 +525,7 @@ def cmd_statements(a):
     runs = {}
     for st in ("kit", "sheet"):
         for prob in STMT_PROBLEMS:
-            say(f"\n━━ {prob} / {'엑셀 발문' if st == 'kit' else '문항지 발문'} ━━")
+            say(f"\n[{prob} / {'엑셀 발문' if st == 'kit' else '문항지 발문'}]")
             ns = _ap.Namespace(**dict(vars(a), problem=prob, statements=st, yes=True))
             runs[(st, prob)] = cmd_v31(ns)
     # 답안별 비교표
@@ -586,14 +586,14 @@ def main(argv=None):
     ap.add_argument("--kit", default="", help="rv2_kit 폴더 (setup 후에는 생략 가능)")
     ap.add_argument("--yes", action="store_true", help="API 비용 확인 질문을 건너뜀")
     ap.add_argument("--force", action="store_true", help="setup: answers/ 파일을 새로 만듦 (고친 라벨이 지워짐)")
-    ap.add_argument("--reuse", action="store_true", help="1-1b·1-4·v31: 새로 채점하지 않고 results/의 최신 결과로 분석만")
+    ap.add_argument("--reuse", action="store_true", help="1-1b, 1-4, v31: 새로 채점하지 않고 results/의 최신 결과로 분석만")
     ap.add_argument("--before-13", action="store_true", help="1-4: 변환 전 비교 대상을 1.3 expert 결과로")
     ap.add_argument("--grade", action="store_true", help="1-8: 채점 영향까지 (채점 비용)")
     ap.add_argument("--c1", choices=["original", "narrow"], default="narrow",
                     help="v31: C-1 문구. narrow(기본) = 수정안(프롬프트 1.10, 12/4 반영 결정), original = 원문(1.9)")
     ap.add_argument("--other-codes", choices=["on", "off"], default="off",
                     help="v31: 다른 R코드 오개념 기록 칸. on(기본) = 프롬프트 1.11, off = 1.10 (--c1 narrow일 때)")
-    ap.add_argument("--problem", default="", help="v31: 이 문항(problem_id)만 채점·집계. 예: INV-R-03")
+    ap.add_argument("--problem", default="", help="v31: 이 문항(problem_id)만 채점, 집계. 예: INV-R-03")
     ap.add_argument("--statements", choices=["kit", "sheet"], default="kit",
                     help="v31: 채점 프롬프트의 문항 칸. kit(기본) = 엑셀 발문, sheet = 12/6 학생 문항지 발문")
     ap.add_argument("--engines", default="gemini,mathpix,claude,azure", help="1-8: 비교할 OCR 엔진")

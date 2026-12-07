@@ -299,7 +299,7 @@ def _exp_1_2b(runs, labels):
         fmt = lambda xs: " / ".join("-" if x is _NO_FIELD else ("없음" if x is None else str(x)) for x in xs)
         table.append(f"| {aid} | {lab.get('first_line') if lab.get('first_line') is not None else ''} | {fmt(nos)} | "
                      f"{lab.get('err_crit') if lab.get('err_crit') is not None else ''} | {fmt(ecs)} |")
-    return ["## 1-2b 첫 오류 두 열 (학생줄 · 오류기준)", "",
+    return ["## 1-2b 첫 오류 두 열 (학생줄, 오류기준)", "",
             "라벨 '전문가_첫오류_학생줄'·'전문가_오류기준'(사람이 채운 열)과 AI 1회차 첫 wrong 줄의 no·error_criterion을 비교."
             " 어긴 기준 칸이 없는 결과(프롬프트 1.4 이전)는 오류기준 비교에서 뺀다('-').", "",
             f"- **학생줄 일치: {_pct(ln_n, ln_d)}**",
@@ -528,7 +528,7 @@ def main(argv=None):
     ap.add_argument("--latest", action="store_true",
                     help="--results가 여러 파일(또는 * 패턴)일 때 가장 최신 파일 하나만 쓴다")
     ap.add_argument("--focus-code", default="R6", help="1-7에서 볼 라벨 코드")
-    ap.add_argument("--no-v3-relabel", action="store_true", help="holdout H-09·H-13 R2 재라벨을 하지 않음")
+    ap.add_argument("--no-v3-relabel", action="store_true", help="holdout H-09, H-13 R2 재라벨을 하지 않음")
     ap.add_argument("--only", default="", help="일부 실험만: 예) 1-1,1-5")
     ap.add_argument("--out", default="", help="보고서 저장 경로 (.md)")
     args = ap.parse_args(argv)

@@ -19,12 +19,7 @@ if __name__ == "__main__":
     hostname = socket.gethostname()
     local_ip = socket.gethostbyname(hostname)
 
-    print("=" * 60)
-    print("  hongsu v2 서버 (vision + tool_use)")
-    print("  로컬: http://localhost:5000")
-    print(f"  네트워크: http://{local_ip}:5000")
-    print(f"  학생 앱: http://{local_ip}:5000/student")
-    print("=" * 60)
+    print(f"학생 앱: http://{local_ip}:5000/student")
 
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port, debug=False)
