@@ -107,7 +107,7 @@ payload에는 모든 사건에 공통 항목이 있다: `student_id`, `problem_i
 | `id_assigned` | 임시 번호로 시작한 학생이 나중에 서버 번호를 받음 (12/7) | `temp_id`, `assigned_id`(S…). 이 사건의 `student_id`는 임시 번호 |
 | `problem_start` | 문항을 열 때(1차), '고쳐 쓰기'를 누를 때(2차) | 2차만 `retry_reason`: retry(틀린 줄) / incomplete(미완) / abstain(기권) |
 | `page_turn` | 필기판에서 위로·아래로 | `dir`: up / down |
-| `canvas_process` | 필기판에서 '제출'을 누름(제출마다) (12/7) | 필기 과정: `canvas_id`, `part`/`parts`(길면 여러 건으로 나뉨, `canvas_id`가 같은 건을 `part` 순으로 이으면 전체), `strokes`/`erases`/`undos`/`clears`(횟수), `duration_ms`(첫 획부터 마지막 동작까지), `log`([{`t`(ms), `action`: stroke / erase / undo / clear, `tool`, `w`, `pts`[x,y,x,y…] 또는 `removed`(지운 획 좌표)}]). 좌표는 캔버스 단위 정수, 점은 하나 걸러 저장. 한 항목이 너무 크면 좌표를 줄이고 `thinned: true` |
+| `canvas_process` | 필기판에서 '제출'을 누름(제출마다) (12/7) | 필기 과정: `canvas_id`, `part`/`parts`(길면 여러 건으로 나뉨, `canvas_id`가 같은 건을 `part` 순으로 이으면 전체), `strokes`/`erases`/`undos`/`clears`(횟수), `started_at`(0초 = 첫 획에 펜을 댄 순간의 실제 시각, 12/7 추가: `problem_start`와의 차이가 첫 획 전 생각한 시간), `duration_ms`(첫 획부터 마지막 동작까지), `log`([{`t`(ms, 펜을 뗀·동작한 시각), `t0`(stroke·erase만, 펜을 댄 시각, 12/7 추가), `action`: stroke / erase / undo / clear, `tool`, `w`, `pts`[x,y,x,y…] 또는 `removed`(지운 획 좌표)}]). 획 사이 쉰 시간 = 다음 획 `t0` − 앞 획 `t`, 마지막 동작 뒤 제출까지 = 이 사건의 `ts` − (`started_at` + `duration_ms`). 캔버스는 1600×6400 단위. 좌표는 캔버스 단위 정수, 점은 하나 걸러 저장. 한 항목이 너무 크면 좌표를 줄이고 `thinned: true` |
 | `ocr_failed` | 글씨 인식이 줄을 못 돌려줘 '글씨를 읽지 못했어요'를 보여 줌 (12/7) | `ocr_id`(그 이미지), `reason`: no_lines(읽은 줄 없음) / error(인식 오류) / no_response(서버 응답 없음) |
 | `ocr_retry` | 인식 실패 화면에서 '다시 시도'(같은 그림을 다시 읽음) (12/7) | `ocr_id`(실패했던 이미지) |
 | `ocr_rewrite` | 인식 화면에서 '다시 쓰기'(필기판으로 돌아감) (12/7) | `ocr_id`, `after`: failed(실패 화면에서) / read(읽은 줄을 보고) / loading(읽는 중에) |
