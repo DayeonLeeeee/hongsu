@@ -51,9 +51,9 @@ problem_done                               → lesson_events
   - '다음 문제로'(`grade_skipped`): 그 풀이를 백그라운드로 다시 채점하고, `grade_done`(attempt 1, `skipped: true`)의 `answer_id`를 씀. 2차 없음
 - 1차 채점이 서버 오류나 연결 끊김으로 실패하면 화면에 '다시 시도'만 나오고, 실패 자체는 `lesson_events`에 남지 않습니다. 풀이는 `lines_edited`에 이미 있습니다.
 
-### 표를 잇는 키
+### 조인 키
 
-| 키 | 연결 |
+| 키 | 대상 표 |
 |---|---|
 | `student_id` + `problem_id` + `attempt` | 세 표 공통 (`rv2_gradings`에서는 `attempt_count`) |
 | `answer_id` | `rv2_gradings` ↔ `lesson_events`(grade_shown, grade_done, grade_record, problem_done, solution_viewed) ↔ `human_labels` |
