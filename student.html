@@ -2679,7 +2679,7 @@ function showHint() {
     const cls = l.status === 'wrong' ? 'wrong' : l.status === 'depends' ? 'dep' : '';
     const side = l.status === 'wrong' ? `<span class="tag">${esc(l.note)}</span>`
       : (l.status === 'depends' && l.note) ? `<span class="aff">${esc(l.note)}</span>` : '';
-    return `<li class="${cls}"><span class="n">${l.n}</span><span class="t">${esc(l.text)}</span>${side}</li>`;
+    return `<li class="${cls}"><span class="n">${l.n}</span><span class="t">${esc(prettyMath(l.text))}</span>${side}</li>`;
   }).join('') + '</ol>';
   document.getElementById('hint-body').innerHTML = `<h2 class="hint-title">힌트</h2>${lines}
     <div class="msg"><div class="msg-body"><p class="hint-q1">${esc(v.question)}</p><p class="hint-q2">${esc(v.hint)}</p></div></div>`;
