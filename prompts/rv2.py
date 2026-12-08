@@ -14,18 +14,19 @@ import re
 
 CODEBOOK_VERSION = "R-v2"             # 엑셀에 버전 없을 때
 BUILDER_VERSION = "kit-1.2-20261022"
-_PORT_BASE = "hongsu-rv2-1.12-c1orig"
-# 기본 1.12, RV2_C1=original이면 1.12-c1orig (비교용)
+_PORT_BASE = "hongsu-rv2-1.14-c1orig"
+# 기본 1.14, RV2_C1=original이면 1.14-c1orig (비교용)
 # 1.12: 12/4 확인요청 회신 반영 (R5 제외 조항, INV-R-03 정답 주석, J 세부 규칙 3 예외)
+# 1.14: 코드북 R v3.2 (채점 발문 = 문항지 발문, R4 문구, INV-R-03 기준 ⑥ 단서·⑤⑥ 주석)
 C1_NARROW = os.environ.get("RV2_C1", "").strip().lower() != "original"
-# RV2_OTHER_CODES=on이면 1.13 (현장에선 끔)
+# RV2_OTHER_CODES=on이면 1.13 (현장에선 끔, 1.12 기준)
 OTHER_CODES = os.environ.get("RV2_OTHER_CODES", "").strip().lower() in ("on", "1", "true")
 if not C1_NARROW:
     PORT_VERSION = _PORT_BASE
 elif OTHER_CODES:
     PORT_VERSION = "hongsu-rv2-1.13"
 else:
-    PORT_VERSION = "hongsu-rv2-1.12"
+    PORT_VERSION = "hongsu-rv2-1.14"
 
 # 개발셋 33건 보고 추가한 규칙. 사후 적합이라 holdout 검증 전까진 잠정
 V12_CODE_RULES = """<추가 판정 규칙 v1.2>
@@ -259,7 +260,7 @@ def tool_schema(mode: str) -> dict:
 
 
 def _statement_extras(p: dict) -> str:
-    # RV2_STATEMENTS=sheet일 때만. 기본은 ""
+    # 문항지 발문일 때(기본). RV2_STATEMENTS=excel이면 ""
     out = ""
     if "문항_원본" not in p:
         return out

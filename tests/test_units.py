@@ -146,7 +146,8 @@ PROMPT_FINGERPRINT = {
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76": "2f318f687cd13797",  # 1.10
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.11-xdfcadb76": "45a861bc78e95cfb",  # 1.11
     "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.10-xdfcadb76-s1662b906": "db0f45eef73a075f",  # 1.10 + 문항지 발문
-    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.12-xdfcadb76": "e3f2f26f86aa70ea",  # 1.12: 12/4 확인요청 회신 (R5 제외, INV-R-03 정답 주석, J 규칙 3 예외)
+    "R-v3-with_codebook-kit-1.2-20261022-hongsu-rv2-1.12-xdfcadb76": "e3f2f26f86aa70ea",
+    "R-v3.2-with_codebook-kit-1.2-20261022-hongsu-rv2-1.14-xdfcadb76-s2fb9b7e6": "b93711e55d735902",  # 1.12: 12/4 확인요청 회신 (R5 제외, INV-R-03 정답 주석, J 규칙 3 예외)
 }
 
 
@@ -248,6 +249,7 @@ def test_code_candidates_normalized():
 
 def test_field_additions_add_g1_without_touching_kit(tmp_path, monkeypatch):
     import rv2_codebook
+    monkeypatch.setenv("RV2_STATEMENTS", "excel")   # 엑셀 발문으로 비교 (기본은 문항지 발문, 아래)
     base = rv2_codebook.load(rv2_codebook.XLSX_PATH)
     assert "INV-R-G1" in {p["problem_id"] for p in base["problems"]}
     assert rv2_codebook.allowed_codes("INV-R-G1") == ["R4"] and len(rv2_codebook.lines_for("INV-R-G1")) == 5
@@ -272,18 +274,22 @@ def test_field_additions_add_g1_without_touching_kit(tmp_path, monkeypatch):
     sv = {p["id"]: p for p in rv2_codebook.problems_for_server_db()}
     assert sv["INV-R-07"]["time_label"] == "4.5분"
     assert by["INV-R-01"]["표"][1] == ["f(x)", "3", "5", "1", "2", "4"]
-    # 채점 프롬프트에서 바뀌는 건 정답 주석 한 줄뿐 (발문은 엑셀 그대로)
+    # 엑셀 발문으로 두면 채점 프롬프트에서 바뀌는 건 정답 주석과 기준 ⑥ 단서뿐 (코드북 R v3.2)
     u_base = p_rv2.build_prompt(base, "INV-R-03")["user_template"]
     u_plain = p_rv2.build_prompt(plain, "INV-R-03")["user_template"]
-    assert u_base.replace(by["INV-R-03"]["정답"], p03["정답"]) == u_plain
+    old6, new6 = json.load(open(base["additions"]["path"], encoding="utf-8"))["line_patches"]["rows"][0]["replace"]["wrong일_때"]
+    assert "INV-R-03#6" in base["additions"]["line_patched"] or new6 not in u_base
+    assert u_base.replace(by["INV-R-03"]["정답"], p03["정답"]).replace(new6, old6) == u_plain
     assert "-s" not in p_rv2.build_prompt(base, "INV-R-03")["version"]
-    # 실험용 RV2_STATEMENTS=sheet: 채점 프롬프트도 문항지 발문 + 제시 풀이, 버전 끝 -s…
+    # 기본(코드북 R v3.2): 채점 프롬프트도 문항지 발문 + 제시 풀이, 버전 끝 -s…
     monkeypatch.setattr(rv2_codebook, "ADDITIONS_PATH", base["additions"]["path"])
-    monkeypatch.setenv("RV2_STATEMENTS", "sheet")
+    monkeypatch.delenv("RV2_STATEMENTS")
     sheet = rv2_codebook.load(rv2_codebook.XLSX_PATH)
     b3 = p_rv2.build_prompt(sheet, "INV-R-03")
     assert "[제시된 학생 풀이]" in b3["user_template"] and "‘없다’" in b3["user_template"] and "-s" in b3["version"]
-    assert [r for r in base["line_judgment"] if r["problem_id"] != "INV-R-G1"] == plain["line_judgment"]
+    lp = set(base["additions"]["line_patched"])
+    assert ([r for r in base["line_judgment"] if r["problem_id"] != "INV-R-G1" and f'{r["problem_id"]}#{r["line_no"]}' not in lp]
+            == [r for r in plain["line_judgment"] if f'{r["problem_id"]}#{r["line_no"]}' not in lp])
     assert base["xlsx_sha8"] == plain["xlsx_sha8"]
 
 
@@ -332,20 +338,20 @@ def test_g1_textbook_figure_sent_to_front():
 
 
 def test_c1_narrow_variant(monkeypatch):
-    """기본 1.12, RV2_C1=original이면 1.12-c1orig (C-1만 다름)"""
+    """기본 1.14, RV2_C1=original이면 1.14-c1orig (C-1만 다름)"""
     import importlib
     from prompts import rv2 as base
     import rv2_codebook
     mats = rv2_codebook.load(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "materials", "dataset_rv31.xlsx"))
     monkeypatch.setenv("RV2_C1", "original")
     orig = importlib.reload(base)
-    assert orig.PORT_VERSION == "hongsu-rv2-1.12-c1orig"
+    assert orig.PORT_VERSION == "hongsu-rv2-1.14-c1orig"
     p19 = orig.build_prompt(mats, "INV-R-03")["user_template"]
     monkeypatch.delenv("RV2_C1")
     monkeypatch.setenv("RV2_OTHER_CODES", "off")   # 1.10 그대로 비교 (1.11의 다른 R코드 칸은 아래 테스트)
     nar = importlib.reload(base)
     try:
-        assert nar.PORT_VERSION == "hongsu-rv2-1.12"
+        assert nar.PORT_VERSION == "hongsu-rv2-1.14"
         p110 = nar.build_prompt(mats, "INV-R-03")["user_template"]
         assert "실제로 쓴 경우에만 R5" in p110 and "인지하지 못한 채 통과·부정하면 R5" not in p110
         assert "결론만 쓰고 이유를 쓰지 않은 답안은 판정 규칙 13에 따라" in p110
