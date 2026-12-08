@@ -100,6 +100,18 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
     mats["line_judgment"] = mats["line_judgment"] + [{k: _cell(v) for k, v in r.items()}
                                                      for r in add.get("line_judgment", []) if r.get("problem_id") in ids]
     mats["figures"] = {pid: fig for pid, fig in (add.get("figures") or {}).items() if pid in ids}
+    # 코드북 R v3.2: 엑셀 버전 칸 대신
+    if add.get("codebook_version"):
+        mats["codebook_version"] = _cell(add["codebook_version"])
+    # 엑셀에 있는 줄별 기준의 문장만 바꿈. 그 문장이 없으면(옛 자료) 그대로
+    line_patched = []
+    for pt in (add.get("line_patches") or {}).get("rows", []):
+        for r in mats["line_judgment"]:
+            if r.get("problem_id") == pt.get("problem_id") and str(r.get("line_no")) == str(pt.get("line_no")):
+                for k, (old, new) in (pt.get("replace") or {}).items():
+                    if k in r and old in (r[k] or ""):
+                        r[k] = r[k].replace(old, _cell(new))
+                        line_patched.append(f'{pt["problem_id"]}#{pt["line_no"]}')
     # 예: G1 들어가면 R4 '1차 보류' 지움
     patched = []
     for pt in (add.get("codebook_patches") or {}).get("r_codebook", []):
@@ -117,8 +129,8 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
                         hit = True
                 if hit:
                     patched.append(pt["code"])
-    # 학생 화면은 항상 문항지 발문. 채점은 엑셀 발문 그대로고 sheet는 실험용 (서버에선 안 켬)
-    sheet = os.environ.get("RV2_STATEMENTS", "").strip().lower() == "sheet"
+    # 학생 화면은 항상 문항지 발문. 채점도 문항지 발문(코드북 R v3.2). RV2_STATEMENTS=excel이면 엑셀 발문(비교용)
+    sheet = os.environ.get("RV2_STATEMENTS", "").strip().lower() != "excel"
     patched_ids = []
     by_id = {p["problem_id"]: p for p in mats["problems"]}
     for row in (add.get("problem_patches") or {}).get("rows", []):
@@ -142,7 +154,7 @@ def _apply_additions(mats: dict, path: Optional[str] = None) -> None:
     excluded = sorted(set((add.get("field_excluded") or {}).get("problems", [])))
     mats["field_excluded"] = excluded
     mats["additions"] = {"path": path, "sha8": hashlib.sha256(raw).hexdigest()[:8], "problems": sorted(ids),
-                         "codebook_patched": patched, "field_excluded": excluded,
+                         "codebook_patched": patched, "line_patched": line_patched, "field_excluded": excluded,
                          "statement_patched": patched_ids if sheet else [],
                          "statement_display": patched_ids,
                          "patches_sha8": hashlib.sha256(json.dumps((add.get("problem_patches") or {}).get("rows", []),
