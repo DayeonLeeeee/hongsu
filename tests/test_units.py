@@ -296,7 +296,7 @@ def test_dataset_v31_prompt(tmp_path, monkeypatch):
     from prompts import rv2
     dst = tmp_path / "v31.xlsx"
     log = build_dataset_v31.build(dst=str(dst))
-    assert log and all(row[5].startswith("코드북 R v3.1") for row in log)
+    assert log and all(row[5].startswith(("코드북 R v3.1", "코드북 R v3.2")) for row in log)
     mats = rv2_codebook.load(str(dst))
     assert mats["codebook_version"] == "R-v3.2"   # 엑셀은 R-v3.1, field_additions.json이 R v3.2로 덮음
     rules = {str(r["번호"]): r for r in mats["prompt_rules"]}

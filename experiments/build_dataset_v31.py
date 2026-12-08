@@ -14,6 +14,7 @@
     06_LINE_JUDGMENT 붙임 1: 문항 2 기준 ④, 문항 7 기준 ③, ④
     01_PROBLEMS     문항 7 주_R코드에서 R4 제외 (R4 보류)
     04_SYNTHETIC_ANSWERS 붙임 1: 문항 3 대표 오답 B(A-03-B) 비고에 단서 (프롬프트에는 들어가지 않음)
+                    코드북 R v3.2 붙임 4(12/8) 라벨 정정: A-03-C J2→J1, A-10-B J1→J0 (프롬프트에는 들어가지 않음)
     00_README       코드북 버전 R-v3.1 (+11/26 답변의 규칙 번호)
 - 반영하지 않은 것: 문항 1 수치 교체(교수님: 2차 적용부터).
 """
@@ -27,6 +28,12 @@ SRC = os.path.join(BASE, "materials", "dataset_rv2.xlsx")
 DST = os.path.join(BASE, "materials", "dataset_rv31.xlsx")
 SRC_DOC = "코드북 R v3.1 (2026-11-26, 오세준)"
 SRC_ANS = "오세준 교수님 11/26 답변(미완 기준): 기존 12(미완)는 그대로, 신설 규칙은 13"
+SRC_V32 = "코드북 R v3.2 붙임 4 라벨 정정 (2026-12-08, 오세준)"
+# 코드북 R v3.2 붙임 4: 답안, 바꿀 J, 근거
+V32_LABELS = {
+    "A-03-C": ("J1", "⑥만 올바르게 지적함 · 12/4 회신 2"),
+    "A-10-B": ("J0", "‘옳지 않다’만 쓰고 반례·이유가 없음 · 12/4 회신 4"),
+}
 
 # 코드북 v3.1 4. 내용 오류 코드 표 문구 그대로 (R11 주의는 표 아래 'R7과의 경계' 문단)
 V31_CODES = {
@@ -140,11 +147,11 @@ def build(src=SRC, dst=DST):
     wb = openpyxl.load_workbook(dst)
     log = []
 
-    def setv(ws, row, col, new, key, colname):
+    def setv(ws, row, col, new, key, colname, src=SRC_DOC):
         old = ws.cell(row, col).value
         if (old or "") != (new or ""):
             ws.cell(row, col).value = new
-            log.append((ws.title, key, colname, old, new, SRC_DOC))
+            log.append((ws.title, key, colname, old, new, src))
 
     # 02_R_CODEBOOK
     ws = wb["02_R_CODEBOOK"]
@@ -197,6 +204,10 @@ def build(src=SRC, dst=DST):
         if ws.cell(r, h["answer_id"]).value == "A-03-B":
             setv(ws, r, h["비고"], "v3.1 단서: 이유를 함께 쓴 답안은 그 이유에 드러난 코드를 따른다(규칙 13). "
                                    "이 답안처럼 '없다'만 쓰면 R5·J0", "A-03-B", "비고")
+        aid = ws.cell(r, h["answer_id"]).value
+        if aid in V32_LABELS:
+            setv(ws, r, h["justification_level"], V32_LABELS[aid][0], aid, "justification_level",
+                 SRC_V32 + " — " + V32_LABELS[aid][1])
 
     # 00_README
     ws = wb["00_README"]
